@@ -50,19 +50,19 @@ firewall_group_aliases: >-
         'name': 'LOCAL_nets',
         'type': 'networkgroup',
         'content': (all_nets | map('upper') | map('regex_replace', '$', '_net') | list),
-        'description': 'Every local VLAN and the honk transit network'
+        'description': 'Every local VLAN and the external_proxy transit network'
       }] -%}
   {%- set ns.items = ns.items + [{
-        'name': 'HONK_SRC_nets',
+        'name': 'EXTERNAL_PROXY_SRC_nets',
         'type': 'networkgroup',
-        'content': (network_honk.policy_routing.sources | map('upper') | map('regex_replace', '$', '_net') | list),
-        'description': 'Source VLANs policy-routed to the honk gateway'
+        'content': (network_external_proxy.policy_routing.sources | map('upper') | map('regex_replace', '$', '_net') | list),
+        'description': 'Source VLANs policy-routed to the external_proxy gateway'
       }] -%}
   {%- set ns.items = ns.items + [{
-        'name': 'HONK_EXCLUDE_nets',
+        'name': 'EXTERNAL_PROXY_EXCLUDE_nets',
         'type': 'networkgroup',
-        'content': (network_honk.policy_routing.exclude_networks | map('upper') | map('regex_replace', '$', '_net') | list),
-        'description': 'Destinations never policy-routed to honk'
+        'content': (network_external_proxy.policy_routing.exclude_networks | map('upper') | map('regex_replace', '$', '_net') | list),
+        'description': 'Destinations never policy-routed to external_proxy'
       }] -%}
   {{ ns.items }}
 
@@ -79,7 +79,7 @@ firewall_host_aliases: >-
   {%- set ns.items = ns.items + [
         {'name': 'LOGS', 'type': 'host', 'content': [logs_host], 'description': 'Log and metrics receiver'},
         {'name': 'ROUTER_LAN', 'type': 'host', 'content': [network_router_addresses.lan], 'description': 'Router management address'},
-        {'name': 'HONK', 'type': 'host', 'content': [network_honk.transit.peer_address], 'description': 'Honk transit peer'}
+        {'name': 'EXTERNAL_PROXY', 'type': 'host', 'content': [network_external_proxy.transit.peer_address], 'description': 'External_proxy transit peer'}
       ] -%}
   {{ ns.items }}
 

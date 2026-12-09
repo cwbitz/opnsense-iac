@@ -87,20 +87,20 @@
     - network_ipv6.enabled | bool
     - network_wan.ipv6 | bool
 
-- name: Ensure the honk transit gateway
+- name: Ensure the external_proxy transit gateway
   oxlorg.opnsense.gateway:
-    name: "{{ network_honk.gateway.name }}"
-    interface: "{{ network_honk.transit.interface_id }}"
-    gateway: "{{ network_honk.transit.peer_address }}"
+    name: "{{ network_external_proxy.gateway.name }}"
+    interface: "{{ network_external_proxy.transit.interface_id }}"
+    gateway: "{{ network_external_proxy.transit.peer_address }}"
     ip_protocol: inet
     default_gw: false
-    monitor_disable: "{{ not (network_honk.gateway.monitor | bool) }}"
-    monitor: "{{ network_honk.gateway.monitor_ip if network_honk.gateway.monitor | bool else omit }}"
-    description: Honk policy-routing transit
+    monitor_disable: "{{ not (network_external_proxy.gateway.monitor | bool) }}"
+    monitor: "{{ network_external_proxy.gateway.monitor_ip if network_external_proxy.gateway.monitor | bool else omit }}"
+    description: External_proxy policy-routing transit
     match_fields:
       - name
     reload: true
-  when: network_honk.enabled | bool
+  when: network_external_proxy.enabled | bool
 
 - name: Report the resolved topology
   ansible.builtin.debug:
@@ -108,4 +108,4 @@
       - "wan device: {{ network_wan_device_resolved }}"
       - "trunk device: {{ network_trunk_device_resolved }}"
       - "VLANs: {{ network_vlans | dict2items | map(attribute='value.vlan') | list | join(',') }}"
-      - "honk gateway: {{ network_honk.gateway.name }} -> {{ network_honk.transit.peer_address }}"
+      - "external_proxy gateway: {{ network_external_proxy.gateway.name }} -> {{ network_external_proxy.transit.peer_address }}"

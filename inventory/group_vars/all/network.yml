@@ -1,5 +1,5 @@
 ---
-# Interfaces, VLANs, PPPoE, IPv6 and the honk transit leg.
+# Interfaces, VLANs, PPPoE, IPv6 and the external_proxy transit leg.
 #
 # The REST API can create VLAN devices, but it cannot assign logical
 # interfaces, set per-interface addresses, or configure PPPoE. Those are
@@ -67,7 +67,7 @@ network_defaults:
       interface_id: opt6
       enabled: true
       ipv6: true
-    honk:
+    external_proxy:
       vlan: 254
       ipv4: 198.18.254.1/24
       interface_id: opt7
@@ -85,7 +85,7 @@ network_defaults:
       dev: 2001:db8:50::/64
       iot: 2001:db8:60::/64
       dmz: 2001:db8:70::/64
-  honk:
+  external_proxy:
     enabled: true
     transit:
       vlan: 254
@@ -93,11 +93,11 @@ network_defaults:
       interface_id: opt7
       peer_address: 198.18.254.2
     gateway:
-      name: honk
+      name: external_proxy
       monitor: true
       monitor_ip: 198.18.254.2
     policy_routing:
-      # Source VLANs whose internet-bound traffic is policy-routed to honk.
+      # Source VLANs whose internet-bound traffic is policy-routed to external_proxy.
       # Guest is intentionally absent: the captive portal owns it.
       sources:
         - lan
@@ -106,7 +106,7 @@ network_defaults:
         - iot
       # prod/dmz stay direct until the VM egress is SNATed or moved to a
       # dedicated non-policy interface; marking the VM's own egress loops it.
-      # Local destinations are never sent to the honk gateway.
+      # Local destinations are never sent to the external_proxy gateway.
       exclude_networks:
         - lan
         - kid
@@ -115,7 +115,7 @@ network_defaults:
         - dev
         - iot
         - dmz
-        - honk
+        - external_proxy
   checks:
     require_wan: true
     require_ipv6: true
@@ -128,7 +128,7 @@ network_vlans: >-
   {{ network_cfg.interfaces | dict2items | selectattr('value.vlan', 'defined') | items2dict }}
 network_wan: "{{ network_cfg.wan }}"
 network_ipv6: "{{ network_cfg.ipv6 }}"
-network_honk: "{{ network_cfg.honk }}"
+network_external_proxy: "{{ network_cfg.external_proxy }}"
 network_devices: "{{ network_cfg.devices }}"
 network_checks: "{{ network_cfg.checks }}"
 
@@ -151,10 +151,10 @@ network_router_addresses: >-
   {%- endfor -%}
   {{ ns.items }}
 
-network_honk_network: "{{ network_honk.transit.ipv4 | to_network }}"
-network_honk_source_networks: >-
-  {{ network_honk.policy_routing.sources
+network_external_proxy_network: "{{ network_external_proxy.transit.ipv4 | to_network }}"
+network_external_proxy_source_networks: >-
+  {{ network_external_proxy.policy_routing.sources
      | map('extract', network_vlan_networks) | list }}
-network_honk_exclude_networks: >-
-  {{ network_honk.policy_routing.exclude_networks
+network_external_proxy_exclude_networks: >-
+  {{ network_external_proxy.policy_routing.exclude_networks
      | map('extract', network_vlan_networks) | list }}

@@ -162,19 +162,19 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 net = _network(subnet)
                 _append(errors, net is not None and net.version == 6, f"network.ipv6.subnets.{name}: expected an IPv6 CIDR")
                 _append(errors, name in interfaces, f"network.ipv6.subnets.{name}: unknown interface")
-    honk = network.get("honk", {})
-    if isinstance(honk, Mapping):
-        transit = honk.get("transit", {})
+    external_proxy = network.get("external_proxy", {})
+    if isinstance(external_proxy, Mapping):
+        transit = external_proxy.get("transit", {})
         if isinstance(transit, Mapping):
-            _append(errors, _interface(transit.get("ipv4")) is not None, "network.honk.transit.ipv4: expected an IPv4 CIDR")
-            _append(errors, _interface(transit.get("peer_address")) is not None, "network.honk.transit.peer_address: expected an IPv4 address")
-            _append(errors, transit.get("interface_id") in interface_ids, "network.honk.transit.interface_id: unknown interface_id")
-        routing = honk.get("policy_routing", {})
+            _append(errors, _interface(transit.get("ipv4")) is not None, "network.external_proxy.transit.ipv4: expected an IPv4 CIDR")
+            _append(errors, _interface(transit.get("peer_address")) is not None, "network.external_proxy.transit.peer_address: expected an IPv4 address")
+            _append(errors, transit.get("interface_id") in interface_ids, "network.external_proxy.transit.interface_id: unknown interface_id")
+        routing = external_proxy.get("policy_routing", {})
         if isinstance(routing, Mapping):
             for source in routing.get("sources", []):
-                _append(errors, source in network_map, f"network.honk.policy_routing.sources: unknown VLAN {source}")
+                _append(errors, source in network_map, f"network.external_proxy.policy_routing.sources: unknown VLAN {source}")
             for excluded in routing.get("exclude_networks", []):
-                _append(errors, excluded in network_map, f"network.honk.policy_routing.exclude_networks: unknown VLAN {excluded}")
+                _append(errors, excluded in network_map, f"network.external_proxy.policy_routing.exclude_networks: unknown VLAN {excluded}")
 
     # --- dhcp ---------------------------------------------------------------
     dhcp_vlans = dhcp.get("vlans", [])
@@ -222,10 +222,10 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     port_aliases = firewall.get("port_aliases", {})
     _append(errors, isinstance(host_aliases, Mapping), "firewall.hosts: must be a mapping")
     _append(errors, isinstance(port_aliases, Mapping), "firewall.port_aliases: must be a mapping")
-    host_names = set(host_aliases) | {"LOGS", "ROUTER_LAN", "HONK"}
+    host_names = set(host_aliases) | {"LOGS", "ROUTER_LAN", "EXTERNAL_PROXY"}
     port_names = set(port_aliases)
     network_alias_names = {f"{name.upper()}_net" for name in network_map}
-    group_alias_names = {"LOCAL_nets", "HONK_SRC_nets", "HONK_EXCLUDE_nets"}
+    group_alias_names = {"LOCAL_nets", "EXTERNAL_PROXY_SRC_nets", "EXTERNAL_PROXY_EXCLUDE_nets"}
     alias_names = host_names | port_names | network_alias_names | group_alias_names
     for name, address in host_aliases.items():
         _append(errors, _interface(address) is not None, f"firewall.hosts.{name}: invalid address")

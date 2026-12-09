@@ -19,7 +19,7 @@ operator_knob_schema:
       'users', 'webgui', 'backup', 'ssh_guard'] | difference(system.keys() | list) | length == 0)
   network: >-
     network is mapping and
-    (['wan', 'devices', 'interfaces', 'ipv6', 'honk', 'checks'] | difference(network.keys() | list) | length == 0)
+    (['wan', 'devices', 'interfaces', 'ipv6', 'external_proxy', 'checks'] | difference(network.keys() | list) | length == 0)
   dhcp: >-
     dhcp is mapping and
     (['enabled', 'backend', 'domain', 'vlans', 'pools', 'reservations', 'ipv6'] | difference(dhcp.keys() | list) | length == 0)
