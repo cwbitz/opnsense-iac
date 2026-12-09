@@ -1,6 +1,6 @@
 # OpenWrt to OPNsense service map
 
-Every OpenWrt slice in `../openwrt-iac` except honk has a documented
+Every OpenWrt slice in `../openwrt-iac` except external_proxy has a documented
 OPNsense equivalent or an explicit "not reproducible" note. "Stable" means the
 pinned collection module covers it; "console" means the API does not and the
 step is part of the one-time bootstrap; "raw" means the documented API
@@ -31,7 +31,7 @@ endpoint is called through `oxlorg.opnsense.raw`.
 | `fluent_bit` | Remote syslog | stable | Firewall/DHCP/Unbound/Suricata to Fluent Bit |
 | `packages` | `package` | stable | Plugins installed through the API |
 | `secrets` | Ansible Vault | stable | `vault_`-prefixed; never in `host_vars` |
-| `honk` | Transit VLAN + gateway + policy route | partial | VM/dae is out of scope; see [honk-transit.md](honk-transit.md) |
+| `external_proxy` | Transit VLAN + gateway + policy route | partial | VM/dae is out of scope; see [external-proxy-transit.md](external-proxy-transit.md) |
 | `wireless`, `usteer` | None | out of scope | `ap-1` stays on OpenWrt |
 | `openwrt-image-builder` | None | out of scope | OPNsense installer, not OpenWrt images |
 
@@ -54,19 +54,19 @@ replacement and never claims parity:
   exporter exposes a different metric set.
 - **openWrt wireless and usteer**: OPNsense is not the AP; `ap-1` remains
   in `../openwrt-iac`.
-- **honk/dae**: the `honk-prod-1` VM runs Debian 13 with kernel 6.12 and is
+- **external_proxy/dae**: the `honk-prod-1` VM runs Debian 13 with kernel 6.12 and is
   managed by `proxmox-iac`. This project only routes selected traffic to it.
 
-## Honk boundary
+## External_proxy boundary
 
 The VM (`honk-prod-1`) runs separately. OPNsense owns only:
 
-- the `HONK_TRANSIT` VLAN 254 interface and address;
-- the `HONK` gateway to the VM's transit address;
+- the `EXTERNAL_PROXY_TRANSIT` VLAN 254 interface and address;
+- the `EXTERNAL_PROXY` gateway to the VM's transit address;
 - the floating policy rule for the selected VLANs;
 - the transit allow/bypass rules;
-- a direct fallback (`network.honk.enabled: false`).
+- a direct fallback (`network.external_proxy.enabled: false`).
 
 The VM's own egress must never be policy-routed back to itself. `prod` is not
 a policy source because it hosts the VM; `guest` is not a source because the
-portal owns it. See [honk-transit.md](honk-transit.md).
+portal owns it. See [external-proxy-transit.md](external-proxy-transit.md).

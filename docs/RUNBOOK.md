@@ -153,17 +153,17 @@ Rollback is always a console operation; the project never automates a
 configuration restore. If the management path is lost, stop and restore from
 the console.
 
-## 6. Honk boundary
+## 6. External_proxy boundary
 
-The honk VM is managed by `proxmox-iac`; this project creates only the transit
-interface, gateway and policy rules. To take honk out of the path:
+The external_proxy VM is managed by `proxmox-iac`; this project creates only the transit
+interface, gateway and policy rules. To take external_proxy out of the path:
 
-1. set `network.honk.enabled: false`;
+1. set `network.external_proxy.enabled: false`;
 2. re-run `make deploy TAGS=network,firewall CONFIRM=1`;
 3. verify that public traffic takes the WAN default again.
 
-Do not add honk/dae installation, subscriptions or proxy configuration to this
-repository. See [honk-transit.md](honk-transit.md).
+Do not add external_proxy/dae installation, subscriptions or proxy configuration to this
+repository. See [external-proxy-transit.md](external-proxy-transit.md).
 
 ## 7. Routine operations
 

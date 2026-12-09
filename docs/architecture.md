@@ -9,7 +9,7 @@
 | WAN | PPPoE over one i226 (vault credentials) |
 | LAN | 802.1Q trunk to the external switch on the other i226 |
 | Wireless | `ap-1`, OpenWrt, managed by `../openwrt-iac` |
-| Honk | `honk-prod-1` VM on `pve-1`, managed separately |
+| External_proxy | `honk-prod-1` VM on `pve-1`, managed separately |
 
 Documentation uses TEST-NET / benchmark addresses and `example.com`. The real
 addressing plan lives only in the gitignored `inventory/host_vars/<host>/`.
@@ -59,7 +59,7 @@ host_vars/<host>/main.yml
                  │
                  ├── interfaces/overview       read: NIC MACs, assignments, addresses
                  ├── interface_vlan            write: VLAN devices
-                 ├── gateway                   write: honk transit gateway
+                 ├── gateway                   write: external_proxy transit gateway
                  ├── dhcp_*                    write: Kea
                  ├── unbound_* / cron          write: resolver, DNSBL, refresh
                  ├── alias_multi / rule_multi  write: policy
@@ -93,22 +93,22 @@ The project does not fake these. It:
 A fresh install therefore needs the console bootstrap once; every later run
 is API-only and idempotent.
 
-## Honk boundary
+## External_proxy boundary
 
-Honk is an eBPF transparent proxy in a Debian 13 VM (`honk-prod-1`) on
+External_proxy is an eBPF transparent proxy in a Debian 13 VM (`honk-prod-1`) on
 `pve-1`. This repository does **not** install or configure it. It owns
 only:
 
-- VLAN 254 `HONK_TRANSIT` (`198.18.254.1/24` in the example);
-- the `HONK` gateway pointing at `198.18.254.2`;
+- VLAN 254 `EXTERNAL_PROXY_TRANSIT` (`198.18.254.1/24` in the example);
+- the `EXTERNAL_PROXY` gateway pointing at `198.18.254.2`;
 - the floating policy-routing rule that sends selected VLAN traffic to the
   gateway;
-- a bypass for the transit network so honk's own egress never returns to it;
+- a bypass for the transit network so external_proxy's own egress never returns to it;
 - an allow rule on the transit interface.
 
 The source VLANs and the excluded local destinations are knobs under
-`network.honk.policy_routing`. Guest is excluded because the captive portal
-owns it. The direct fallback is `network.honk.enabled: false` (removes the
+`network.external_proxy.policy_routing`. Guest is excluded because the captive portal
+owns it. The direct fallback is `network.external_proxy.enabled: false` (removes the
 gateway and the policy rules); the runbook documents the cutover.
 
 ## Design choices

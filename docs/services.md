@@ -23,7 +23,7 @@ zone (`dns.local_zone`) is served by Unbound, so clients get the internal
 service name without a second resolver.
 
 The current OpenWrt dnsmasq configuration has no static host entries; the
-reservations pin the known infrastructure addresses (PVE, NAS, logs, honk, AP,
+reservations pin the known infrastructure addresses (PVE, NAS, logs, external_proxy, AP,
 HA, QBT) so DHCP does not hand them out. Replace the placeholder MACs in the
 real host copy.
 

@@ -2,7 +2,7 @@
 
 The `network` role creates the **tagged** VLAN devices, resolves the physical
 NICs by MAC, asserts the console-assigned logical interfaces and addresses,
-and creates the honk transit gateway. VLAN 10 is the native/untagged
+and creates the external_proxy transit gateway. VLAN 10 is the native/untagged
 management VLAN, so the physical trunk NIC is assigned directly to `lan`; the
 role does not create a `vlan0.10` device. It is a dangerous slice: the
 management address is on VLAN 10.
@@ -21,7 +21,7 @@ gitignored `inventory/host_vars/<host>/main.yml`.
 | 50 | `dev` (tagged) | `198.18.50.1/24` | `2001:db8:50::/64` |
 | 60 | `iot` (tagged) | `198.18.60.1/24` | `2001:db8:60::/64` |
 | 70 | `dmz` — downloaders (tagged) | `198.18.70.1/24` | `2001:db8:70::/64` |
-| 254 | `honk` — transit (tagged) | `198.18.254.1/24` | none |
+| 254 | `external_proxy` — transit (tagged) | `198.18.254.1/24` | none |
 
 VLAN 1 is never used (switch default). VLAN 2549 is reserved for the
 switch-side parking PVID and must not be a business VLAN; the validator
@@ -80,11 +80,11 @@ back to `true` before the firewall slice.
 - `network.checks.require_ipv6` fails the run when the WAN has no IPv6
   address, so a silently broken PD does not pass validation.
 
-## Honk transit
+## External_proxy transit
 
 ```yaml
 network:
-  honk:
+  external_proxy:
     enabled: true
     transit:
       vlan: 254
@@ -92,24 +92,24 @@ network:
       interface_id: opt7
       peer_address: 198.18.254.2
     gateway:
-      name: honk
+      name: external_proxy
       monitor: true
       monitor_ip: 198.18.254.2
     policy_routing:
       sources: [lan, kid, dev, iot, dmz]
-      exclude_networks: [lan, kid, guest, prod, dev, iot, dmz, honk]
+      exclude_networks: [lan, kid, guest, prod, dev, iot, dmz, external_proxy]
 ```
 
 - OPNsense is `198.18.254.1/24`; the VM is `198.18.254.2/24` on the same VLAN.
-- The `honk` gateway is not a default gateway candidate.
-- `firewall` creates the floating policy rule with `gateway: honk` for the
-  source VLANs, excluding every local destination. Guest is not routed to honk
+- The `external_proxy` gateway is not a default gateway candidate.
+- `firewall` creates the floating policy rule with `gateway: external_proxy` for the
+  source VLANs, excluding every local destination. Guest is not routed to external_proxy
   because the captive portal owns it.
-- A transit allow rule and a `HONK-Bypass-Transit` rule keep the VM's own
+- A transit allow rule and a `EXTERNAL_PROXY-Bypass-Transit` rule keep the VM's own
   egress off the policy path. `prod` is not a policy source because it hosts
   the VM; routing it would send the VM's own egress back to itself. `guest` is
   excluded because the portal owns it.
-- The VM itself is out of scope; see [honk-transit.md](honk-transit.md) and
+- The VM itself is out of scope; see [external-proxy-transit.md](external-proxy-transit.md) and
   [service-map.md](service-map.md).
 
 ## Address changes

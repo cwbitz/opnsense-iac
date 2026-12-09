@@ -7,7 +7,7 @@ These rules are specific to this repository. The cross-project conventions in
 
 - This repository manages the **OPNsense main router only**.
 - `ap-1` (wireless) belongs to `../openwrt-iac`.
-- Honk (`honk-prod-1`) runs in a separate VM. Do **not** add honk/dae
+- External_proxy (`honk-prod-1`) runs in a separate VM. Do **not** add external_proxy/dae
   installation, configuration or subscription logic here. This project owns
   only the OPNsense side: the transit VLAN, the gateway and the policy-routing
   rules.

@@ -14,7 +14,7 @@ Every change goes through the REST API; the console is reserved for the one-time
 
 This project replaces the OpenWrt **main router** (`router-1`) with an
 OPNsense 26.1.11 firewall on the Intel N100 box. `ap-1` remains an OpenWrt
-wireless AP and is managed by `../openwrt-iac`; honk stays in the separate
+wireless AP and is managed by `../openwrt-iac`; external_proxy stays in the separate
 `honk-prod-1` VM and is **not** implemented here.
 
 The Ansible project is API-driven: it uses the
@@ -27,10 +27,10 @@ tracks the OPNsense release). The GUI is for inspection and break-glass only.
 | Slice | Role | OPNsense surface |
 | --- | --- | --- |
 | System and API identity | `system`, `secrets` | users, groups, privileges |
-| Interfaces and VLANs | `network` | VLAN devices, MAC-based NIC discovery, honk gateway |
+| Interfaces and VLANs | `network` | VLAN devices, MAC-based NIC discovery, external_proxy gateway |
 | DHCP | `dhcp` | Kea subnets, pools and static reservations |
 | DNS and blocklists | `dns` | Unbound, local zone, DNSBL, ACL, refresh cron |
-| Firewall and NAT | `firewall` | aliases, 1:1 filter rules, outbound NAT, 6881 forward, honk policy routing |
+| Firewall and NAT | `firewall` | aliases, 1:1 filter rules, outbound NAT, 6881 forward, external_proxy policy routing |
 | Shaper | `shaper` | FQ-CoDel pipes and rules (no CAKE) |
 | Captive portal | `portal` | built-in zone on the guest VLAN |
 | IDS | `ids` | Suricata, ET Open/Snort VRT rulesets, policies |
@@ -125,7 +125,7 @@ operations are the console bootstrap and the initial API key creation.
 - [Firewall and NAT](docs/firewall.md)
 - [Services](docs/services.md)
 - [OpenWrt to OPNsense service map](docs/service-map.md)
-- [Honk transit boundary](docs/honk-transit.md)
+- [External_proxy transit boundary](docs/external-proxy-transit.md)
 - [Shaper: CAKE vs FQ-CoDel](docs/shaper.md)
 - [Security and secrets](docs/security.md)
 - [Migration and cutover](docs/migration.md)

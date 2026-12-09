@@ -7,9 +7,9 @@ input rule can lock out SSH and the GUI.
 ## Model
 
 - **Aliases** — network aliases are derived from the VLAN plan
-  (`LAN_net`, `KID_net`, …); `LOCAL_nets`, `HONK_SRC_nets` and
-  `HONK_EXCLUDE_nets` are network groups; hosts (`PVE`, `NAS`, `HA`, `AP`,
-  `QBT`, `HONK_HOST`, `LOGS`, `ROUTER_LAN`, `HONK`) and ports (`dns`, `ssh`,
+  (`LAN_net`, `KID_net`, …); `LOCAL_nets`, `EXTERNAL_PROXY_SRC_nets` and
+  `EXTERNAL_PROXY_EXCLUDE_nets` are network groups; hosts (`PVE`, `NAS`, `HA`, `AP`,
+  `QBT`, `EXTERNAL_PROXY_HOST`, `LOGS`, `ROUTER_LAN`, `EXTERNAL_PROXY`) and ports (`dns`, `ssh`,
   `web`, `bt`, …) are knobs. Rule CIDRs are never repeated.
 - **Filter rules** — one list, `firewall.rules`. Each rule is applied on its
   source VLAN (`interface`), with `destination_net: "(self)"` for router
@@ -25,9 +25,9 @@ input rule can lock out SSH and the GUI.
   documented `/api/firewall/d_nat` endpoint because the pinned collection has
   no `nat_destination` module. The task reads the existing rule, compares the
   target/port/protocol/interface, and only then adds or updates it.
-- **Honk policy routing** — two floating rules: `HONK-Policy-Route` sends the
-  configured source VLANs' internet-bound traffic to the `honk` gateway;
-  `HONK-Bypass-Transit` keeps the transit network on the direct path.
+- **External_proxy policy routing** — two floating rules: `EXTERNAL_PROXY-Policy-Route` sends the
+  configured source VLANs' internet-bound traffic to the `external_proxy` gateway;
+  `EXTERNAL_PROXY-Bypass-Transit` keeps the transit network on the direct path.
 
 ## Translation table
 
@@ -57,7 +57,7 @@ change.
 | `lan_allow_luci_http` | `LAN-Allow-LuCI-HTTP` | enabled |
 | `lan_allow_luci_https` | `LAN-Allow-LuCI-HTTPS` | enabled |
 | `lan_allow_agh_ui` | `LAN-Allow-AGH-UI` | disabled (no AdGuard Home) |
-| `lan_allow_honk_ui` | `LAN-Allow-honk-UI` | disabled (VM UI, out of scope) |
+| `lan_allow_external_proxy_ui` | `LAN-Allow-external_proxy-UI` | disabled (VM UI, out of scope) |
 | `lan_allow_nodeexporter` | `LAN-Allow-NodeExporter` | enabled (lan scrape source) |
 | `lan_allow_ntopng` | `LAN-Allow-ntopng` | disabled (enable with ntopng) |
 | `kid_allow_icmp` | `KID-Allow-ICMP` | enabled |
@@ -144,13 +144,13 @@ change.
   equivalent and is disabled.
 - AdGuard Home has no UI: `LAN-Allow-AGH-UI` is disabled. Unbound DNSBL has no
   per-query UI.
-- The honk UI is on the VM, not the router: `LAN-Allow-honk-UI` is disabled
-  by default and targets `HONK_HOST:9527` when enabled.
+- The external_proxy UI is on the VM, not the router: `LAN-Allow-external_proxy-UI` is disabled
+  by default and targets `EXTERNAL_PROXY_HOST:9527` when enabled.
 
 ## NAT
 
 Outbound NAT is one rule per VLAN with `target: wanip`; the example covers
-lan, kid, guest, prod, dev, iot, dmz and the honk transit. The 6881 forward:
+lan, kid, guest, prod, dev, iot, dmz and the external_proxy transit. The 6881 forward:
 
 ```yaml
 port_forwards:
@@ -170,14 +170,14 @@ address.
 
 ## Policy routing
 
-`HONK-Policy-Route` is a floating rule (`interface: []`) with
-`source_net: HONK_SRC_nets`, `destination_invert: true`,
-`destination_net: HONK_EXCLUDE_nets`, `gateway: honk`. Local destinations
-never enter the proxy. `HONK-Bypass-Transit` is a pass rule on the transit
-interface with no gateway, so honk's egress is never sent back to honk.
+`EXTERNAL_PROXY-Policy-Route` is a floating rule (`interface: []`) with
+`source_net: EXTERNAL_PROXY_SRC_nets`, `destination_invert: true`,
+`destination_net: EXTERNAL_PROXY_EXCLUDE_nets`, `gateway: external_proxy`. Local destinations
+never enter the proxy. `EXTERNAL_PROXY-Bypass-Transit` is a pass rule on the transit
+interface with no gateway, so external_proxy's egress is never sent back to external_proxy.
 
-`network.honk.enabled: false` removes the gateway and both rules and restores
-the direct path. The VM is managed separately; do not add honk/dae here.
+`network.external_proxy.enabled: false` removes the gateway and both rules and restores
+the direct path. The VM is managed separately; do not add external_proxy/dae here.
 
 ## Validation
 

@@ -92,9 +92,9 @@ The OpenWrt router remains configured. If the cutover fails:
 The OPNsense configuration backup is taken before each dangerous slice; the
 console restore path is documented in [RUNBOOK.md](RUNBOOK.md).
 
-## 7. Honk boundary
+## 7. External_proxy boundary
 
-The honk VM is not migrated or modified here. Only the transit VLAN, gateway
-and policy rules are created. If honk is not ready, set
-`network.honk.enabled: false`; the selected VLANs use the direct WAN path and
+The external_proxy VM is not migrated or modified here. Only the transit VLAN, gateway
+and policy rules are created. If external_proxy is not ready, set
+`network.external_proxy.enabled: false`; the selected VLANs use the direct WAN path and
 the rest of the router is unaffected.
