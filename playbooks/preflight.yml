@@ -1,0 +1,80 @@
+---
+- name: Read-only preflight against the OPNsense API
+  hosts: opnsense
+  connection: local
+  gather_facts: false
+  module_defaults:
+    group/oxlorg.opnsense.all:
+      firewall: "{{ ansible_host }}"
+      api_port: "{{ opnsense_api_port }}"
+      api_key: "{{ vault_api_key }}"
+      api_secret: "{{ vault_api_secret }}"
+      ssl_verify: "{{ opnsense_api_ssl_verify }}"
+      ssl_ca_file: "{{ opnsense_api_ssl_ca_file | default(omit, true) }}"
+      api_retries: "{{ opnsense_api_retries }}"
+  tasks:
+    - name: Read the firmware identity
+      oxlorg.opnsense.raw:
+        module: core
+        controller: firmware
+        command: info
+        action: get
+      register: preflight_firmware
+      retries: 3
+      delay: 5
+      until: preflight_firmware is not failed
+
+    - name: Record the running firmware version
+      ansible.builtin.set_fact:
+        preflight_firmware_version: >-
+          {{ preflight_firmware.data.product_version
+             | default(preflight_firmware.data.version | default('')) }}
+
+    - name: Assert the firmware line
+      ansible.builtin.assert:
+        that:
+          - preflight_firmware.data is defined
+          - preflight_firmware_version is string
+          - preflight_firmware_version is match('^' ~ (opnsense_version.split('.')[0:2] | join('.')))
+        fail_msg: >-
+          firmware {{ preflight_firmware.data.product_version | default('unknown') }}
+          does not match the pinned {{ opnsense_version }}
+        quiet: true
+
+    - name: Read the interface overview
+      oxlorg.opnsense.raw:
+        module: interfaces
+        controller: overview
+        command: interfaces_info
+        action: get
+      register: preflight_interfaces
+
+    - name: Assert the interface overview is readable
+      ansible.builtin.assert:
+        that:
+          - preflight_interfaces.data is defined
+          - preflight_interfaces.data | length > 0
+        fail_msg: "the API returned no interface information"
+        quiet: true
+
+    - name: Read the IDS, resolver and portal service state
+      oxlorg.opnsense.service:
+        name: "{{ item }}"
+        action: status
+      loop:
+        - unbound
+        - ids
+        - captive_portal
+        - syslog
+        - vnstat
+        - node_exporter
+      register: preflight_services
+      failed_when: false
+      changed_when: false
+
+    - name: Report the preflight summary
+      ansible.builtin.debug:
+        msg:
+          - "firmware: {{ preflight_firmware.data.product_version | default('unknown') }}"
+          - "interfaces: {{ preflight_interfaces.data | length }}"
+          - "services: {{ preflight_services.results | map(attribute='name') | list | join(', ') }}"

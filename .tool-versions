@@ -1,0 +1,7 @@
+# Control-node toolchain - single source of truth for pinned versions.
+# The collection version (requirements.yml) tracks the firewall release.
+python 3.11.15
+ansible-core 2.19.13
+pipx:ansible-lint 26.8.0
+pipx:yamllint 1.38.0
+gitleaks 8.30.1

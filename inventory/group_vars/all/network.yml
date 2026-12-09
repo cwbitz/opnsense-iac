@@ -1,0 +1,160 @@
+---
+# Interfaces, VLANs, PPPoE, IPv6 and the honk transit leg.
+#
+# The REST API can create VLAN devices, but it cannot assign logical
+# interfaces, set per-interface addresses, or configure PPPoE. Those are
+# bootstrap actions on the console; the role creates the VLAN devices and then
+# asserts the declared plan against the running configuration before any other
+# slice changes anything.
+
+network_defaults:
+  enabled: true
+  wan:
+    proto: pppoe
+    interface_id: wan
+    mtu: 1492
+    mss: 1452
+    ipv6: true
+    pd_prefix_length: 62
+  devices:
+    # Resolve the physical NICs by MAC instead of a hard-coded igcN. An empty
+    # value falls back to the declared device name.
+    wan_mac: ""
+    trunk_mac: ""
+    wan_device: ""
+    trunk_device: ""
+  interfaces:
+    lan:
+      vlan: 10
+      native: true
+      ipv4: 192.0.2.1/24
+      interface_id: lan
+      enabled: true
+      ipv6: true
+    kid:
+      vlan: 20
+      ipv4: 198.51.100.1/24
+      interface_id: opt1
+      enabled: true
+      ipv6: true
+    guest:
+      vlan: 30
+      ipv4: 203.0.113.1/24
+      interface_id: opt2
+      enabled: true
+      ipv6: true
+    prod:
+      vlan: 40
+      ipv4: 198.18.40.1/24
+      interface_id: opt3
+      enabled: true
+      ipv6: true
+    dev:
+      vlan: 50
+      ipv4: 198.18.50.1/24
+      interface_id: opt4
+      enabled: true
+      ipv6: true
+    iot:
+      vlan: 60
+      ipv4: 198.18.60.1/24
+      interface_id: opt5
+      enabled: true
+      ipv6: true
+    dmz:
+      vlan: 70
+      ipv4: 198.18.70.1/24
+      interface_id: opt6
+      enabled: true
+      ipv6: true
+    honk:
+      vlan: 254
+      ipv4: 198.18.254.1/24
+      interface_id: opt7
+      enabled: false
+      ipv6: false
+  ipv6:
+    enabled: true
+    ra: true
+    dhcpv6: true
+    subnets:
+      lan: 2001:db8:10::/64
+      kid: 2001:db8:20::/64
+      guest: 2001:db8:30::/64
+      prod: 2001:db8:40::/64
+      dev: 2001:db8:50::/64
+      iot: 2001:db8:60::/64
+      dmz: 2001:db8:70::/64
+  honk:
+    enabled: true
+    transit:
+      vlan: 254
+      ipv4: 198.18.254.1/24
+      interface_id: opt7
+      peer_address: 198.18.254.2
+    gateway:
+      name: honk
+      monitor: true
+      monitor_ip: 198.18.254.2
+    policy_routing:
+      # Source VLANs whose internet-bound traffic is policy-routed to honk.
+      # Guest is intentionally absent: the captive portal owns it.
+      sources:
+        - lan
+        - kid
+        - dev
+        - iot
+      # prod/dmz stay direct until the VM egress is SNATed or moved to a
+      # dedicated non-policy interface; marking the VM's own egress loops it.
+      # Local destinations are never sent to the honk gateway.
+      exclude_networks:
+        - lan
+        - kid
+        - guest
+        - prod
+        - dev
+        - iot
+        - dmz
+        - honk
+  checks:
+    require_wan: true
+    require_ipv6: true
+    require_addresses: true
+
+network_cfg: "{{ network_defaults | combine(network | default({}, true), recursive=True) }}"
+network_enabled: "{{ network_cfg.enabled | bool }}"
+network_interfaces: "{{ network_cfg.interfaces }}"
+network_vlans: >-
+  {{ network_cfg.interfaces | dict2items | selectattr('value.vlan', 'defined') | items2dict }}
+network_wan: "{{ network_cfg.wan }}"
+network_ipv6: "{{ network_cfg.ipv6 }}"
+network_honk: "{{ network_cfg.honk }}"
+network_devices: "{{ network_cfg.devices }}"
+network_checks: "{{ network_cfg.checks }}"
+
+network_wan_mac: "{{ network_devices.wan_mac }}"
+network_trunk_mac: "{{ network_devices.trunk_mac }}"
+network_wan_device: "{{ network_devices.wan_device }}"
+network_trunk_device: "{{ network_devices.trunk_device }}"
+
+network_vlan_networks: >-
+  {%- set ns = namespace(items={}) -%}
+  {%- for name, cfg in network_vlans.items() -%}
+  {%- set ns.items = ns.items | combine({name: (cfg.ipv4 | to_network)}) -%}
+  {%- endfor -%}
+  {{ ns.items }}
+
+network_router_addresses: >-
+  {%- set ns = namespace(items={}) -%}
+  {%- for name, cfg in network_vlans.items() -%}
+  {%- set ns.items = ns.items | combine({name: (cfg.ipv4 | ip_address)}) -%}
+  {%- endfor -%}
+  {{ ns.items }}
+
+network_honk_network: "{{ network_honk.transit.ipv4 | to_network }}"
+network_honk_source_networks: >-
+  {{ network_honk.policy_routing.sources
+     | map('extract', network_vlan_networks) | list }}
+network_honk_exclude_networks: >-
+  {{ network_honk.policy_routing.exclude_networks
+     | map('extract', network_vlan_networks) | list }}

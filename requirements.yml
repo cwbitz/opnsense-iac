@@ -1,0 +1,7 @@
+---
+# The collection was renamed from ansibleguy.opnsense to oxlorg.opnsense at
+# 25.7.3, and its version now tracks the OPNsense release. The pinned version
+# must match the firewall version in inventory/group_vars/all/main.yml.
+collections:
+  - name: oxlorg.opnsense
+    version: "26.1.11"

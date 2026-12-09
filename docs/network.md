@@ -1,0 +1,135 @@
+# Network and VLANs
+
+The `network` role creates the **tagged** VLAN devices, resolves the physical
+NICs by MAC, asserts the console-assigned logical interfaces and addresses,
+and creates the honk transit gateway. VLAN 10 is the native/untagged
+management VLAN, so the physical trunk NIC is assigned directly to `lan`; the
+role does not create a `vlan0.10` device. It is a dangerous slice: the
+management address is on VLAN 10.
+
+## VLAN plan
+
+Documentation uses TEST-NET / benchmark addresses. The real plan is in the
+gitignored `inventory/host_vars/<host>/main.yml`.
+
+| VLAN | Role | Example gateway | IPv6 |
+| --- | --- | --- | --- |
+| 10 | `lan` — management, **native/untagged** | `192.0.2.1/24` | `2001:db8:10::/64` |
+| 20 | `kid` (tagged) | `198.51.100.1/24` | `2001:db8:20::/64` |
+| 30 | `guest` — captive portal (tagged) | `203.0.113.1/24` | `2001:db8:30::/64` |
+| 40 | `prod` — servers (tagged) | `198.18.40.1/24` | `2001:db8:40::/64` |
+| 50 | `dev` (tagged) | `198.18.50.1/24` | `2001:db8:50::/64` |
+| 60 | `iot` (tagged) | `198.18.60.1/24` | `2001:db8:60::/64` |
+| 70 | `dmz` — downloaders (tagged) | `198.18.70.1/24` | `2001:db8:70::/64` |
+| 254 | `honk` — transit (tagged) | `198.18.254.1/24` | none |
+
+VLAN 1 is never used (switch default). VLAN 2549 is reserved for the
+switch-side parking PVID and must not be a business VLAN; the validator
+rejects it.
+
+## NIC identification
+
+The WAN and trunk NICs are **not** hard-coded as `igc0`/`igc1`. The role reads
+`Interfaces → Overview` through the API and matches the NIC MAC against:
+
+```yaml
+network:
+  devices:
+    wan_mac: "02:00:00:00:00:01"
+    trunk_mac: "02:00:00:00:00:02"
+```
+
+An explicit `network.devices.wan_device` / `trunk_device` is an escape hatch
+for a NIC with no readable MAC. When neither resolves, the run fails with an
+actionable message.
+
+## Console bootstrap
+
+The API can create VLAN devices but cannot assign `lan`/`optN` or set an
+interface address. One-time steps on the console:
+
+1. `Interfaces → Assignments`: assign the physical trunk NIC to `lan` (VLAN
+   10 is native/untagged), and assign the tagged VLAN devices created by the
+   role to the logical interfaces named by
+   `network.interfaces.<name>.interface_id`.
+2. `Interfaces → [LAN]`: set the static IPv4 address and prefix.
+3. `Interfaces → [WAN]`: select PPPoE, enter the vault credentials, set MTU
+   1492 and IPv6 to DHCPv6-PD (prefix length 62).
+4. Enable `Track Interface` on each VLAN and select the WAN as the parent.
+5. Set RA to assisted/stateless and DHCPv6 as required.
+
+The role asserts the result on the next run. During the bootstrap set
+`network.checks.require_addresses: false` to create the VLANs first; turn it
+back to `true` before the firewall slice.
+
+## PPPoE and MTU
+
+- PPPoE carries a 8-byte header; the WAN MTU is 1492 and the TCP MSS is 1452.
+- The shaper documents the 44-byte PPPoE/VLAN overhead separately
+  (`shaper.wan.overhead_bytes`); dummynet has no per-packet overhead knob.
+- The WAN interface is `wan` (logical). The shaper and firewall reference the
+  logical interface, not the physical `igcN`.
+
+## IPv6
+
+- DHCPv6-PD with a `/62`, tracked on every VLAN.
+- Router advertisements and DHCPv6 are enabled per VLAN; the delegated /64s
+  are declared under `network.ipv6.subnets` for Kea. If the ISP rotates the
+  prefix, update the map or leave DHCPv6 stateless and rely on SLAAC.
+- The WAN input rules allow ICMPv6 control, MLD and DHCPv6 client traffic.
+- `network.checks.require_ipv6` fails the run when the WAN has no IPv6
+  address, so a silently broken PD does not pass validation.
+
+## Honk transit
+
+```yaml
+network:
+  honk:
+    enabled: true
+    transit:
+      vlan: 254
+      ipv4: 198.18.254.1/24
+      interface_id: opt7
+      peer_address: 198.18.254.2
+    gateway:
+      name: honk
+      monitor: true
+      monitor_ip: 198.18.254.2
+    policy_routing:
+      sources: [lan, kid, dev, iot, dmz]
+      exclude_networks: [lan, kid, guest, prod, dev, iot, dmz, honk]
+```
+
+- OPNsense is `198.18.254.1/24`; the VM is `198.18.254.2/24` on the same VLAN.
+- The `honk` gateway is not a default gateway candidate.
+- `firewall` creates the floating policy rule with `gateway: honk` for the
+  source VLANs, excluding every local destination. Guest is not routed to honk
+  because the captive portal owns it.
+- A transit allow rule and a `HONK-Bypass-Transit` rule keep the VM's own
+  egress off the policy path. `prod` is not a policy source because it hosts
+  the VM; routing it would send the VM's own egress back to itself. `guest` is
+  excluded because the portal owns it.
+- The VM itself is out of scope; see [honk-transit.md](honk-transit.md) and
+  [service-map.md](service-map.md).
+
+## Address changes
+
+The role never rewrites `ansible_host`, resets the connection or edits
+`known_hosts`. If `network.interfaces.lan.ipv4` moves away from the inventory
+address:
+
+1. update `ansible_host` in the gitignored `inventory/hosts.yml`;
+2. add a route to the new subnet on the control node;
+3. re-run. The API connection is keyed by address, not SSH host keys.
+
+## Validation
+
+The `network` role asserts:
+
+- both physical NICs resolve;
+- every enabled logical interface is assigned;
+- every declared IPv4 CIDR is present on the interface;
+- the WAN has IPv4 and (when enabled) an IPv6 address.
+
+The console-side checks are in `scripts/console_preflight.sh`; the API
+preflight is `playbooks/preflight.yml`.

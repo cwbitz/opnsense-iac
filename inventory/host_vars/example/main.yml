@@ -1,0 +1,334 @@
+---
+# Minimal placeholder template. `make prep` copies it to a real host; replace
+# every value with the site plan. Addresses are TEST-NET/benchmark placeholders.
+opnsense_version: "26.7.11"
+opnsense_api_ssl_verify: true
+is_test_host: true
+
+users:
+  root:
+    gui:
+      login: false
+    api:
+      access: false
+    ssh:
+      public_key: ""
+      private_key: ""
+  iac:
+    gui:
+      login: false
+    api:
+      access: true
+    ssh:
+      public_key: ""
+      private_key: ""
+  admin:
+    create: false
+    name: operator
+    gui:
+      login: true
+      privileges:
+        - page-all
+    api:
+      access: false
+    ssh:
+      public_key: ""
+
+system:
+  hostname: router
+  domain: internal
+  timezone: Asia/Shanghai
+  ntp_servers:
+    - 192.0.2.123
+  dns_servers:
+    - 127.0.0.1
+  ssh:
+    port: 22
+    permit_root_login: false
+    password_authentication: false
+    key_only: true
+  webgui:
+    protocol: https
+    port: 443
+  backup:
+    enabled: true
+    keep: 30
+  ssh_guard:
+    require_key_before_disable: true
+  pkg:
+    ip_version: 4
+  firmware:
+    auto_update: false
+    reboot: true
+  tunables: {}
+
+network:
+  enabled: true
+  wan:
+    proto: pppoe
+    interface_id: wan
+    mtu: 1492
+    mss: 1452
+    ipv6: true
+    pd_prefix_length: 62
+  devices:
+    wan_mac: "02:00:00:00:00:01"
+    trunk_mac: "02:00:00:00:00:02"
+    wan_device: ""
+    trunk_device: ""
+  interfaces:
+    lan:
+      vlan: 10
+      native: true
+      ipv4: 192.0.2.1/24
+      interface_id: lan
+      enabled: true
+      ipv6: true
+    kid:
+      vlan: 20
+      ipv4: 198.51.100.1/24
+      interface_id: opt1
+      enabled: true
+      ipv6: true
+    guest:
+      vlan: 30
+      ipv4: 203.0.113.1/24
+      interface_id: opt2
+      enabled: true
+      ipv6: false
+    xproxy:
+      vlan: 254
+      ipv4: 198.18.254.1/24
+      interface_id: opt7
+      enabled: true
+      ipv6: true
+  ipv6:
+    enabled: true
+    ra: true
+    dhcpv6: true
+  xproxy:
+    enabled: true
+    transit:
+      vlan: 254
+      ipv4: 198.18.254.1/24
+      ipv6: 2001:db8:254::1/64
+      interface_id: opt7
+      peer_address: 198.18.254.2
+      peer_address6: 2001:db8:254::2
+    gateway:
+      name: xproxy
+      name6: xproxy_v6
+      monitor: true
+      monitor_ip: 198.18.254.2
+      monitor_ip6: 2001:db8:254::2
+    policy_routing:
+      sources:
+        - lan
+        - kid
+      sources6: []
+      exclude_networks:
+        - lan
+        - kid
+        - guest
+        - xproxy
+  checks:
+    require_wan: true
+    require_ipv6: true
+    require_addresses: true
+
+dhcp:
+  enabled: true
+  backend: kea
+  socket_type: raw
+  fw_rules: false
+  lease_lifetime: 4000
+  vlans:
+    - lan
+    - kid
+    - guest
+  domain: internal
+  domain_search:
+    - internal
+  dns_servers: []
+  ntp_servers: []
+  pools:
+    lan:
+      start: 192.0.2.100
+      end: 192.0.2.200
+    kid:
+      start: 198.51.100.100
+      end: 198.51.100.200
+    guest:
+      start: 203.0.113.100
+      end: 203.0.113.200
+  reservations: []
+  ipv6:
+    enabled: false
+    pool_offset: 1000
+    pool_size: 1000
+
+firewall:
+  enabled: true
+  hosts:
+    EXAMPLE_HOST: 192.0.2.10
+  port_aliases:
+    dns: [53]
+    dhcp: [67]
+    ssh: [22]
+    http: [80]
+    https: [443]
+  aliases: []
+  rules:
+    - { description: WAN-Allow-ICMP, interface: [wan], ip_protocol: inet, protocol: ICMP, destination_net: "(self)", icmp_type: [echoreq] }
+    - { description: LAN-to-WAN-All, interface: [lan], source_net: LAN_net, destination_net: any }
+    - { description: KID-to-WAN-TCP-UDP, interface: [kid], protocol: TCP/UDP, source_net: KID_net, destination_net: any }
+    - { description: LAN-Allow-DNS, interface: [lan], ip_protocol: inet46, protocol: TCP/UDP, destination_net: "(self)", destination_port: dns }
+    - { description: LAN-Allow-SSH, interface: [lan], protocol: TCP, destination_net: "(self)", destination_port: ssh }
+    - { description: GUEST-Allow-DHCP, interface: [guest], ip_protocol: inet, protocol: UDP, destination_net: "(self)", destination_port: dhcp }
+    - { description: GUEST-Allow-DNS, interface: [guest], ip_protocol: inet46, protocol: TCP/UDP, destination_net: "(self)", destination_port: dns }
+  nat:
+    mode: hybrid
+    outbound:
+      - { description: NAT-LAN, interface: wan, source_net: LAN_net, target: wanip }
+      - { description: NAT-KID, interface: wan, source_net: KID_net, target: wanip }
+      - { description: NAT-GUEST, interface: wan, source_net: GUEST_net, target: wanip }
+    port_forwards: []
+  policy_routing:
+    enabled: true
+  checks:
+    expected_rule_count: 7
+    required_descriptions:
+      - WAN-Allow-ICMP
+      - KID-to-WAN-TCP-UDP
+
+shaper:
+  enabled: false
+
+dns:
+  unbound:
+    enabled: true
+    port: 53
+    interfaces:
+      - all
+    dnssec: false
+    dns64: false
+    register_dhcp_leases: true
+    register_dhcp_static_mappings: true
+    register_ipv6_link_local: false
+    register_system_records: true
+    flush_dns_cache: true
+    local_zone_type: static
+    outgoing_interfaces: []
+  local_zone:
+    enabled: true
+    fqdn: router.example.com
+    address: 192.0.2.1
+    ttl: 3600
+    wildcard: true
+  hosts:
+    - { hostname: router, domain: lan.example, address: 192.0.2.1 }
+  blocklists:
+    enabled: true
+    nxdomain: false
+    address: 0.0.0.0
+    cache_ttl: 72000
+    update_hours: "4"
+    policies:
+      - name: default
+        providers:
+          - oisd0
+        download_urls: []
+        domains_allow: []
+        domains_block: []
+        wildcard_domains_block: []
+        source_networks: []
+  acl:
+    enabled: true
+  cron:
+    enabled: true
+    description: Update Unbound DNSBLs
+    command: unbound dnsbl
+    minutes: "17"
+
+portal:
+  enabled: false
+  zone:
+    description: Guest
+    interface: guest
+    idletimeout: 60
+    hardtimeout: 1440
+    concurrentlogins: true
+    roaming: true
+    disable_rules: false
+    servername: ""
+    certificate: ""
+    template: ""
+    authservers: []
+    allowed_addresses: []
+    allowed_mac_addresses: []
+  walled_garden:
+    addresses: []
+    domains: []
+
+ids:
+  enabled: false
+  mode: pcap
+  promiscuous: true
+  interfaces: []
+  homenetworks: []
+  packet_size: 0
+  pattern_matcher: hs
+  profile: medium
+  syslog_alerts: true
+  log_level: info
+  log_retention: 30
+  log_rotate: daily
+  rulesets:
+    et_open: true
+    snort_vrt: false
+    et_pro: false
+  ruleset_schedule: true
+  disabled_sids: []
+  policies: []
+
+flow:
+  enabled: false
+  netflow:
+    enabled: false
+    interfaces:
+      - wan
+    version: v9
+    targets: []
+    active_timeout: 60
+    inactive_timeout: 15
+    collect_locally: true
+  insight: false
+  vnstat:
+    enabled: false
+    interface: wan
+    package: os-vnstat
+    service: vnstat
+
+ntopng:
+  enabled: false
+  offline: false
+
+monitoring:
+  enabled: false
+  node_exporter:
+    enabled: false
+  suricata_stats: false
+  scrape_networks: []
+
+logs:
+  enabled: false
+  syslog:
+    target: 192.0.2.31
+    port: 5514
+    transport: udp4
+    level:
+      - info
+    programs:
+      - filterlog
+  retention_days: 30
+  query_logging: false

@@ -1,0 +1,24 @@
+---
+- name: Render the resolved plan for the unit tests
+  hosts: all
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Write the resolved plan
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/.plan.json"
+        content: >-
+          {{ {'network': network_cfg,
+              'dhcp': dhcp_cfg,
+              'firewall': firewall_cfg,
+              'firewall_rules_rendered': firewall_rules_rendered,
+              'shaper': shaper_cfg,
+              'dns': dns_cfg,
+              'portal': portal_cfg,
+              'ids': ids_cfg,
+              'flow': flow_cfg,
+              'ntopng': ntopng_cfg,
+              'monitoring': monitoring_cfg,
+              'logs': logs_cfg,
+              'system': system_cfg} | to_nice_json }}
+        mode: "0600"

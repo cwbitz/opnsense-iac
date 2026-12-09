@@ -1,0 +1,21 @@
+---
+# Optional ntopng. It shares the N100's RAM with Suricata, Unbound and the
+# shaper, so it stays disabled unless the operator explicitly turns it on.
+
+ntopng_defaults:
+  enabled: false
+  interfaces:
+    - lan
+    - prod
+  listen_address: 0.0.0.0
+  listen_port: 3000
+  https: true
+  retention_days: 30
+  max_memory_mb: 512
+  redis:
+    maxmemory_mb: 256
+
+ntopng_cfg: "{{ ntopng_defaults | combine(ntopng | default({}, true), recursive=True) }}"
+ntopng_enabled: "{{ ntopng_cfg.enabled | bool }}"
+ntopng_interfaces: "{{ ntopng_cfg.interfaces }}"
+ntopng_listen_port: "{{ ntopng_cfg.listen_port | int }}"

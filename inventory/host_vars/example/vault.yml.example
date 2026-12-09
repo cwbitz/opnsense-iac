@@ -1,0 +1,31 @@
+# =============================================================================
+# Per-host secrets schema (inventory/host_vars/example/vault.yml.example)
+# =============================================================================
+# `make prep HOST=<host>` copies this schema into <host>/vault.yml, sorts the
+# top-level keys alphabetically and encrypts it. Edit it with
+# `make edit HOST=<host>`; the vault password lives outside the repository.
+# Every key is vault_-prefixed and every value is a credential.
+# =============================================================================
+
+# --- API credentials (required) ----------------------------------------------
+# Generated once in the OPNsense GUI for the `iac` API user and stored here.
+vault_api_key: ""
+vault_api_secret: ""
+
+# --- WAN (required for PPPoE) ------------------------------------------------
+vault_pppoe_username: ""
+vault_pppoe_password: ""
+
+# --- Console / recovery accounts ---------------------------------------------
+# Break-glass only; SSH password authentication stays disabled.
+vault_root_password: ""
+vault_admin_password: ""
+
+# --- Suricata rulesets (optional) --------------------------------------------
+# Oinkcode for the Snort VRT ruleset loaded by Suricata's Snort-compatibility
+# parser. Leave empty to use the free ET Open ruleset only.
+vault_snort_vrt_oinkcode: ""
+vault_et_pro_oinkcode: ""
+
+# --- Optional ntopng web login -----------------------------------------------
+vault_ntopng_admin_password: ""

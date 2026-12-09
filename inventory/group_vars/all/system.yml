@@ -1,0 +1,57 @@
+---
+# System identity and access. The REST API has no endpoint for the system
+# identity, NTP, DNS resolver order or sshd, so those values are asserted from
+# the exported configuration and applied once from the console during
+# bootstrap (see docs/RUNBOOK.md). Users, groups and privileges are managed
+# through the API.
+
+system_defaults:
+  hostname: router-1
+  domain: "{{ internal_zone }}"
+  timezone: Asia/Shanghai
+  ntp_servers:
+    - ntp.example.com
+    - time2.example.com
+  dns_servers:
+    - 127.0.0.1
+  ssh:
+    port: 22
+    permit_root_login: false
+    password_authentication: false
+    key_only: true
+    authorized_keys: []
+  users:
+    admin:
+      enabled: true
+      shell: /bin/sh
+      password_authentication: false
+      authorized_keys: []
+      privileges:
+        - page-all
+    iac:
+      enabled: true
+      shell: /bin/sh
+      password_authentication: false
+      authorized_keys: []
+      privileges:
+        - page-all
+  webgui:
+    protocol: https
+    port: 443
+  backup:
+    enabled: true
+    keep: 30
+  ssh_guard:
+    require_key_before_disable: true
+
+system_cfg: "{{ system_defaults | combine(system | default({}, true), recursive=True) }}"
+system_enabled: "{{ system_cfg.enabled | default(true) | bool }}"
+system_hostname: "{{ system_cfg.hostname }}"
+system_domain: "{{ system_cfg.domain }}"
+system_timezone: "{{ system_cfg.timezone }}"
+system_ntp_servers: "{{ system_cfg.ntp_servers }}"
+system_dns_servers: "{{ system_cfg.dns_servers }}"
+system_ssh: "{{ system_cfg.ssh }}"
+system_users: "{{ system_cfg.users }}"
+system_webgui: "{{ system_cfg.webgui }}"
+system_backup: "{{ system_cfg.backup }}"

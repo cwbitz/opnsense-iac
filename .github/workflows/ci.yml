@@ -1,0 +1,48 @@
+---
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      ANSIBLE_CONFIG: ansible.cfg
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v4
+
+      - name: Install collections and tools
+        run: make install
+
+      - name: Prepare a throwaway host for knob validation
+        run: |
+          cp inventory/hosts.yml.example inventory/hosts.yml
+          mkdir -p inventory/host_vars/router-1
+          cp inventory/host_vars/example/main.yml inventory/host_vars/router-1/main.yml
+
+      - name: Show the tool versions
+        run: |
+          ansible --version
+          ansible-lint --version
+          yamllint --version
+
+      - name: Lint
+        run: make lint
+
+      - name: Test
+        run: make test
+
+      - name: Secret scan (full history)
+        run: gitleaks git . --config .gitleaks.toml --no-banner --redact --log-opts="--all"

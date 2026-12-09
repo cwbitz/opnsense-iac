@@ -1,0 +1,31 @@
+---
+- name: Export the OPNsense configuration
+  hosts: opnsense
+  connection: local
+  gather_facts: false
+  vars:
+    backup_dir: "{{ playbook_dir }}/../backups"
+    backup_stamp: "{{ lookup('pipe', 'date +%Y%m%dT%H%M%S') }}"
+  tasks:
+    - name: Create the local backup directory
+      ansible.builtin.file:
+        path: "{{ backup_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Download the encrypted configuration backup
+      ansible.builtin.uri:
+        url: "https://{{ ansible_host }}:{{ opnsense_api_port }}/api/core/backup/download"
+        method: GET
+        url_username: "{{ vault_api_key }}"
+        url_password: "{{ vault_api_secret }}"
+        force_basic_auth: true
+        validate_certs: "{{ opnsense_api_ssl_verify }}"
+        return_content: false
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}-{{ backup_stamp }}.xml"
+        mode: "0600"
+      no_log: true
+
+    - name: Report the backup path
+      ansible.builtin.debug:
+        msg: "{{ backup_dir }}/{{ inventory_hostname }}-{{ backup_stamp }}.xml"

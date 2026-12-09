@@ -1,0 +1,135 @@
+---
+- name: Assert the firewall slice is enabled
+  ansible.builtin.assert:
+    that:
+      - firewall_enabled
+    fail_msg: "firewall.enabled is false; refusing to rewrite the policy."
+    quiet: true
+
+- name: Ensure the aliases
+  oxlorg.opnsense.alias_multi:
+    aliases: "{{ firewall_aliases }}"
+    multi_control:
+      fail_verify: true
+    reload: false
+  register: firewall_alias_result
+
+- name: Apply the aliases before the rules reference them
+  oxlorg.opnsense.reload:
+    target: alias
+  when: firewall_alias_result.changed
+
+- name: Ensure the filter rules
+  oxlorg.opnsense.rule_multi:
+    rules: "{{ firewall_rules_rendered }}"
+    match_fields:
+      - description
+    multi_control:
+      fail_verify: true
+      output_info: false
+    reload: false
+  register: firewall_rule_result
+
+- name: Ensure the outbound NAT rules
+  oxlorg.opnsense.nat_source:
+    description: "{{ item.description }}"
+    interface: "{{ item.interface }}"
+    source_net: "{{ item.source_net }}"
+    destination_net: "{{ item.destination_net | default('any') }}"
+    target: "{{ item.target }}"
+    ip_protocol: "{{ item.ip_protocol | default('inet') }}"
+    protocol: "{{ item.protocol | default('any') }}"
+    match_fields:
+      - description
+    reload: true
+  loop: "{{ firewall_outbound_nat }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: firewall_nat_result
+
+- name: Read the existing destination-NAT rules
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: d_nat
+    command: searchRule
+    action: get
+  register: firewall_dnat_existing_data
+  changed_when: false
+
+- name: Ensure the inbound port forwards
+  ansible.builtin.include_tasks: port_forward.yml
+  loop: "{{ firewall_port_forwards }}"
+  loop_control:
+    loop_var: port_forward
+    label: "{{ port_forward.description }}"
+
+- name: Policy-route internet-bound VLAN traffic to honk
+  oxlorg.opnsense.rule:
+    description: HONK-Policy-Route
+    interface: []
+    direction: in
+    action: pass
+    quick: true
+    source_net: HONK_SRC_nets
+    destination_invert: true
+    destination_net: HONK_EXCLUDE_nets
+    gateway: "{{ network_honk.gateway.name }}"
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_honk.enabled | bool
+    - firewall_policy_routing.enabled | bool
+  register: firewall_honk_policy_result
+
+- name: Keep honk's own egress on the direct path
+  oxlorg.opnsense.rule:
+    description: HONK-Bypass-Transit
+    interface:
+      - "{{ network_honk.transit.interface_id }}"
+    direction: in
+    action: pass
+    quick: true
+    source_net: HONK_net
+    destination_net: any
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_honk.enabled | bool
+    - firewall_policy_routing.enabled | bool
+  register: firewall_honk_bypass_result
+
+- name: Apply the filter changes once
+  oxlorg.opnsense.reload:
+    target: rule
+  when: >-
+    (firewall_rule_result | default({'changed': false})).changed or
+    (firewall_honk_policy_result | default({'changed': false})).changed or
+    (firewall_honk_bypass_result | default({'changed': false})).changed
+
+- name: Read the live filter rules
+  oxlorg.opnsense.list:
+    target: rule
+  register: firewall_live_rules
+
+- name: Assert the live rule surface
+  ansible.builtin.assert:
+    that:
+      - firewall_live_rules.data | entry_descriptions | length >= firewall_expected_rule_count
+      - (firewall_required_descriptions | difference(firewall_live_rules.data | entry_descriptions)) | length == 0
+    fail_msg: >-
+      Live rules do not match the declared plan: expected at least
+      {{ firewall_expected_rule_count }} rules and the named exceptions.
+    quiet: true
+
+- name: Report the firewall surface
+  ansible.builtin.debug:
+    msg:
+      - "aliases: {{ firewall_aliases | length }}"
+      - "declared rules: {{ firewall_rule_count }}"
+      - "outbound NAT: {{ firewall_outbound_nat | length }}"
+      - "port forwards: {{ firewall_port_forwards | length }}"
+      - "honk policy routing: {{ network_honk.enabled | bool and firewall_policy_routing.enabled | bool }}"

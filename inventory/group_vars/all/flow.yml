@@ -1,0 +1,32 @@
+---
+# Flow accounting: NetFlow export to ElastiFlow plus the built-in Insight view.
+# nlbwmon does not exist on OPNsense; Insight replaces the local per-host view,
+# and os-vnstat replaces the OpenWrt vnstat package.
+
+flow_defaults:
+  enabled: true
+  netflow:
+    enabled: true
+    interfaces:
+      - wan
+    version: v9
+    targets:
+      - "{{ logs_host }}:2055"
+    active_timeout: 60
+    inactive_timeout: 15
+    collect_locally: true
+  insight: true
+  vnstat:
+    enabled: true
+    interface: wan
+    package: os-vnstat
+    service: vnstat
+
+flow_cfg: "{{ flow_defaults | combine(flow | default({}, true), recursive=True) }}"
+flow_enabled: "{{ flow_cfg.enabled | bool }}"
+flow_netflow: "{{ flow_cfg.netflow }}"
+flow_vnstat: "{{ flow_cfg.vnstat }}"
+flow_netflow_targets: "{{ flow_netflow.targets | join(',') }}"
+flow_netflow_targets_expected: >-
+  {{ (flow_netflow.targets + (['127.0.0.1:2056'] if flow_netflow.collect_locally | bool else [])) | unique | join(',') }}
+flow_netflow_interfaces: "{{ flow_netflow.interfaces | join(',') }}"

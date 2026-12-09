@@ -1,0 +1,41 @@
+---
+- name: Assert the API connection contract
+  ansible.builtin.assert:
+    that:
+      - ansible_host is defined
+      - ansible_host | length > 0
+      - vault_api_key is defined and vault_api_key | length > 0
+      - vault_api_secret is defined and vault_api_secret | length > 0
+    fail_msg: >-
+      Set ansible_host in inventory/hosts.yml and store the iac API key and
+      secret in the host vault (vault_api_key / vault_api_secret).
+    quiet: true
+
+- name: Read the firmware identity
+  oxlorg.opnsense.raw:
+    module: core
+    controller: firmware
+    command: info
+    action: get
+  register: helpers_firmware
+  changed_when: false
+
+- name: Assert the pinned firmware line
+  ansible.builtin.assert:
+    that:
+      - helpers_firmware.data is defined
+      - (helpers_firmware.data.product_version | default('')) is match('^' ~ (opnsense_version.split('.')[0:2] | join('.')))
+    fail_msg: >-
+      Running firmware {{ helpers_firmware.data.product_version | default('unknown') }}
+      does not match the pinned {{ opnsense_version }}.
+    quiet: true
+
+- name: Record the running firmware
+  ansible.builtin.set_fact:
+    opnsense_running_version: "{{ helpers_firmware.data.product_version | default('') }}"
+
+- name: Report the API target
+  ansible.builtin.debug:
+    msg:
+      - "target: {{ ansible_host }}:{{ opnsense_api_port }}"
+      - "firmware: {{ opnsense_running_version }} (pinned {{ opnsense_version }})"

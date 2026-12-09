@@ -1,0 +1,52 @@
+---
+# Top-level knob contract. The expressions below guarantee that every
+# subsystem mapping and its required groups are present; the deep type and
+# format validation (CIDR, port, URL, enum, cron, path, host, uniqueness,
+# cross-references) is performed by the validate_plan filter in
+# filter_plugins/validate.py, called from playbooks/validate_knobs.yml.
+operator_knob_schema:
+  is_test_host: "is_test_host is not defined or is_test_host is boolean"
+  opnsense_version: >-
+    opnsense_version is not defined or
+    (opnsense_version is string and opnsense_version is match('^[0-9]+\.[0-9]+\.[0-9]+$'))
+  opnsense_api_port: "opnsense_api_port is not defined or (opnsense_api_port is integer and 1 <= opnsense_api_port <= 65535)"
+  opnsense_api_ssl_verify: "opnsense_api_ssl_verify is not defined or opnsense_api_ssl_verify is boolean"
+  logs_host: "logs_host is not defined or (logs_host is string and (logs_host is match('^[0-9a-fA-F:.]+$') or logs_host is match('^[a-z0-9.-]+$')))"
+  internal_zone: "internal_zone is not defined or (internal_zone is string and internal_zone is match('^[a-z0-9.-]+$'))"
+  system: >-
+    system is mapping and
+    (['hostname', 'domain', 'timezone', 'ntp_servers', 'dns_servers', 'ssh',
+      'users', 'webgui', 'backup', 'ssh_guard'] | difference(system.keys() | list) | length == 0)
+  network: >-
+    network is mapping and
+    (['wan', 'devices', 'interfaces', 'ipv6', 'honk', 'checks'] | difference(network.keys() | list) | length == 0)
+  dhcp: >-
+    dhcp is mapping and
+    (['enabled', 'backend', 'domain', 'vlans', 'pools', 'reservations', 'ipv6'] | difference(dhcp.keys() | list) | length == 0)
+  firewall: >-
+    firewall is mapping and
+    (['hosts', 'port_aliases', 'rules', 'nat', 'policy_routing', 'checks'] | difference(firewall.keys() | list) | length == 0)
+  shaper: >-
+    shaper is mapping and
+    (['enabled', 'wan'] | difference(shaper.keys() | list) | length == 0)
+  dns: >-
+    dns is mapping and
+    (['unbound', 'local_zone', 'blocklists', 'acl', 'cron'] | difference(dns.keys() | list) | length == 0)
+  portal: >-
+    portal is mapping and
+    (['enabled', 'zone', 'walled_garden'] | difference(portal.keys() | list) | length == 0)
+  ids: >-
+    ids is mapping and
+    (['enabled', 'mode', 'interfaces', 'rulesets', 'disabled_sids', 'policies'] | difference(ids.keys() | list) | length == 0)
+  flow: >-
+    flow is mapping and
+    (['enabled', 'netflow', 'insight', 'vnstat'] | difference(flow.keys() | list) | length == 0)
+  ntopng: >-
+    ntopng is mapping and
+    (['enabled', 'interfaces', 'listen_port'] | difference(ntopng.keys() | list) | length == 0)
+  monitoring: >-
+    monitoring is mapping and
+    (['enabled', 'node_exporter', 'scrape_networks'] | difference(monitoring.keys() | list) | length == 0)
+  logs: >-
+    logs is mapping and
+    (['enabled', 'syslog', 'retention_days', 'query_logging'] | difference(logs.keys() | list) | length == 0)

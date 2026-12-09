@@ -1,0 +1,52 @@
+---
+- name: Require a proven key before password SSH is disabled
+  ansible.builtin.assert:
+    that:
+      - (system_users.values() | selectattr('authorized_keys', 'defined') | map(attribute='authorized_keys') | flatten | length) > 0
+    fail_msg: >-
+      system.ssh.password_authentication is false but no user has an
+      authorized key. Add the operator and automation keys first; console
+      access is the only remaining path otherwise.
+    quiet: true
+  when:
+    - system_cfg.ssh_guard.require_key_before_disable | default(true) | bool
+    - not (system_ssh.password_authentication | default(true) | bool)
+
+- name: Ensure the operator and automation users
+  oxlorg.opnsense.user:
+    name: "{{ item.key }}"
+    description: "{{ 'Automation API user' if item.key == 'iac' else 'Operator account' }}"
+    shell: "{{ item.value.shell }}"
+    scrambled_password: "{{ item.key == 'iac' }}"
+    update_password: on_create
+    authorized_keys: "{{ item.value.authorized_keys | join('\n') }}"
+    reload: false
+  loop: "{{ system_users | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: Ensure the administrators group
+  oxlorg.opnsense.group:
+    name: admins
+    description: Administrators
+    member: "{{ system_users | dict2items | map(attribute='key') | list }}"
+    privilege:
+      - page-all
+    reload: false
+
+- name: Grant full API privilege to the administrators group
+  oxlorg.opnsense.privilege:
+    id: page-all
+    group:
+      - admins
+    state: present
+
+- name: Point at the console-only bootstrap settings
+  ansible.builtin.debug:
+    msg:
+      - "The REST API has no endpoint for the system identity, NTP, resolver order or sshd."
+      - "Apply these once on the console and verify them in docs/RUNBOOK.md:"
+      - "  hostname={{ system_hostname }} domain={{ system_domain }} timezone={{ system_timezone }}"
+      - "  ntp={{ system_ntp_servers | join(',') }} resolvers={{ system_dns_servers | join(',') }}"
+      - "  ssh port={{ system_ssh.port }} permit_root_login={{ system_ssh.permit_root_login }} password={{ system_ssh.password_authentication }}"

@@ -1,0 +1,132 @@
+---
+# Firewall policy is declared once in host_vars/<host>/main.yml as aliases,
+# host aliases, port aliases, filter rules, NAT rules and policy routing.
+# This file derives the network aliases from the VLAN plan (so no CIDR is
+# duplicated), assigns deterministic rule sequences and merges the lists the
+# roles consume.
+
+firewall_defaults:
+  enabled: true
+  aliases: []
+  hosts: {}
+  port_aliases: {}
+  rules: []
+  nat:
+    mode: hybrid
+    outbound: []
+    port_forwards: []
+  policy_routing:
+    enabled: true
+  checks:
+    expected_rule_count: 0
+    required_descriptions: []
+
+firewall_cfg: "{{ firewall_defaults | combine(firewall | default({}, true), recursive=True) }}"
+firewall_enabled: "{{ firewall_cfg.enabled | bool }}"
+firewall_custom_aliases: "{{ firewall_cfg.aliases }}"
+firewall_hosts: "{{ firewall_cfg.hosts }}"
+firewall_port_aliases_cfg: "{{ firewall_cfg.port_aliases }}"
+firewall_rules: "{{ firewall_cfg.rules }}"
+firewall_nat: "{{ firewall_cfg.nat }}"
+firewall_policy_routing: "{{ firewall_cfg.policy_routing }}"
+firewall_checks: "{{ firewall_cfg.checks }}"
+
+firewall_network_aliases: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for name, net in network_vlan_networks.items() -%}
+  {%- set ns.items = ns.items + [{
+        'name': (name | upper) ~ '_net',
+        'type': 'network',
+        'content': [net],
+        'description': 'VLAN ' ~ name ~ ' network'
+      }] -%}
+  {%- endfor -%}
+  {{ ns.items }}
+
+firewall_group_aliases: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- set all_nets = network_vlan_networks.keys() | list -%}
+  {%- set ns.items = ns.items + [{
+        'name': 'LOCAL_nets',
+        'type': 'networkgroup',
+        'content': (all_nets | map('upper') | map('regex_replace', '$', '_net') | list),
+        'description': 'Every local VLAN and the honk transit network'
+      }] -%}
+  {%- set ns.items = ns.items + [{
+        'name': 'HONK_SRC_nets',
+        'type': 'networkgroup',
+        'content': (network_honk.policy_routing.sources | map('upper') | map('regex_replace', '$', '_net') | list),
+        'description': 'Source VLANs policy-routed to the honk gateway'
+      }] -%}
+  {%- set ns.items = ns.items + [{
+        'name': 'HONK_EXCLUDE_nets',
+        'type': 'networkgroup',
+        'content': (network_honk.policy_routing.exclude_networks | map('upper') | map('regex_replace', '$', '_net') | list),
+        'description': 'Destinations never policy-routed to honk'
+      }] -%}
+  {{ ns.items }}
+
+firewall_host_aliases: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for name, address in firewall_hosts.items() -%}
+  {%- set ns.items = ns.items + [{
+        'name': name,
+        'type': 'host',
+        'content': [address],
+        'description': 'Host ' ~ name
+      }] -%}
+  {%- endfor -%}
+  {%- set ns.items = ns.items + [
+        {'name': 'LOGS', 'type': 'host', 'content': [logs_host], 'description': 'Log and metrics receiver'},
+        {'name': 'ROUTER_LAN', 'type': 'host', 'content': [network_router_addresses.lan], 'description': 'Router management address'},
+        {'name': 'HONK', 'type': 'host', 'content': [network_honk.transit.peer_address], 'description': 'Honk transit peer'}
+      ] -%}
+  {{ ns.items }}
+
+firewall_port_aliases: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for name, ports in firewall_port_aliases_cfg.items() -%}
+  {%- set ns.items = ns.items + [{
+        'name': name,
+        'type': 'port',
+        'content': ports,
+        'description': 'Ports ' ~ name
+      }] -%}
+  {%- endfor -%}
+  {{ ns.items }}
+
+firewall_aliases: >-
+  {{ firewall_network_aliases
+     + firewall_group_aliases
+     + firewall_host_aliases
+     + firewall_port_aliases
+     + firewall_custom_aliases }}
+
+firewall_rules_sequenced: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for rule in firewall_rules -%}
+  {%- set ns.items = ns.items + [rule | combine({'sequence': ((loop.index * 10) + (rule.sequence_offset | default(0)))})] -%}
+  {%- endfor -%}
+  {{ ns.items }}
+
+firewall_rules_rendered: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for rule in firewall_rules_sequenced -%}
+  {%- set ni = namespace(items=[]) -%}
+  {%- for name in rule.interface -%}
+  {%-   if name == 'wan' -%}
+  {%-     set ni.items = ni.items + ['wan'] -%}
+  {%-   else -%}
+  {%-     set ni.items = ni.items + [network_interfaces[name].interface_id] -%}
+  {%-   endif -%}
+  {%- endfor -%}
+  {%- set ns.items = ns.items + [rule | combine({'interface': ni.items})] -%}
+  {%- endfor -%}
+  {{ ns.items }}
+
+firewall_rule_count: "{{ firewall_rules | length }}"
+firewall_rule_descriptions: "{{ firewall_rules | map(attribute='description') | list }}"
+firewall_outbound_nat: "{{ firewall_nat.outbound }}"
+firewall_port_forwards: "{{ firewall_nat.port_forwards }}"
+firewall_expected_rule_count: "{{ firewall_checks.expected_rule_count }}"
+firewall_required_descriptions: "{{ firewall_checks.required_descriptions }}"

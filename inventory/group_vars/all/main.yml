@@ -1,0 +1,21 @@
+---
+# Shared contract values and deployment scope. Per-host knobs live in
+# inventory/host_vars/<host>/main.yml; their defaults and derived names live
+# next to this file.
+
+# OPNsense release and API contract. The collection version in
+# requirements.yml must always match opnsense_version.
+opnsense_version: "26.1.11"
+opnsense_api_port: 443
+opnsense_api_ssl_verify: true
+opnsense_api_ssl_ca_file: ""
+opnsense_api_retries: 3
+
+# Shared service endpoints. Public keys, URLs and addresses are not secrets;
+# credentials are kept in the vault.
+logs_host: "192.0.2.31"
+internal_zone: "example.com"
+
+# Test hosts are skipped by an unqualified deploy; HOST=<name> still targets
+# one deliberately.
+is_test_host: false

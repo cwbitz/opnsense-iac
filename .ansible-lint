@@ -1,0 +1,28 @@
+---
+offline: true
+profile: production
+exclude_paths:
+  - collections/
+  - .ansible/
+  - .cache/
+  - inventory/host_vars/
+
+kinds:
+  - yaml: "**/.config/**/*.yaml"
+  - yaml: "**/.config/**/*.yml"
+
+skip_list:
+  - yaml[comments]
+  - yaml[braces]
+  - yaml[line-length]
+  - yaml[truthy]
+  - var-naming[no-role-prefix]
+  - var-naming[pattern]
+  - command-instead-of-module
+  - command-instead-of-shell
+  - risky-shell-pipe
+  - no-handler
+  - no-changed-when
+
+warn_list:
+  - yaml[document-start]

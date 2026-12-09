@@ -1,0 +1,45 @@
+---
+# Suricata IDS. Snort 3 is not the OPNsense engine; the Snort VRT ruleset is
+# loaded through the Snort-compatibility parser. IDS first, IPS only after the
+# false-positive policy is proven.
+
+ids_defaults:
+  enabled: true
+  mode: pcap
+  promiscuous: true
+  interfaces: []
+  homenetworks: []
+  packet_size: 0
+  pattern_matcher: hs
+  profile: medium
+  syslog_alerts: true
+  log_level: info
+  log_retention: 4
+  log_rotate: daily
+  rulesets:
+    et_open: true
+    snort_vrt: true
+    et_pro: false
+  ruleset_schedule: true
+  disabled_sids: []
+  policies: []
+
+ids_cfg: "{{ ids_defaults | combine(ids | default({}, true), recursive=True) }}"
+ids_enabled: "{{ ids_cfg.enabled | bool }}"
+ids_mode: "{{ ids_cfg.mode }}"
+ids_interfaces_cfg: "{{ ids_cfg.interfaces }}"
+ids_homenetworks: >-
+  {{ ids_cfg.homenetworks if ids_cfg.homenetworks | length > 0
+     else (network_vlan_networks.values() | list) }}
+ids_rulesets: "{{ ids_cfg.rulesets }}"
+ids_disabled_sids: "{{ ids_cfg.disabled_sids }}"
+ids_policies: "{{ ids_cfg.policies }}"
+ids_packet_size: "{{ ids_cfg.packet_size | int }}"
+ids_packages: >-
+  {{ (['os-intrusion-detection-content-et-open'] if ids_rulesets.et_open | bool else [])
+     + (['os-intrusion-detection-content-snort-vrt'] if ids_rulesets.snort_vrt | bool else [])
+     + (['os-intrusion-detection-content-et-pro'] if ids_rulesets.et_pro | bool else []) }}
+ids_ruleset_names:
+  et_open: ET Open
+  snort_vrt: Snort VRT
+  et_pro: ET Pro Telemetry

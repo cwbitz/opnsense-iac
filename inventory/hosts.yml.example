@@ -1,0 +1,11 @@
+---
+# Static inventory: one OPNsense host. The connection is local because every
+# change goes through the REST API; ansible_host is the firewall management
+# address used by the collection.
+opnsense:
+  hosts:
+    router-1:
+      # Documentation address. The real management address lives in the
+      # gitignored inventory/hosts.yml.
+      ansible_host: 192.0.2.1
+      is_test_host: true

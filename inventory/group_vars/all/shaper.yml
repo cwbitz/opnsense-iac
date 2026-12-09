@@ -1,0 +1,34 @@
+---
+# FQ-CoDel shaper. OPNsense has no CAKE; the download and upload pipes use
+# 95% of the line rate and the fq_codel scheduler on dummynet. See
+# docs/shaper.md for the exact behavioural differences.
+
+shaper_defaults:
+  enabled: true
+  wan:
+    download_mbps: 300
+    upload_mbps: 60
+    shaping_factor: 0.95
+    scheduler: fq_codel
+    queue: 2
+    fqcodel_limit: 10240
+    fqcodel_flows: 16384
+    fqcodel_quantum: 300
+    codel_target: 5
+    codel_interval: 100
+    mtu: 1492
+    overhead_bytes: 48
+    interfaces: []
+  guest:
+    enabled: false
+    download_mbps: 50
+    upload_mbps: 10
+    shaping_factor: 0.95
+
+shaper_cfg: "{{ shaper_defaults | combine(shaper | default({}, true), recursive=True) }}"
+shaper_enabled: "{{ shaper_cfg.enabled | bool }}"
+shaper_wan: "{{ shaper_cfg.wan }}"
+shaper_guest: "{{ shaper_cfg.guest }}"
+
+shaper_download_mbps: "{{ (shaper_wan.download_mbps | float * shaper_wan.shaping_factor | float) | int }}"
+shaper_upload_mbps: "{{ (shaper_wan.upload_mbps | float * shaper_wan.shaping_factor | float) | int }}"

@@ -1,0 +1,111 @@
+---
+- name: Assert the network slice is enabled
+  ansible.builtin.assert:
+    that:
+      - network_enabled
+    fail_msg: "network.enabled is false; refusing to create VLAN devices."
+    quiet: true
+
+- name: Read the interface overview
+  oxlorg.opnsense.raw:
+    module: interfaces
+    controller: overview
+    command: interfaces_info
+    action: get
+  register: network_interfaces_info
+  changed_when: false
+
+- name: Resolve the WAN NIC by MAC
+  ansible.builtin.set_fact:
+    network_wan_device_resolved: >-
+      {{ network_wan_device if network_wan_device | length > 0
+         else (network_interfaces_info.data | find_device_by_mac(network_wan_mac)) }}
+
+- name: Resolve the trunk NIC by MAC
+  ansible.builtin.set_fact:
+    network_trunk_device_resolved: >-
+      {{ network_trunk_device if network_trunk_device | length > 0
+         else (network_interfaces_info.data | find_device_by_mac(network_trunk_mac)) }}
+
+- name: Assert both physical NICs were identified
+  ansible.builtin.assert:
+    that:
+      - network_wan_device_resolved | length > 0
+      - network_trunk_device_resolved | length > 0
+    fail_msg: >-
+      Could not resolve the WAN/trunk NIC. Set network.devices.wan_mac and
+      network.devices.trunk_mac (or the explicit *_device names).
+    quiet: true
+
+- name: Create the VLAN devices on the trunk
+  oxlorg.opnsense.interface_vlan:
+    description: "VLAN{{ item.value.vlan }} {{ item.key }}"
+    interface: "{{ network_trunk_device_resolved }}"
+    vlan: "{{ item.value.vlan }}"
+    reload: false
+  loop: "{{ network_vlans | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} (VLAN {{ item.value.vlan }})"
+  when: item.value.enabled | default(true) and not (item.value.native | default(false))
+  register: network_vlan_result
+
+- name: Reload the VLAN configuration after a change
+  oxlorg.opnsense.reload:
+    target: interface_vlan
+  when: network_vlan_result.changed
+
+- name: Assert the declared logical interfaces and addresses
+  ansible.builtin.assert:
+    that:
+      - (network_interfaces_info.data | interface_plan_errors(network_interfaces, network_wan)) | length == 0
+    fail_msg: >-
+      {{ (network_interfaces_info.data | interface_plan_errors(network_interfaces, network_wan)) | join('\n') }}
+      Assign the VLANs and addresses on the console (docs/RUNBOOK.md), then
+      re-run. This is a one-time bootstrap because the REST API cannot assign
+      logical interfaces or set their addresses.
+    quiet: true
+  when: network_checks.require_addresses | bool
+
+- name: Check the PPPoE WAN is up
+  ansible.builtin.assert:
+    that:
+      - (network_interfaces_info.data | interface_entry('wan')).ipv4 | default([]) | length > 0
+    fail_msg: "The WAN interface has no IPv4 address; bring PPPoE up on the console first."
+    quiet: true
+  when:
+    - network_checks.require_wan | bool
+    - network_wan.proto != 'none'
+
+- name: Check the IPv6 prefix is delegated
+  ansible.builtin.assert:
+    that:
+      - (network_interfaces_info.data | interface_entry('wan')).ipv6 | default([]) | length > 0
+    fail_msg: "The WAN has no IPv6 address; check the DHCPv6-PD client on the console."
+    quiet: true
+  when:
+    - network_checks.require_ipv6 | bool
+    - network_ipv6.enabled | bool
+    - network_wan.ipv6 | bool
+
+- name: Ensure the honk transit gateway
+  oxlorg.opnsense.gateway:
+    name: "{{ network_honk.gateway.name }}"
+    interface: "{{ network_honk.transit.interface_id }}"
+    gateway: "{{ network_honk.transit.peer_address }}"
+    ip_protocol: inet
+    default_gw: false
+    monitor_disable: "{{ not (network_honk.gateway.monitor | bool) }}"
+    monitor: "{{ network_honk.gateway.monitor_ip if network_honk.gateway.monitor | bool else omit }}"
+    description: Honk policy-routing transit
+    match_fields:
+      - name
+    reload: true
+  when: network_honk.enabled | bool
+
+- name: Report the resolved topology
+  ansible.builtin.debug:
+    msg:
+      - "wan device: {{ network_wan_device_resolved }}"
+      - "trunk device: {{ network_trunk_device_resolved }}"
+      - "VLANs: {{ network_vlans | dict2items | map(attribute='value.vlan') | list | join(',') }}"
+      - "honk gateway: {{ network_honk.gateway.name }} -> {{ network_honk.transit.peer_address }}"

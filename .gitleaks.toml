@@ -1,0 +1,15 @@
+# Gitleaks configuration for the OPNsense IaC repository.
+# The only permitted secret-shaped values are the empty placeholders in the
+# committed examples and the ignored live vault files.
+title = "opnsense-iac"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated collections, caches and local configuration backups."
+paths = [
+  '''collections/.*''',
+  '''\.cache/.*''',
+  '''backups/.*''',
+]

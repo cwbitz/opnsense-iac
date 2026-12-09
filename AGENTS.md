@@ -1,0 +1,72 @@
+# Project Rules — opnsense-iac
+
+These rules are specific to this repository. The cross-project conventions in
+`~/.config/opencode/AGENTS.md` still apply.
+
+## Scope
+
+- This repository manages the **OPNsense main router only**.
+- `ap-1` (wireless) belongs to `../openwrt-iac`.
+- Honk (`honk-prod-1`) runs in a separate VM. Do **not** add honk/dae
+  installation, configuration or subscription logic here. This project owns
+  only the OPNsense side: the transit VLAN, the gateway and the policy-routing
+  rules.
+- The target is OPNsense **26.1.11** on the Intel N100 (FreeBSD 15.x).
+
+## API contract
+
+- Every change goes through the REST API with `oxlorg.opnsense` (the
+  collection was renamed from `ansibleguy.opnsense`; the version tracks the
+  OPNsense release and is pinned in `requirements.yml`).
+- The API has no endpoint for the system identity, sshd, logical interface
+  assignment, per-interface addresses or PPPoE. Those are one-time console
+  bootstrap actions, documented in `docs/RUNBOOK.md`, and asserted by the
+  `network` role. Never pretend they are API-managed.
+- Keep the collection version, `opnsense_version` and the CI toolchain in
+  lockstep.
+
+## Dangerous slices
+
+Order: `system` → `network` → `dhcp` → `dns` → `firewall` → `shaper` →
+`portal` → `ids` → `flow` → `monitoring`/`logs`.
+
+- Never run the network, PPPoE, DHCP or firewall slices against the live
+  router without console access, a configuration backup and a rollback plan.
+- Build and test on a disposable OPNsense VM first.
+- If the management path is lost, stop and restore from the console; do not
+  make further changes over the broken path.
+
+## Policy is declared once
+
+- Firewall aliases, rules and NAT live in `host_vars/<host>/main.yml`; the
+  example is the canonical policy. Do not duplicate a CIDR in a rule when an
+  alias exists.
+- Network aliases are derived from the VLAN plan in
+  `group_vars/all/firewall.yml`; host and port aliases are knobs.
+- Every rule has a unique description. The expected count and the named
+  exceptions are validated before a run and asserted against the live rules
+  after it.
+
+## Secrets
+
+- Every secret is `vault_`-prefixed and lives only in the encrypted host
+  vault. Never reference `vault_*` from `host_vars/*/main.yml`.
+- The committed `host_vars/example` and `docs/` are desensitized: TEST-NET /
+  benchmark addresses, `example.com`, locally administered MACs.
+- The vault password lives outside the repository; `make edit` and
+  `make view` drive `ansible-vault` through `ANSIBLE_VAULT_PASSWORD_FILE`.
+
+## Validation
+
+- `make lint` must pass: syntax-check, `ansible-lint` production/offline,
+  `yamllint`, the example/schema audit, privacy and host-key checks, Python
+  byte-compilation, gitleaks.
+- `make test` must pass: the stdlib unit tests and the resolved example plan.
+- A second convergence run must report `changed=0` except for the documented
+  one-shot bootstrap operations.
+
+## Version control
+
+- Never commit automatically. Present `git diff` / `git status` and stop.
+- One logical change per commit; Conventional Commits; never commit a real
+  vault, `inventory/hosts.yml`, `collections/`, `.cache/` or `backups/`.
