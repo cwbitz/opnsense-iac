@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIP_DIRS = {".git", "collections", ".cache", ".ansible", "__pycache__", ".pytest_cache", "backups", ".venv"}
-SKIP_FILES = {ROOT / "PROMPT.md", ROOT / "inventory" / "hosts.yml"}
+SKIP_FILES = {ROOT / "inventory" / "hosts.yml"}
 SKIP_PREFIXES = (ROOT / "inventory" / "host_vars",)
 ALLOWED_NETWORKS = [
     ipaddress.ip_network("192.0.2.0/24"),
