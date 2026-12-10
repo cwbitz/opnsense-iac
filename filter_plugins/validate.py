@@ -224,7 +224,12 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     _append(errors, isinstance(port_aliases, Mapping), "firewall.port_aliases: must be a mapping")
     host_names = set(host_aliases) | {"LOGS", "ROUTER_LAN", "EXTERNAL_PROXY"}
     port_names = set(port_aliases)
-    network_alias_names = {f"{name.upper()}_net" for name in network_map}
+    ipv6 = network.get("ipv6", {})
+    ipv6_subnets = ipv6.get("subnets", {}) if isinstance(ipv6, Mapping) else {}
+    network_alias_names = (
+        {f"{name.upper()}_net" for name in network_map}
+        | {f"{name.upper()}_v6net" for name in ipv6_subnets}
+    )
     group_alias_names = {"LOCAL_nets", "EXTERNAL_PROXY_SRC_nets", "EXTERNAL_PROXY_EXCLUDE_nets"}
     alias_names = host_names | port_names | network_alias_names | group_alias_names
     for name, address in host_aliases.items():

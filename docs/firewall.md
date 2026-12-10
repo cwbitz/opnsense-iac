@@ -95,6 +95,7 @@ change.
 | `lan_to_dev_icmp` | `LAN-to-DEV-ICMP` | enabled |
 | `lan_to_iot_icmp` | `LAN-to-IOT-ICMP` | enabled |
 | `lan_to_dmz_icmp` | `LAN-to-DMZ-ICMP` | enabled |
+| `lan_to_vlans_icmpv6` | `LAN-to-VLANs-ICMPv6` | enabled |
 | `dev_to_prod_ssh` | `DEV-to-PROD-SSH` | enabled |
 | `dev_to_prod_http` | `DEV-to-PROD-HTTP` | enabled |
 | `dev_to_prod_https` | `DEV-to-PROD-HTTPS` | enabled |
