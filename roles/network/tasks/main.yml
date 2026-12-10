@@ -102,6 +102,24 @@
     reload: true
   when: network_external_proxy.enabled | bool
 
+- name: Ensure the external_proxy transit gateway (IPv6)
+  oxlorg.opnsense.gateway:
+    name: "{{ network_external_proxy.gateway.name6 }}"
+    interface: "{{ network_external_proxy.transit.interface_id }}"
+    gateway: "{{ network_external_proxy.transit.peer_address6 }}"
+    ip_protocol: inet6
+    default_gw: false
+    monitor_disable: "{{ not (network_external_proxy.gateway.monitor | bool) }}"
+    monitor: "{{ network_external_proxy.gateway.monitor_ip6 if network_external_proxy.gateway.monitor | bool else omit }}"
+    description: External_proxy policy-routing transit (IPv6)
+    match_fields:
+      - name
+    reload: true
+  when:
+    - network_external_proxy.enabled | bool
+    - network_ipv6.enabled | bool
+    - network_external_proxy.policy_routing.sources6 | length > 0
+
 - name: Report the resolved topology
   ansible.builtin.debug:
     msg:
@@ -109,3 +127,4 @@
       - "trunk device: {{ network_trunk_device_resolved }}"
       - "VLANs: {{ network_vlans | dict2items | map(attribute='value.vlan') | list | join(',') }}"
       - "external_proxy gateway: {{ network_external_proxy.gateway.name }} -> {{ network_external_proxy.transit.peer_address }}"
+      - "external_proxy gateway6: {{ network_external_proxy.gateway.name6 }} -> {{ network_external_proxy.transit.peer_address6 }}"

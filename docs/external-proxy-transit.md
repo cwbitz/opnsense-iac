@@ -10,17 +10,21 @@ gitignored `inventory/host_vars/<host>/main.yml`.
 ## Topology
 
 ```
-client VLANs (lan/kid/dev/iot/dmz)
-        │
+client VLANs (lan/kid/dev/iot)
+        │  IPv4 and IPv6
         ▼
-OPNsense  ── EXTERNAL_PROXY_TRANSIT (VLAN 254, 198.18.254.1/24) ── external_proxy VM (198.18.254.2/24)
+OPNsense  ── EXTERNAL_PROXY_TRANSIT (VLAN 254, 198.18.254.1/24, 2001:db8:254::1/64)
+        │        └── external_proxy VM (198.18.254.2, 2001:db8:254::2)
         │                                                   │
         │                                                   ├─ prod NIC (198.18.40.2) → WAN
-        └─ default gateway / WAN                            └─ proxied/direct egress
+        └─ default gateway / WAN                            └─ proxied/direct egress of both families
 ```
 
 - The transit subnet exists only between OPNsense and the VM.
 - The VM's management address is on the **prod** VLAN. It is not sent to external_proxy.
+- IPv6 uses the same transit: a ULA subnet between the router and the VM, its own
+  gateway, and its own policy rule. The VM proxies both families, so an AAAA answer
+  never leaves the policy path.
 - `guest` is not policy-routed: the captive portal owns it.
 - `prod` is not policy-routed either: it hosts the external_proxy VM. Add it only with a
   source-address bypass for the VM, or the VM's own egress loops back to
@@ -51,7 +55,9 @@ console/bootstrap part is:
 3. **Interfaces → [EXTERNAL_PROXY_TRANSIT]**
    - IPv4: **Static IPv4**, `198.18.254.1/24`.
    - Gateway: **none** (the transit has no default route).
-   - IPv6: none.
+   - IPv6: **Static IPv6**, `2001:db8:254::1/64`, no gateway. The plan carries the
+     same prefix in `network.ipv6.subnets.external_proxy`; the DHCP slice never
+     hands it out because the transit is not a client VLAN.
    - Clear "Block private networks" and "Block bogon networks" on this
      interface (the transit is private by design).
 
@@ -59,25 +65,29 @@ The `network` role asserts the assignment and address on the next run.
 
 ## Step 2 — Gateway
 
-`oxlorg.opnsense.gateway` creates the gateway, driven by
+`oxlorg.opnsense.gateway` creates two gateways, driven by
 `network.external_proxy.gateway`:
 
-| Field | Value |
-| --- | --- |
-| Name | `external_proxy` |
-| Interface | `network.external_proxy.transit.interface_id` |
-| Address family | IPv4 |
-| IP address | `network.external_proxy.transit.peer_address` |
-| Default gateway | off |
-| Priority | `255` |
-| Monitoring | on by default; set `network.external_proxy.gateway.monitor: false` if the VM does not answer ICMP |
+| Field | IPv4 gateway | IPv6 gateway |
+| --- | --- | --- |
+| Name | `gateway.name` (`external_proxy`) | `gateway.name6` (`external_proxy_v6`) |
+| Interface | `network.external_proxy.transit.interface_id` | same |
+| Address family | IPv4 | IPv6 |
+| IP address | `transit.peer_address` | `transit.peer_address6` |
+| Default gateway | off | off |
+| Priority | `255` | `255` |
+| Monitoring | on by default; set `gateway.monitor: false` if the VM does not answer ICMP | `gateway.monitor_ip6` |
+
+The IPv6 gateway is created only when `network.ipv6.enabled` is true and
+`policy_routing.sources6` is non-empty.
 
 ## Step 3 — Destination exclusion
 
-`firewall` derives `EXTERNAL_PROXY_EXCLUDE_nets` from
-`network.external_proxy.policy_routing.exclude_networks`: every local VLAN plus the
-transit network. The floating rule uses it **inverted**, so private
-destinations never go to external_proxy.
+`firewall` derives `EXTERNAL_PROXY_EXCLUDE_nets` (`EXTERNAL_PROXY_EXCLUDE_v6nets`
+for IPv6) from `network.external_proxy.policy_routing.exclude_networks`: every
+local VLAN plus the transit network. The floating rules use them **inverted**, so
+private destinations never go to external_proxy. The IPv6 aliases come from
+`network.ipv6.subnets` (`<VLAN>_v6net` + `EXTERNAL_PROXY_v6net`).
 
 ## Step 4 — Floating rule
 
@@ -91,11 +101,16 @@ destinations never go to external_proxy.
 | Direction | in |
 | TCP/IP version | IPv4 |
 | Protocol | any |
-| Source | `EXTERNAL_PROXY_SRC_nets` (lan/kid/dev/iot/dmz) |
+| Source | `EXTERNAL_PROXY_SRC_nets` (`policy_routing.sources`) |
 | Destination / Invert | **on** |
 | Destination | `EXTERNAL_PROXY_EXCLUDE_nets` |
 | Gateway | `external_proxy` |
 | Description | `EXTERNAL_PROXY-Policy-Route` |
+
+`EXTERNAL_PROXY-Policy-Route-v6` is the same rule with `inet6`,
+`EXTERNAL_PROXY_SRC_v6nets`/`EXTERNAL_PROXY_EXCLUDE_v6nets` and the
+`external_proxy_v6` gateway; it exists only while `policy_routing.sources6` is
+non-empty.
 
 Do **not** add the rule on WAN, on the transit interface, or for the `prod`
 VLAN that contains the VM. That creates loops or sends the VM's own traffic
@@ -105,7 +120,8 @@ back to itself.
 
 `firewall` creates `EXTERNAL_PROXY-Bypass-Transit` on the transit interface: source
 `EXTERNAL_PROXY_net`, destination any, no gateway, pass, quick. This keeps the VM's
-egress on the direct path if it returns through the transit interface.
+egress on the direct path if it returns through the transit interface. The IPv6
+twin `EXTERNAL_PROXY-Bypass-Transit-v6` matches `EXTERNAL_PROXY_v6net`.
 
 ## Step 6 — Verify
 
@@ -113,7 +129,9 @@ From OPNsense:
 
 ```sh
 ping -c3 198.18.254.2
+ping6 -c3 2001:db8:254::2
 netstat -rn | grep 198.18.254
+netstat -rn -f inet6 | grep 2001:db8:254
 pfctl -sr | grep -i external_proxy
 ```
 
@@ -124,8 +142,10 @@ traceroute -n 203.0.113.10
 ```
 
 The first hop after the client gateway should be `198.18.254.2` for public
-destinations; private destinations and the VM management address must stay
-direct. On the VM, use the proxy service's own logs and status command (the
+destinations (and `2001:db8:254::2` for public IPv6 destinations); private
+destinations and the VM management address must stay direct. From a dual-stack
+client, `curl -6 https://www.cloudflare.com/cdn-cgi/trace` must report a foreign
+`loc=`, not the domestic ISP. On the VM, use the proxy service's own logs and status command (the
 VM is managed by `proxmox-iac`, not here).
 
 ## Step 7 — Rollback

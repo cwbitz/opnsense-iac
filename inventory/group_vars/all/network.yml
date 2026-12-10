@@ -72,7 +72,7 @@ network_defaults:
       ipv4: 198.18.254.1/24
       interface_id: opt7
       enabled: false
-      ipv6: false
+      ipv6: true
   ipv6:
     enabled: true
     ra: true
@@ -85,21 +85,33 @@ network_defaults:
       dev: 2001:db8:50::/64
       iot: 2001:db8:60::/64
       dmz: 2001:db8:70::/64
+      external_proxy: 2001:db8:254::/64
   external_proxy:
     enabled: true
     transit:
       vlan: 254
       ipv4: 198.18.254.1/24
+      ipv6: 2001:db8:254::1/64
       interface_id: opt7
       peer_address: 198.18.254.2
+      peer_address6: 2001:db8:254::2
     gateway:
       name: external_proxy
+      name6: external_proxy_v6
       monitor: true
       monitor_ip: 198.18.254.2
+      monitor_ip6: 2001:db8:254::2
     policy_routing:
       # Source VLANs whose internet-bound traffic is policy-routed to external_proxy.
       # Guest is intentionally absent: the captive portal owns it.
       sources:
+        - lan
+        - kid
+        - dev
+        - iot
+      # IPv6 follows the same VLANs: the VM proxies both families, so an
+      # AAAA answer never leaves the policy path.
+      sources6:
         - lan
         - kid
         - dev
@@ -152,9 +164,16 @@ network_router_addresses: >-
   {{ ns.items }}
 
 network_external_proxy_network: "{{ network_external_proxy.transit.ipv4 | to_network }}"
+network_external_proxy_network6: "{{ network_external_proxy.transit.ipv6 | to_network }}"
 network_external_proxy_source_networks: >-
   {{ network_external_proxy.policy_routing.sources
      | map('extract', network_vlan_networks) | list }}
 network_external_proxy_exclude_networks: >-
   {{ network_external_proxy.policy_routing.exclude_networks
      | map('extract', network_vlan_networks) | list }}
+network_external_proxy_source_networks6: >-
+  {{ network_external_proxy.policy_routing.sources6
+     | map('extract', network_ipv6.subnets) | list }}
+network_external_proxy_exclude_networks6: >-
+  {{ network_external_proxy.policy_routing.exclude_networks
+     | map('extract', network_ipv6.subnets) | list }}

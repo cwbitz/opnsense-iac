@@ -89,22 +89,31 @@ network:
     transit:
       vlan: 254
       ipv4: 198.18.254.1/24
+      ipv6: 2001:db8:254::1/64
       interface_id: opt7
       peer_address: 198.18.254.2
+      peer_address6: 2001:db8:254::2
     gateway:
       name: external_proxy
+      name6: external_proxy_v6
       monitor: true
       monitor_ip: 198.18.254.2
+      monitor_ip6: 2001:db8:254::2
     policy_routing:
-      sources: [lan, kid, dev, iot, dmz]
+      sources: [lan, kid, dev, iot]
+      sources6: [lan, kid, dev, iot]
       exclude_networks: [lan, kid, guest, prod, dev, iot, dmz, external_proxy]
 ```
 
-- OPNsense is `198.18.254.1/24`; the VM is `198.18.254.2/24` on the same VLAN.
-- The `external_proxy` gateway is not a default gateway candidate.
-- `firewall` creates the floating policy rule with `gateway: external_proxy` for the
-  source VLANs, excluding every local destination. Guest is not routed to external_proxy
-  because the captive portal owns it.
+- OPNsense is `198.18.254.1/24`; the VM is `198.18.254.2/24` on the same VLAN. The
+  IPv6 side repeats the layout on a ULA between router and VM.
+- The `external_proxy` gateways are not default gateway candidates.
+- `firewall` creates the floating policy rules with `gateway: external_proxy` (IPv4)
+  and `gateway: external_proxy_v6` (IPv6) for the source VLANs, excluding every local
+  destination. Guest is not routed to external_proxy because the captive portal owns it.
+- The IPv6 rule matches `<VLAN>_v6net` aliases derived from `network.ipv6.subnets`, so
+  that map must carry the live delegated /64s; placeholder ranges make the rule a no-op
+  and leave IPv6 on the direct path.
 - A transit allow rule and a `EXTERNAL_PROXY-Bypass-Transit` rule keep the VM's own
   egress off the policy path. `prod` is not a policy source because it hosts
   the VM; routing it would send the VM's own egress back to itself. `guest` is

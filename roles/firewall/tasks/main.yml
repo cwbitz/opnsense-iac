@@ -70,6 +70,7 @@
     direction: in
     action: pass
     quick: true
+    ip_protocol: inet
     source_net: EXTERNAL_PROXY_SRC_nets
     destination_invert: true
     destination_net: EXTERNAL_PROXY_EXCLUDE_nets
@@ -83,6 +84,29 @@
     - firewall_policy_routing.enabled | bool
   register: firewall_external_proxy_policy_result
 
+- name: Policy-route the internet-bound IPv6 traffic to external_proxy
+  oxlorg.opnsense.rule:
+    description: EXTERNAL_PROXY-Policy-Route-v6
+    interface: []
+    direction: in
+    action: pass
+    quick: true
+    ip_protocol: inet6
+    source_net: EXTERNAL_PROXY_SRC_v6nets
+    destination_invert: true
+    destination_net: EXTERNAL_PROXY_EXCLUDE_v6nets
+    gateway: "{{ network_external_proxy.gateway.name6 }}"
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_external_proxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+    - network_ipv6.enabled | bool
+    - network_external_proxy.policy_routing.sources6 | length > 0
+  register: firewall_external_proxy_policy6_result
+
 - name: Keep external_proxy's own egress on the direct path
   oxlorg.opnsense.rule:
     description: EXTERNAL_PROXY-Bypass-Transit
@@ -91,6 +115,7 @@
     direction: in
     action: pass
     quick: true
+    ip_protocol: inet
     source_net: EXTERNAL_PROXY_net
     destination_net: any
     log: false
@@ -102,13 +127,37 @@
     - firewall_policy_routing.enabled | bool
   register: firewall_external_proxy_bypass_result
 
+- name: Keep external_proxy's own IPv6 egress on the direct path
+  oxlorg.opnsense.rule:
+    description: EXTERNAL_PROXY-Bypass-Transit-v6
+    interface:
+      - "{{ network_external_proxy.transit.interface_id }}"
+    direction: in
+    action: pass
+    quick: true
+    ip_protocol: inet6
+    source_net: EXTERNAL_PROXY_v6net
+    destination_net: any
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_external_proxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+    - network_ipv6.enabled | bool
+    - network_external_proxy.policy_routing.sources6 | length > 0
+  register: firewall_external_proxy_bypass6_result
+
 - name: Apply the filter changes once
   oxlorg.opnsense.reload:
     target: rule
   when: >-
     (firewall_rule_result | default({'changed': false})).changed or
     (firewall_external_proxy_policy_result | default({'changed': false})).changed or
-    (firewall_external_proxy_bypass_result | default({'changed': false})).changed
+    (firewall_external_proxy_policy6_result | default({'changed': false})).changed or
+    (firewall_external_proxy_bypass_result | default({'changed': false})).changed or
+    (firewall_external_proxy_bypass6_result | default({'changed': false})).changed
 
 - name: Read the live filter rules
   oxlorg.opnsense.list:
