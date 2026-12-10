@@ -52,11 +52,15 @@ interface address. One-time steps on the console:
    10 is native/untagged), and assign the tagged VLAN devices created by the
    role to the logical interfaces named by
    `network.interfaces.<name>.interface_id`.
-2. `Interfaces → [LAN]`: set the static IPv4 address and prefix.
-3. `Interfaces → [WAN]`: select PPPoE, enter the vault credentials, set MTU
+2. `Interfaces → [OPTn] → Description`: set `VLAN<id> <name>` (the text the
+   VLAN device already has, for example `VLAN20 kid`). The identifier stays
+   `optN`; the description is what the rule list, the logs and `pfctl -sr`
+   show next to it.
+3. `Interfaces → [LAN]`: set the static IPv4 address and prefix.
+4. `Interfaces → [WAN]`: select PPPoE, enter the vault credentials, set MTU
    1492 and IPv6 to DHCPv6-PD (prefix length 62).
-4. Enable `Track Interface` on each VLAN and select the WAN as the parent.
-5. Set RA to assisted/stateless and DHCPv6 as required.
+5. Enable `Track Interface` on each VLAN and select the WAN as the parent.
+6. Set RA to assisted/stateless and DHCPv6 as required.
 
 The role asserts the result on the next run. During the bootstrap set
 `network.checks.require_addresses: false` to create the VLANs first; turn it

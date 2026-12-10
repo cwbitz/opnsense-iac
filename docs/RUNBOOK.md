@@ -12,6 +12,10 @@ before the first API run:
 - [ ] WAN NIC identified (PPPoE) and trunk NIC identified (switch).
 - [ ] Physical trunk NIC assigned to `lan` (native VLAN 10) and the tagged
       VLAN devices assigned to the declared `interface_id`s (`opt1`, …).
+- [ ] Each assigned VLAN interface carries a description: `Interfaces →
+      [OPTn] → Description` = `VLAN<id> <name>` (for example `VLAN20 kid`),
+      the same text the VLAN device has. The rule list, the logs and
+      `pfctl -sr` then show the VLAN next to `optN` instead of a bare `OPT1`.
 - [ ] Static IPv4 addresses and prefixes set on every VLAN.
 - [ ] PPPoE configured with the vault credentials; MTU 1492.
 - [ ] IPv6 DHCPv6-PD `/62`, track-interface on each VLAN, RA/DHCPv6 enabled.
