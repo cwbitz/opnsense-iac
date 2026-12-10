@@ -1,8 +1,7 @@
 # Firewall and NAT
 
 `firewall` translates the OpenWrt `firewall.custom_rules` and
-`firewall.custom_redirects` sets one-to-one. It is a dangerous slice: a bad
-input rule can lock out SSH and the GUI.
+`firewall.custom_redirects` sets one-to-one.
 
 ## Model
 

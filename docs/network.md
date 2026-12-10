@@ -4,8 +4,8 @@ The `network` role creates the **tagged** VLAN devices, resolves the physical
 NICs by MAC, asserts the console-assigned logical interfaces and addresses,
 and creates the external_proxy transit gateway. VLAN 10 is the native/untagged
 management VLAN, so the physical trunk NIC is assigned directly to `lan`; the
-role does not create a `vlan0.10` device. It is a dangerous slice: the
-management address is on VLAN 10.
+role does not create a `vlan0.10` device. The management address is on
+VLAN 10.
 
 ## VLAN plan
 

@@ -114,8 +114,8 @@ operations are the console bootstrap and the initial API key creation.
   use TEST-NET/benchmark addresses and `example.com`.
 - The live router is never touched by `make dry-run`; `make deploy` requires
   an explicit `CONFIRM=1`.
-- The dangerous slices are staged in `docs/RUNBOOK.md` order, on a lab VM
-  first, with console access and a configuration backup.
+- The staged changes follow `docs/RUNBOOK.md` order, on a lab VM first, with
+  console access and a configuration backup.
 - The OpenWrt router stays intact as the fallback during cutover.
 
 ## Documentation

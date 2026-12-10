@@ -62,7 +62,7 @@ locally administered MACs.
 ## Configuration backup and recovery
 
 `make backup` downloads the encrypted configuration XML to `backups/` (mode
-0600, gitignored). Before a dangerous slice:
+0600, gitignored). Before a staged change:
 
 1. run `make backup`;
 2. export the switch port map and confirm console/serial access;

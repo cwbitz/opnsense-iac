@@ -25,17 +25,6 @@ These rules are specific to this repository. The cross-project conventions in
 - Keep the collection version, `opnsense_version` and the CI toolchain in
   lockstep.
 
-## Dangerous slices
-
-Order: `system` → `network` → `dhcp` → `dns` → `firewall` → `shaper` →
-`portal` → `ids` → `flow` → `monitoring`/`logs`.
-
-- Never run the network, PPPoE, DHCP or firewall slices against the live
-  router without console access, a configuration backup and a rollback plan.
-- Build and test on a disposable OPNsense VM first.
-- If the management path is lost, stop and restore from the console; do not
-  make further changes over the broken path.
-
 ## Policy is declared once
 
 - Firewall aliases, rules and NAT live in `host_vars/<host>/main.yml`; the

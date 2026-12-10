@@ -1,7 +1,7 @@
 ---
 # Site convergence. The validated, read-only preflight runs first; every
-# dangerous slice is then applied in dependency order. Use --tags to stop
-# after a slice during the staged cutover (docs/RUNBOOK.md).
+# slice is then applied in dependency order. Use --tags to stop after a slice
+# during the staged cutover (docs/RUNBOOK.md).
 
 - name: Validate the operator knob set
   import_playbook: validate_knobs.yml

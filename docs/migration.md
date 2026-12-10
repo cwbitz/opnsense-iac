@@ -89,7 +89,7 @@ The OpenWrt router remains configured. If the cutover fails:
 3. On OPNsense, restore the last good configuration from the console.
 4. Do not keep making changes over a broken management path.
 
-The OPNsense configuration backup is taken before each dangerous slice; the
+The OPNsense configuration backup is taken before each staged change; the
 console restore path is documented in [RUNBOOK.md](RUNBOOK.md).
 
 ## 7. External_proxy boundary
