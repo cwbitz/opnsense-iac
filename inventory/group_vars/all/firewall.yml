@@ -77,12 +77,6 @@ firewall_group_aliases: >-
         'description': 'Destinations never policy-routed to external_proxy'
       }] -%}
   {%- set ns.items = ns.items + [{
-        'name': 'EXTERNAL_PROXY_SRC_v6nets',
-        'type': 'networkgroup',
-        'content': (network_external_proxy.policy_routing.sources6 | map('upper') | map('regex_replace', '$', '_v6net') | list),
-        'description': 'Source VLANs whose IPv6 traffic is policy-routed to the external_proxy gateway'
-      }] -%}
-  {%- set ns.items = ns.items + [{
         'name': 'EXTERNAL_PROXY_EXCLUDE_v6nets',
         'type': 'networkgroup',
         'content': (network_external_proxy.policy_routing.exclude_networks | map('upper') | map('regex_replace', '$', '_v6net') | list),

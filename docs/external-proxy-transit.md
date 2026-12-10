@@ -85,8 +85,8 @@ The IPv6 gateway is created only when `network.ipv6.enabled` is true and
 
 `firewall` derives `EXTERNAL_PROXY_EXCLUDE_nets` (`EXTERNAL_PROXY_EXCLUDE_v6nets`
 for IPv6) from `network.external_proxy.policy_routing.exclude_networks`: every
-local VLAN plus the transit network. The floating rules use them **inverted**, so
-private destinations never go to external_proxy. The IPv6 aliases come from
+local VLAN plus the transit network. The rules use them **inverted**, so private
+destinations never go to external_proxy. The IPv6 aliases come from
 `network.ipv6.subnets` (`<VLAN>_v6net` + `EXTERNAL_PROXY_v6net`).
 
 ## Step 4 — Floating rule
@@ -107,10 +107,14 @@ private destinations never go to external_proxy. The IPv6 aliases come from
 | Gateway | `external_proxy` |
 | Description | `EXTERNAL_PROXY-Policy-Route` |
 
-`EXTERNAL_PROXY-Policy-Route-v6` is the same rule with `inet6`,
-`EXTERNAL_PROXY_SRC_v6nets`/`EXTERNAL_PROXY_EXCLUDE_v6nets` and the
-`external_proxy_v6` gateway; it exists only while `policy_routing.sources6` is
-non-empty.
+IPv6 gets one rule per source VLAN instead of a floating rule:
+`EXTERNAL_PROXY-Policy-Route-v6-<VLAN>`, pinned to that VLAN's `interface_id`,
+`inet6`, destination `EXTERNAL_PROXY_EXCLUDE_v6nets` inverted, gateway
+`external_proxy_v6`. Matching on the inbound interface keeps the rule working
+when the ISP rotates the delegated prefix — a source-network alias would go
+stale with `network.ipv6.subnets` and silently match nothing, leaving IPv6 on
+the direct path. The rule is also the VLAN's IPv6 internet access rule: no other
+rule passes `inet6` traffic from these VLANs.
 
 Do **not** add the rule on WAN, on the transit interface, or for the `prod`
 VLAN that contains the VM. That creates loops or sends the VM's own traffic
@@ -145,7 +149,11 @@ The first hop after the client gateway should be `198.18.254.2` for public
 destinations (and `2001:db8:254::2` for public IPv6 destinations); private
 destinations and the VM management address must stay direct. From a dual-stack
 client, `curl -6 https://www.cloudflare.com/cdn-cgi/trace` must report a foreign
-`loc=`, not the domestic ISP. On the VM, use the proxy service's own logs and status command (the
+`loc=`, not the domestic ISP.
+
+The destination exclusion still follows `network.ipv6.subnets`, so that map
+should carry the live /64s once an inter-VLAN IPv6 rule exists; until then a
+stale map cannot divert local traffic, because no rule passes it. On the VM, use the proxy service's own logs and status command (the
 VM is managed by `proxmox-iac`, not here).
 
 ## Step 7 — Rollback

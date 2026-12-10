@@ -86,13 +86,13 @@
 
 - name: Policy-route the internet-bound IPv6 traffic to external_proxy
   oxlorg.opnsense.rule:
-    description: EXTERNAL_PROXY-Policy-Route-v6
-    interface: []
+    description: "EXTERNAL_PROXY-Policy-Route-v6-{{ item | upper }}"
+    interface:
+      - "{{ network_interfaces[item].interface_id }}"
     direction: in
     action: pass
     quick: true
     ip_protocol: inet6
-    source_net: EXTERNAL_PROXY_SRC_v6nets
     destination_invert: true
     destination_net: EXTERNAL_PROXY_EXCLUDE_v6nets
     gateway: "{{ network_external_proxy.gateway.name6 }}"
@@ -100,6 +100,9 @@
     match_fields:
       - description
     reload: false
+  loop: "{{ network_external_proxy.policy_routing.sources6 }}"
+  loop_control:
+    label: "{{ item }}"
   when:
     - network_external_proxy.enabled | bool
     - firewall_policy_routing.enabled | bool

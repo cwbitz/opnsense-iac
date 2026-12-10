@@ -111,9 +111,10 @@ network:
 - `firewall` creates the floating policy rules with `gateway: external_proxy` (IPv4)
   and `gateway: external_proxy_v6` (IPv6) for the source VLANs, excluding every local
   destination. Guest is not routed to external_proxy because the captive portal owns it.
-- The IPv6 rule matches `<VLAN>_v6net` aliases derived from `network.ipv6.subnets`, so
-  that map must carry the live delegated /64s; placeholder ranges make the rule a no-op
-  and leave IPv6 on the direct path.
+- The IPv6 rule is per source VLAN and matches the inbound interface, not a source
+  network: it keeps working when the delegated prefix rotates. The destination
+  exclusion still follows `network.ipv6.subnets`, so keep that map current for the
+  local-destination side.
 - A transit allow rule and a `EXTERNAL_PROXY-Bypass-Transit` rule keep the VM's own
   egress off the policy path. `prod` is not a policy source because it hosts
   the VM; routing it would send the VM's own egress back to itself. `guest` is
