@@ -54,8 +54,31 @@ These rules are specific to this repository. The cross-project conventions in
 - A second convergence run must report `changed=0` except for the documented
   one-shot bootstrap operations.
 
+## Code hygiene
+
+- A one-time rename, removal or migration is executed once in the live state.
+  Do not leave a compatibility shim, legacy alias, deprecated variable or a
+  comment describing the removed concept behind.
+- When a slice or knob is retired, remove its role code, variables, docs and
+  example entries in the same change.
+
 ## Version control
 
 - Never commit automatically. Present `git diff` / `git status` and stop.
 - One logical change per commit; Conventional Commits; never commit a real
   vault, `inventory/hosts.yml`, `collections/`, `.cache/` or `backups/`.
+- Work on a `<type>/<slug>` branch (`feat/`, `fix/`, `chore/`, `docs/`, ...) and
+  land through a pull request; squash-merge so the PR title is the commit that
+  reaches `main`.
+- `fix:` bumps the patch version, `feat:` the minor, and `!` / a
+  `BREAKING CHANGE:` footer the major (the minor while `<1.0.0`).
+
+## Releases
+
+- `release-please` owns `VERSION`, `.release-please-manifest.json` and
+  `CHANGELOG.md`; edit them only to bootstrap. A merge to `main` opens or
+  updates the release PR, and merging it after the required checks pass tags
+  `vX.Y.Z` and cuts the GitHub Release.
+- `renovate` updates the toolchain and collection pins; only patch/minor
+  dependency updates may auto-merge, and toolchain/lint/Galaxy changes always
+  require review.
