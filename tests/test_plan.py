@@ -113,6 +113,11 @@ class PlanTest(unittest.TestCase):
         plan["firewall"]["checks"]["required_descriptions"].append("MISSING-RULE")
         self.assertTrue(any("missing MISSING-RULE" in error for error in self.validate(plan)))
 
+    def test_invalid_dns_host_address_is_rejected(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["dns"]["hosts"][0]["address"] = "not-an-ip"
+        self.assertTrue(any("dns.hosts[0].address" in error for error in self.validate(plan)))
+
 
 class HelperTest(unittest.TestCase):
     def test_to_network(self) -> None:

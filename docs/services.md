@@ -20,10 +20,31 @@ Each VLAN advertises its own domain (`lan.internal`, `kid.internal`, …) and
 the matching search domain, mirroring the OpenWrt dnsmasq `option domain`
 and `dhcp_option 15`. `dhcp.domain` is the base suffix (`internal`).
 
-The current OpenWrt dnsmasq configuration has no static host entries; the
-reservations pin the known infrastructure addresses (PVE, NAS, logs, external_proxy, AP,
-HA, QBT) so DHCP does not hand them out. Replace the placeholder MACs in the
-real host copy.
+Stateful DHCPv6 is intentionally not configured. The pinned collection still
+rejects `dhcp_subnet` with `ipv: 6`, and `../openwrt-iac` also sets
+`dhcpv6 disabled` on every interface; IPv6 addressing is RA/SLAAC plus the
+tracked DHCPv6-PD prefix. The `dhcp.ipv6.enabled` knob stays false and the
+IPv6 subnet task is skipped.
+
+dnsmasq is not enabled. It would combine a small DNS forwarder with DHCP, but
+this topology already uses Unbound for DNSSEC, DNSBL, ACLs and local zones;
+Kea provides the pools, reservations, options and lease lifecycle the VLAN
+plan needs. Running both would duplicate DNS and split the DHCP source of
+truth.
+
+`dhcp.dns_servers: []` means the VLAN's router address is offered. The local
+service zone (`dns.local_zone.fqdn`, for example `lan.example.com`) is
+served by Unbound, so clients get the internal service name without a second
+resolver. The record is authoritative for A and returns authoritative NODATA
+for AAAA; the whole parent domain is not claimed.
+
+The OpenWrt dnsmasq static hosts are served by Unbound host overrides
+(`dns.hosts`); the Kea reservations cover only the DHCP clients that need a
+fixed lease (HA, printer, workstation, laptop, Apple TV, TV). The committed
+example uses locally administered placeholder MACs; the real host copy carries
+the actual MACs. Static infrastructure names (the router, AP, PVE, storage,
+docker, the proxy VM and the dev VMs) do not need a Kea reservation because
+their addresses are outside the dynamic pools.
 
 Validation: pools must be inside the VLAN subnet, start ≤ end, MACs valid,
 reservations inside their subnet, and every `dhcp.vlans` entry must be an
@@ -33,13 +54,26 @@ enabled VLAN.
 
 `unbound_general` configures the resolver: port 53, all interfaces, DNSSEC,
 DHCP lease and static-mapping registration, cache flush and the local zone
-type. `unbound_host` serves the internal service zone
-(`dns.local_zone.hostname` + `.domain` → `address`).
+type. `local_zone_type: static` makes the `internal` zone authoritative, so a
+missing name returns local NXDOMAIN instead of an upstream `REFUSED`.
+`unbound_host` serves the local service zone (`dns.local_zone.fqdn` →
+`address`) and every static host in `dns.hosts` (the OpenWrt dnsmasq `hosts`
+list: router, AP, PVE, workstation, storage, docker, proxy VM, dev VMs).
+Static names therefore need no DHCP reservation.
+
+The local service zone is the exact FQDN (`lan.example.com`), not the
+whole `example.com` parent. A and AAAA queries for that name are answered
+locally; an unknown sibling such as `foo.example.com` still follows normal
+recursion. With `dns.local_zone.wildcard: true`, every
+`*.<fqdn>` name (for example `nextcloud.lan.example.com`) resolves to
+the same address, with authoritative AAAA NODATA. This is the OPNsense
+equivalent of the OpenWrt dnsmasq `address=/lan.example.com/…` rule
+and is what serves the Docker services behind `*.lan.example.com`.
 
 The AdGuard Home replacement is **Services → Unbound DNS → Blocklists**:
 
-- predefined providers (`oisd`, `oisd_big`, `hagezi`, `hagezi_pro`,
-  `adguard`, `adaway`) and optional custom download URLs;
+- predefined providers (`oisd0`/`oisd1`/`oisd2`, `hgz001`…`hgz022`, `ag`,
+  `el`, `ep`, `nac`, `sb`, `yy`) and optional custom download URLs;
 - custom allow/block/wildcard lists per policy;
 - per-source-net policies: the `strict` policy applies the larger lists to
   `kid` and `guest`; `lan`/`prod` use the default policy;
@@ -48,7 +82,9 @@ The AdGuard Home replacement is **Services → Unbound DNS → Blocklists**:
 - the AdGuard allowlist: the current AdGuard Home config has no user rules, so
   `domains_allow` starts empty; add operator-specific exceptions in the real
   host copy;
-- a daily `Update Unbound DNSBLs` cron job (`dns.cron`);
+- a daily `Update Unbound DNSBLs` cron job (`dns.cron`) and a follow-up
+  `unbound restart` at minute 20, because the list is loaded at resolver
+  start and the update alone does not make new entries active immediately;
 - an ACL that allows recursion only from the local VLANs.
 
 There is **no official AdGuard Home plugin**. If the operator explicitly

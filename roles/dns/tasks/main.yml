@@ -25,8 +25,8 @@
 
 - name: Serve the internal service zone locally
   oxlorg.opnsense.unbound_host:
-    hostname: "{{ dns_local_zone.hostname }}"
-    domain: "{{ dns_local_zone.domain }}"
+    hostname: "{{ dns_local_zone_hostname }}"
+    domain: "{{ dns_local_zone_domain }}"
     record_type: A
     value: "{{ dns_local_zone.address }}"
     description: Internal service endpoint
@@ -36,6 +36,42 @@
       - record_type
     reload: false
   when: dns_local_zone.enabled | bool
+
+- name: Serve the static host records locally
+  oxlorg.opnsense.unbound_host:
+    hostname: "{{ item.hostname }}"
+    domain: "{{ item.domain }}"
+    record_type: A
+    value: "{{ item.address }}"
+    description: "{{ item.description | default('Static host') }}"
+    match_fields:
+      - hostname
+      - domain
+      - record_type
+    reload: false
+  loop: "{{ dns_hosts }}"
+  loop_control:
+    label: "{{ item.hostname }}.{{ item.domain }}"
+  when: dns_hosts | length > 0
+  register: dns_host_result
+
+- name: Serve the wildcard for the internal service zone
+  oxlorg.opnsense.unbound_host:
+    hostname: "*"
+    domain: "{{ dns_local_zone_fqdn }}"
+    record_type: A
+    value: "{{ dns_local_zone.address }}"
+    description: Wildcard service endpoint
+    match_fields:
+      - hostname
+      - domain
+      - record_type
+      - value
+    reload: false
+  when:
+    - dns_local_zone.enabled | bool
+    - dns_local_zone_wildcard
+  register: dns_wildcard_result
 
 - name: Ensure the local DNSBL policies
   oxlorg.opnsense.unbound_dnsbl:
@@ -79,16 +115,35 @@
     reload: false
   when: dns_cron.enabled | bool
 
+- name: Reload the resolver after the daily DNSBL refresh
+  oxlorg.opnsense.cron:
+    description: "{{ dns_cron_restart.description }}"
+    command: "{{ dns_cron_restart.command }}"
+    minutes: "{{ dns_cron_restart.minutes }}"
+    hours: "*"
+    days: "*"
+    months: "*"
+    weekdays: "*"
+    who: root
+    reload: false
+  when:
+    - dns_cron.enabled | bool
+    - dns_cron_restart.enabled | bool
+
 - name: Apply the resolver changes once
   oxlorg.opnsense.reload:
     target: unbound
   when: >-
+    (dns_host_result | default({'changed': false})).changed or
+    (dns_wildcard_result | default({'changed': false})).changed or
     (dns_blocklist_result | default({'changed': false})).changed or
     (dns_acl_result | default({'changed': false})).changed
 
 - name: Report the resolver surface
   ansible.builtin.debug:
     msg:
-      - "local zone: {{ dns_local_zone.hostname }}.{{ dns_local_zone.domain }} -> {{ dns_local_zone.address }}"
+      - "local zone: {{ dns_local_zone_fqdn }} -> {{ dns_local_zone.address }}"
+      - "wildcard: {{ ('*.' ~ dns_local_zone_fqdn ~ ' -> ' ~ dns_local_zone.address) if dns_local_zone_wildcard else 'disabled' }}"
+      - "static hosts: {{ dns_hosts | length }}"
       - "DNSBL policies: {{ dns_blocklist_policies | map(attribute='name') | list | join(', ') }}"
       - "strict sources: {{ dns_blocklist_policies | selectattr('source_networks') | map(attribute='source_networks') | flatten | join(', ') }}"

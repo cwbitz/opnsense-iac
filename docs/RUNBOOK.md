@@ -88,11 +88,19 @@ addresses.
 ### DNS and DNSBL
 
 - [ ] `nslookup`/`dig` through the router resolves a public name on `lan`.
-- [ ] The internal service zone resolves to the declared address.
+- [ ] The local service zone (`lan.example.com`) resolves to the declared
+      address; its AAAA query is authoritative NOERROR (NODATA), not an
+      upstream recursion.
+- [ ] A wildcard name (`nextcloud.lan.example.com`) resolves to the same
+      address; this is the path used by the Docker services on `docker-1`.
+- [ ] A DHCP client receives its VLAN domain (`lan.internal`, `kid.internal`,
+      …) and the matching search domain.
 - [ ] A known blocked domain returns NXDOMAIN or `0.0.0.0` on `lan`.
 - [ ] The same domain is blocked with the stricter list on `kid`.
 - [ ] An allowlisted domain resolves on both.
-- [ ] `Update Unbound DNSBLs` exists in the cron list and has run.
+- [ ] `Update Unbound DNSBLs` exists in the cron list and has run; trigger it
+      once on the console with `configctl unbound dnsbl`, then
+      `configctl unbound restart` (the scheduled restart runs at minute 20).
 
 ### Guest portal
 

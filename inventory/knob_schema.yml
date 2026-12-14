@@ -36,7 +36,7 @@ operator_knob_schema:
     (['enabled', 'wan'] | difference(shaper.keys() | list) | length == 0)
   dns: >-
     dns is mapping and
-    (['unbound', 'local_zone', 'blocklists', 'acl', 'cron'] | difference(dns.keys() | list) | length == 0)
+    (['unbound', 'local_zone', 'hosts', 'blocklists', 'acl', 'cron'] | difference(dns.keys() | list) | length == 0)
   portal: >-
     portal is mapping and
     (['enabled', 'zone', 'walled_garden'] | difference(portal.keys() | list) | length == 0)

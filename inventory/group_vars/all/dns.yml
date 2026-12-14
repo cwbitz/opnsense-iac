@@ -17,14 +17,16 @@ dns_defaults:
     register_ipv6_link_local: false
     register_system_records: true
     flush_dns_cache: true
-    local_zone_type: transparent
+    local_zone_type: static
     outgoing_interfaces: []
   local_zone:
     enabled: true
     hostname: lan
-    domain: "{{ internal_zone }}"
+    domain: example.com
     address: "{{ logs_host }}"
     ttl: 3600
+    wildcard: false
+  hosts: []
   blocklists:
     enabled: true
     nxdomain: false
@@ -34,10 +36,8 @@ dns_defaults:
     policies:
       - name: default
         providers:
-          - oisd
-          - hagezi
-          - adguard
-          - adaway
+          - oisd0
+          - sb
         download_urls: []
         domains_allow: []
         domains_block: []
@@ -45,8 +45,8 @@ dns_defaults:
         source_networks: []
       - name: strict
         providers:
-          - oisd_big
-          - hagezi_pro
+          - oisd1
+          - sb
         download_urls: []
         domains_allow: []
         domains_block: []
@@ -61,14 +61,29 @@ dns_defaults:
     description: Update Unbound DNSBLs
     command: unbound dnsbl
     minutes: "17"
+    restart:
+      enabled: true
+      description: Reload Unbound after DNSBL update
+      command: unbound restart
+      minutes: "20"
 
 dns_cfg: "{{ dns_defaults | combine(dns | default({}, true), recursive=True) }}"
 dns_enabled: "{{ dns_cfg.unbound.enabled | bool }}"
 dns_unbound: "{{ dns_cfg.unbound }}"
 dns_local_zone: "{{ dns_cfg.local_zone }}"
+dns_local_zone_fqdn: >-
+  {{ dns_local_zone.fqdn | default(
+       (dns_local_zone.hostname | default('lan')) ~ '.' ~
+       (dns_local_zone.domain | default('example.com'))
+     ) }}
+dns_local_zone_hostname: "{{ dns_local_zone_fqdn.split('.')[0] }}"
+dns_local_zone_domain: "{{ dns_local_zone_fqdn.split('.')[1:] | join('.') }}"
+dns_hosts: "{{ dns_cfg.hosts }}"
+dns_local_zone_wildcard: "{{ dns_local_zone.wildcard | default(false) | bool }}"
 dns_blocklists: "{{ dns_cfg.blocklists }}"
 dns_acl_enabled: "{{ dns_cfg.acl.enabled | bool }}"
 dns_cron: "{{ dns_cfg.cron }}"
+dns_cron_restart: "{{ dns_cron.restart }}"
 dns_cron_hours: "{{ dns_cfg.blocklists.update_hours }}"
 
 dns_blocklist_policies: >-

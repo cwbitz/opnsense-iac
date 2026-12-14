@@ -25,7 +25,39 @@ IDS_MODES = {"pcap", "netmap", "divert"}
 NETFLOW_VERSIONS = {"v5", "v9"}
 SYSLOG_TRANSPORTS = {"udp4", "tcp4", "udp6", "tcp6", "tls4", "tls6"}
 WAN_PROTOS = {"pppoe", "dhcp", "static", "none"}
-PROVIDERS = {"oisd", "oisd_big", "hagezi", "hagezi_pro", "adguard", "adaway"}
+PROVIDERS = {
+    "ag",
+    "el",
+    "ep",
+    "nac",
+    "sb",
+    "yy",
+    "hgz001",
+    "hgz002",
+    "hgz003",
+    "hgz004",
+    "hgz005",
+    "hgz006",
+    "hgz007",
+    "hgz008",
+    "hgz009",
+    "hgz010",
+    "hgz011",
+    "hgz012",
+    "hgz013",
+    "hgz014",
+    "hgz015",
+    "hgz016",
+    "hgz017",
+    "hgz018",
+    "hgz019",
+    "hgz020",
+    "hgz021",
+    "hgz022",
+    "oisd0",
+    "oisd1",
+    "oisd2",
+}
 
 
 def _is_mac(value: object) -> bool:
@@ -305,6 +337,23 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         _append(errors, wan_shaper.get("scheduler") in SCHEDULERS, f"shaper.wan.scheduler: one of {sorted(SCHEDULERS)}")
 
     # --- dns ----------------------------------------------------------------
+    hosts = dns.get("hosts", [])
+    _append(errors, isinstance(hosts, list), "dns.hosts: must be a list")
+    if isinstance(hosts, list):
+        names: list[tuple[str, str]] = []
+        for index, item in enumerate(hosts):
+            if not isinstance(item, Mapping):
+                errors.append(f"dns.hosts[{index}]: must be a mapping")
+                continue
+            hostname = item.get("hostname")
+            domain = item.get("domain")
+            _append(errors, _hostname(hostname), f"dns.hosts[{index}].hostname: invalid hostname")
+            _append(errors, isinstance(domain, str) and "." in domain, f"dns.hosts[{index}].domain: expected a DNS zone")
+            address = _interface(item.get("address"))
+            _append(errors, address is not None and address.version == 4, f"dns.hosts[{index}].address: expected an IPv4 address")
+            if isinstance(hostname, str) and isinstance(domain, str):
+                names.append((hostname.lower(), domain.lower()))
+        _append(errors, len(names) == len(set(names)), "dns.hosts: hostname/domain pairs must be unique")
     blocklists = dns.get("blocklists", {})
     if isinstance(blocklists, Mapping):
         policies = blocklists.get("policies", [])
