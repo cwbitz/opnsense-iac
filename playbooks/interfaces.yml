@@ -29,6 +29,6 @@
           mac={{ item.macaddr | default('-') }}
           ipv4={{ item.ipv4 | default([]) | join(',') }}
           status={{ item.status | default('-') }}
-      loop: "{{ interfaces_info.data }}"
+      loop: "{{ interfaces_info.response }}"
       loop_control:
         label: "{{ item.device | default('') }}"

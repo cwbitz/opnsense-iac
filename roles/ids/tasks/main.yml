@@ -47,7 +47,7 @@
   when:
     - ids_rulesets.snort_vrt | bool
     - vault_snort_vrt_oinkcode | default('') | length > 0
-    - (ids_properties.data.properties.snort_vrt_oinkcode | default('')) != vault_snort_vrt_oinkcode
+    - (ids_properties.response.properties.snort_vrt_oinkcode | default('')) != vault_snort_vrt_oinkcode
   no_log: true
 
 - name: Store the ET Pro oinkcode
@@ -62,7 +62,7 @@
   when:
     - ids_rulesets.et_pro | bool
     - vault_et_pro_oinkcode | default('') | length > 0
-    - (ids_properties.data.properties.et_pro_oinkcode | default('')) != vault_et_pro_oinkcode
+    - (ids_properties.response.properties.et_pro_oinkcode | default('')) != vault_et_pro_oinkcode
   no_log: true
 
 - name: Configure the Suricata engine

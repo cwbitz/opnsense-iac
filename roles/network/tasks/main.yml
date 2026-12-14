@@ -19,13 +19,13 @@
   ansible.builtin.set_fact:
     network_wan_device_resolved: >-
       {{ network_wan_device if network_wan_device | length > 0
-         else (network_interfaces_info.data | find_device_by_mac(network_wan_mac)) }}
+         else (network_interfaces_info.response | find_device_by_mac(network_wan_mac)) }}
 
 - name: Resolve the trunk NIC by MAC
   ansible.builtin.set_fact:
     network_trunk_device_resolved: >-
       {{ network_trunk_device if network_trunk_device | length > 0
-         else (network_interfaces_info.data | find_device_by_mac(network_trunk_mac)) }}
+         else (network_interfaces_info.response | find_device_by_mac(network_trunk_mac)) }}
 
 - name: Assert both physical NICs were identified
   ansible.builtin.assert:
@@ -57,9 +57,9 @@
 - name: Assert the declared logical interfaces and addresses
   ansible.builtin.assert:
     that:
-      - (network_interfaces_info.data | interface_plan_errors(network_interfaces, network_wan)) | length == 0
+      - (network_interfaces_info.response | interface_plan_errors(network_interfaces, network_wan)) | length == 0
     fail_msg: >-
-      {{ (network_interfaces_info.data | interface_plan_errors(network_interfaces, network_wan)) | join('\n') }}
+      {{ (network_interfaces_info.response | interface_plan_errors(network_interfaces, network_wan)) | join('\n') }}
       Assign the VLANs and addresses on the console (docs/RUNBOOK.md), then
       re-run. This is a one-time bootstrap because the REST API cannot assign
       logical interfaces or set their addresses.
@@ -69,7 +69,7 @@
 - name: Check the PPPoE WAN is up
   ansible.builtin.assert:
     that:
-      - (network_interfaces_info.data | interface_entry('wan')).ipv4 | default([]) | length > 0
+      - (network_interfaces_info.response | interface_entry('wan')).ipv4 | default([]) | length > 0
     fail_msg: "The WAN interface has no IPv4 address; bring PPPoE up on the console first."
     quiet: true
   when:
@@ -79,7 +79,7 @@
 - name: Check the IPv6 prefix is delegated
   ansible.builtin.assert:
     that:
-      - (network_interfaces_info.data | interface_entry('wan')).ipv6 | default([]) | length > 0
+      - (network_interfaces_info.response | interface_entry('wan')).ipv6 | default([]) | length > 0
     fail_msg: "The WAN has no IPv6 address; check the DHCPv6-PD client on the console."
     quiet: true
   when:

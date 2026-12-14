@@ -15,7 +15,7 @@
   oxlorg.opnsense.raw:
     module: core
     controller: firmware
-    command: info
+    command: status
     action: get
   register: helpers_firmware
   changed_when: false
@@ -23,16 +23,16 @@
 - name: Assert the pinned firmware line
   ansible.builtin.assert:
     that:
-      - helpers_firmware.data is defined
-      - (helpers_firmware.data.product_version | default('')) is match('^' ~ (opnsense_version.split('.')[0:2] | join('.')))
+      - helpers_firmware.response is defined
+      - (helpers_firmware.response.product.product_version | default('')) is match('^' ~ (opnsense_version.split('.')[0:2] | join('.')))
     fail_msg: >-
-      Running firmware {{ helpers_firmware.data.product_version | default('unknown') }}
+      Running firmware {{ helpers_firmware.response.product.product_version | default('unknown') }}
       does not match the pinned {{ opnsense_version }}.
     quiet: true
 
 - name: Record the running firmware
   ansible.builtin.set_fact:
-    opnsense_running_version: "{{ helpers_firmware.data.product_version | default('') }}"
+    opnsense_running_version: "{{ helpers_firmware.response.product.product_version | default('') }}"
 
 - name: Report the API target
   ansible.builtin.debug:

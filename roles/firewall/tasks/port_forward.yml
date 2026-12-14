@@ -2,7 +2,7 @@
 - name: Match the existing destination-NAT rule
   ansible.builtin.set_fact:
     firewall_dnat_existing: >-
-      {{ (firewall_dnat_existing_data.data.rows | default([]))
+      {{ (firewall_dnat_existing_data.response.rows | default([]))
          | selectattr('descr', 'eq', port_forward.description)
          | list | first | default({}) }}
 

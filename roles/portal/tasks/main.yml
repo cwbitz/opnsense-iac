@@ -11,7 +11,7 @@
 - name: Match the existing guest zone
   ansible.builtin.set_fact:
     portal_zone_existing: >-
-      {{ (portal_zones.data.rows | default([]))
+      {{ (portal_zones.response.rows | default([]))
          | selectattr('description', 'eq', portal_zone.description)
          | list | first | default({}) }}
 

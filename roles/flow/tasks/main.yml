@@ -18,12 +18,18 @@
 - name: Decide whether the NetFlow export already matches
   ansible.builtin.set_fact:
     flow_netflow_matches: >-
-      {{ (flow_netflow_current.data.netflow.capture.interfaces | default('') | string) == flow_netflow_interfaces and
-         (flow_netflow_current.data.netflow.capture.targets | default('') | string) == flow_netflow_targets_expected and
-         (flow_netflow_current.data.netflow.capture.version | default('') | string) == flow_netflow.version and
-         (flow_netflow_current.data.netflow.activeTimeout | default(0) | string) == (flow_netflow.active_timeout | string) and
-         (flow_netflow_current.data.netflow.inactiveTimeout | default(0) | string) == (flow_netflow.inactive_timeout | string) and
-         (flow_netflow_current.data.netflow.collect.enable | default('0') | string) == ('1' if flow_netflow.collect_locally | bool else '0') }}
+      {{ (flow_netflow_current.response.netflow.capture.interfaces | dict2items
+          | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | sort | join(','))
+         == (flow_netflow_interfaces.split(',') | sort | join(',')) and
+         (flow_netflow_current.response.netflow.capture.targets | dict2items
+          | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | sort | join(','))
+         == (flow_netflow_targets_expected.split(',') | sort | join(',')) and
+         (flow_netflow_current.response.netflow.capture.version | dict2items
+          | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | first | default(''))
+         == flow_netflow.version and
+         (flow_netflow_current.response.netflow.activeTimeout | default(0) | string) == (flow_netflow.active_timeout | string) and
+         (flow_netflow_current.response.netflow.inactiveTimeout | default(0) | string) == (flow_netflow.inactive_timeout | string) and
+         (flow_netflow_current.response.netflow.collect.enable | default('0') | string) == ('1' if flow_netflow.collect_locally | bool else '0') }}
 
 - name: Configure the NetFlow exporter
   oxlorg.opnsense.raw:
@@ -62,9 +68,12 @@
   when: flow_vnstat.enabled | bool
 
 - name: Ensure the vnstat service is running
-  oxlorg.opnsense.service:
-    name: "{{ flow_vnstat.service }}"
-    action: start
+  oxlorg.opnsense.raw:
+    module: core
+    controller: service
+    command: "start/{{ flow_vnstat.service }}"
+    action: post
+  changed_when: false
   when: flow_vnstat.enabled | bool
 
 - name: Report the flow coverage

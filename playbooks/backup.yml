@@ -15,7 +15,7 @@
 
     - name: Download the encrypted configuration backup
       ansible.builtin.uri:
-        url: "https://{{ ansible_host }}:{{ opnsense_api_port }}/api/core/backup/download"
+        url: "https://{{ ansible_host }}:{{ opnsense_api_port }}/api/core/backup/download/this"
         method: GET
         url_username: "{{ vault_api_key }}"
         url_password: "{{ vault_api_secret }}"
