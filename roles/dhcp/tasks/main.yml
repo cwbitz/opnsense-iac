@@ -52,8 +52,8 @@
     description: "VLAN {{ item.vlan }} IPv6"
     pools:
       - "{{ item.ipv6_subnet | ipv6_pool(dhcp_ipv6.pool_offset, dhcp_ipv6.pool_size) }}"
-    domain: "{{ dhcp_domain }}"
-    domain_search: "{{ dhcp_domain_search }}"
+    domain: "{{ item.domain }}"
+    domain_search: "{{ item.domain_search }}"
     auto_options: false
     ipv: 6
     reload: false

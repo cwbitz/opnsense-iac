@@ -54,7 +54,6 @@ dhcp_cfg: "{{ dhcp_defaults | combine(dhcp | default({}, true), recursive=True) 
 dhcp_enabled: "{{ dhcp_cfg.enabled | bool }}"
 dhcp_backend: "{{ dhcp_cfg.backend }}"
 dhcp_domain: "{{ dhcp_cfg.domain }}"
-dhcp_domain_search: "{{ dhcp_cfg.domain_search }}"
 dhcp_lease_lifetime: "{{ dhcp_cfg.lease_lifetime | int }}"
 dhcp_pools: "{{ dhcp_cfg.pools }}"
 dhcp_reservations: "{{ dhcp_cfg.reservations }}"
@@ -79,8 +78,8 @@ dhcp_subnets: >-
         'address': (cfg.ipv4 | ip_address),
         'pool_start': pool.start | default(''),
         'pool_end': pool.end | default(''),
-        'domain': dhcp_domain,
-        'domain_search': dhcp_domain_search,
+        'domain': name ~ '.' ~ dhcp_domain,
+        'domain_search': [name ~ '.' ~ dhcp_domain],
         'dns_servers': (dhcp_cfg.dns_servers if dhcp_cfg.dns_servers | length > 0 else [(cfg.ipv4 | ip_address)]),
         'ntp_servers': dhcp_cfg.ntp_servers,
         'ipv6_subnet': (

@@ -16,9 +16,9 @@ OPNsense 26.x uses **Kea** as the DHCP server; dnsmasq is not enabled. The
 - `dhcp_reservation` — the static mappings; `vlan` is resolved to the subnet
   so the CIDR is declared once.
 
-`dhcp.dns_servers: []` means the VLAN's router address is offered. The local
-zone (`dns.local_zone`) is served by Unbound, so clients get the internal
-service name without a second resolver.
+Each VLAN advertises its own domain (`lan.internal`, `kid.internal`, …) and
+the matching search domain, mirroring the OpenWrt dnsmasq `option domain`
+and `dhcp_option 15`. `dhcp.domain` is the base suffix (`internal`).
 
 The current OpenWrt dnsmasq configuration has no static host entries; the
 reservations pin the known infrastructure addresses (PVE, NAS, logs, external_proxy, AP,
