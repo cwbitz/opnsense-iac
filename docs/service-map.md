@@ -12,7 +12,7 @@ endpoint is called through `oxlorg.opnsense.raw`.
 | `system` — root/admin SSH | OPNsense users and sshd | console | Key-only; `permit_root_login: false`; `iac` API user via API |
 | `network` — VLAN devices | `interface_vlan` | stable | Creates `vlanN.<tag>` on the trunk NIC |
 | `network` — NIC roles | MAC lookup from `interfaces/overview` | stable | No hard-coded `igcN` |
-| `network` — assignments/addresses | Console assignments | console | API has no assignment/address endpoint in 26.1.11 |
+| `network` — assignments/addresses | Console assignments | console | API has no assignment/address endpoint in 26.7.11 |
 | `network` — PPPoE | Console PPPoE | console | Vault credentials; MTU 1492 / MSS 1452 |
 | `network` — DHCPv6-PD, track6, RA | Console interface config | console | Asserted by the `network` role |
 | `dhcp` — dnsmasq leases/reservations | Kea `dhcp_general`/`dhcp_subnet`/`dhcp_reservation` | stable | Kea is the 26.x default |

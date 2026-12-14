@@ -5,7 +5,7 @@
 | Item | Value |
 | --- | --- |
 | Device | Intel N100, 2 × Intel i226 2.5G, 8 GB RAM, x86_64 |
-| OS | OPNsense 26.1.11 Community (FreeBSD 15.x) |
+| OS | OPNsense 26.7.11 Community (FreeBSD 15.x) |
 | WAN | PPPoE over one i226 (vault credentials) |
 | LAN | 802.1Q trunk to the external switch on the other i226 |
 | Wireless | `ap-1`, OpenWrt, managed by `../openwrt-iac` |
@@ -25,8 +25,10 @@ The router is treated as a managed service, not a hand-edited appliance:
 
 The collection was renamed from `ansibleguy.opnsense` to `oxlorg.opnsense`
 at release 25.7.3. Its versions now track OPNsense releases, so
-`requirements.yml` pins `26.1.11` to match `opnsense_version`. There is no
-multi-version support: upgrade the firewall and the collection together.
+`requirements.yml` pins the upstream `latest` commit
+`c7907a15f115915f65ca5db592b6208ba8baa1b1` to match `opnsense_version` 26.7.11.
+There is no multi-version support: upgrade the firewall and the collection
+together.
 
 ## Slice model
 

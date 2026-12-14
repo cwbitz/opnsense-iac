@@ -13,7 +13,7 @@ Every change goes through the REST API; the console is reserved for the one-time
 ## What this repository is
 
 This project replaces the OpenWrt **main router** (`router-1`) with an
-OPNsense 26.1.11 firewall on the Intel N100 box. `ap-1` remains an OpenWrt
+OPNsense 26.7.11 firewall on the Intel N100 box. `ap-1` remains an OpenWrt
 wireless AP and is managed by `../openwrt-iac`; external_proxy stays in the separate
 `honk-prod-1` VM and is **not** implemented here.
 

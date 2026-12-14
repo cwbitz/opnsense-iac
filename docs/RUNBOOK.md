@@ -8,7 +8,7 @@ This is the operational procedure for the OPNsense main router. Read
 The REST API does not manage these. Apply them on the console and verify
 before the first API run:
 
-- [ ] OPNsense 26.1.11 installed; console password set.
+- [ ] OPNsense 26.7.11 installed; console password set.
 - [ ] WAN NIC identified (PPPoE) and trunk NIC identified (switch).
 - [ ] Physical trunk NIC assigned to `lan` (native VLAN 10) and the tagged
       VLAN devices assigned to the declared `interface_id`s (`opt1`, …).

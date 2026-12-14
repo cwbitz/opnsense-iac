@@ -11,7 +11,7 @@ These rules are specific to this repository. The cross-project conventions in
   installation, configuration or subscription logic here. This project owns
   only the OPNsense side: the transit VLAN, the gateway and the policy-routing
   rules.
-- The target is OPNsense **26.1.11** on the Intel N100 (FreeBSD 15.x).
+- The target is OPNsense **26.7.11** on the Intel N100 (FreeBSD 15.x).
 
 ## API contract
 
