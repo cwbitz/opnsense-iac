@@ -17,23 +17,41 @@
     name: "{{ item.key }}"
     description: "{{ 'Automation API user' if item.key == 'iac' else 'Operator account' }}"
     shell: "{{ item.value.shell }}"
+    password: "{{ vault_admin_password if (item.key != 'iac' and vault_admin_password | default('') | length > 0) else omit }}"
     scrambled_password: "{{ item.key == 'iac' }}"
     update_password: on_create
     authorized_keys: "{{ item.value.authorized_keys | join('\n') }}"
-    reload: false
   loop: "{{ system_users | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+  no_log: true
+
+- name: Install the root break-glass key
+  oxlorg.opnsense.user:
+    name: root
+    authorized_keys: "{{ lookup('ansible.builtin.file', ssh_keys.root.pubkey, errors='ignore') | default('') }}"
+    update_password: on_create
+  when:
+    - system_ssh.permit_root_login is not false
+    - ssh_keys.root.pubkey | default('') | length > 0
+  no_log: true
+
+- name: Remove the root break-glass key when root SSH is disabled
+  oxlorg.opnsense.user:
+    name: root
+    authorized_keys: ""
+    update_password: on_create
+  when:
+    - system_ssh.permit_root_login is false
   no_log: true
 
 - name: Ensure the administrators group
   oxlorg.opnsense.group:
     name: admins
     description: Administrators
-    member: "{{ system_users | dict2items | map(attribute='key') | list }}"
+    member: "{{ (system_users | dict2items | map(attribute='key') | list) + ['root'] }}"
     privilege:
       - page-all
-    reload: false
 
 - name: Grant full API privilege to the administrators group
   oxlorg.opnsense.privilege:

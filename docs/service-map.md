@@ -9,7 +9,7 @@ endpoint is called through `oxlorg.opnsense.raw`.
 | OpenWrt slice | OPNsense equivalent | Status | Notes |
 | --- | --- | --- | --- |
 | `system` — hostname, timezone, NTP, DNS order | System settings | console | No REST endpoint; asserted by the `system` role |
-| `system` — root/admin SSH | OPNsense users and sshd | console | Key-only; `permit_root_login: false`; `iac` API user via API |
+| `system` — root/admin/iac access | OPNsense users and sshd | console/API | Key-only; `iac` has SSH + API; GUI/API privileges are explicit |
 | `network` — VLAN devices | `interface_vlan` | stable | Creates `vlanN.<tag>` on the trunk NIC |
 | `network` — NIC roles | MAC lookup from `interfaces/overview` | stable | No hard-coded `igcN` |
 | `network` — assignments/addresses | Console assignments | console | API has no assignment/address endpoint in 26.7.11 |

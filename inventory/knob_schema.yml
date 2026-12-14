@@ -13,6 +13,11 @@ operator_knob_schema:
   opnsense_api_ssl_verify: "opnsense_api_ssl_verify is not defined or opnsense_api_ssl_verify is boolean"
   logs_host: "logs_host is not defined or (logs_host is string and (logs_host is match('^[0-9a-fA-F:.]+$') or logs_host is match('^[a-z0-9.-]+$')))"
   internal_zone: "internal_zone is not defined or (internal_zone is string and internal_zone is match('^[a-z0-9.-]+$'))"
+  create_admin_user: "create_admin_user is not defined or create_admin_user is boolean"
+  admin_username: "admin_username is not defined or (admin_username is string and admin_username is match('^[a-z_][a-z0-9_-]*$'))"
+  ssh_keys: >-
+    ssh_keys is mapping and
+    (['root', 'admin', 'iac'] | difference(ssh_keys.keys() | list) | length == 0)
   system: >-
     system is mapping and
     (['hostname', 'domain', 'timezone', 'ntp_servers', 'dns_servers', 'ssh',

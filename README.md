@@ -4,7 +4,7 @@
 
 Ansible-managed OPNsense main router for the home network.
 
-Every change goes through the REST API; the console is reserved for the one-time bootstrap.
+The REST API is the normal path; SSH is used for OS-level settings the API does not expose, and the console is reserved for bootstrap/recovery.
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 
@@ -68,7 +68,9 @@ then asserted by the project:
 - assign the trunk VLANs to `lan`/`opt1`… and set the declared addresses;
 - configure PPPoE on `wan` with the vault credentials;
 - set the hostname, timezone, NTP servers and resolver order;
-- install the SSH keys and disable password authentication;
+- set `ssh_keys.iac.pubkey` (and `ssh_keys.admin.pubkey` when
+  `create_admin_user` is true) to the operator key paths, then disable
+  password authentication and root SSH;
 - create the `iac` API key and store it in the vault.
 
 `docs/RUNBOOK.md` contains the exact checklist and the read-only

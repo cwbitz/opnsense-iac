@@ -20,7 +20,16 @@ before the first API run:
 - [ ] PPPoE configured with the vault credentials; MTU 1492.
 - [ ] IPv6 DHCPv6-PD `/62`, track-interface on each VLAN, RA/DHCPv6 enabled.
 - [ ] Hostname, domain, timezone, NTP servers and resolver order set.
-- [ ] SSH keys installed; password authentication disabled; root SSH disabled.
+- [ ] `ssh_keys.iac.pubkey` (and `ssh_keys.admin.pubkey` when
+      `create_admin_user` is true) point to the operator key files; password
+      authentication disabled. Root SSH is `prohibit-password` only when the
+      root break-glass key is required; never `yes`/password.
+- [ ] OPNsense GUI passwords are integrated authentication (`config.xml`);
+      they are not the FreeBSD password used by PAM/`sshd`. SSH password
+      login for local users is therefore unavailable even when the GUI
+      password is correct. Use keys. To set a real OS root password for
+      break-glass, log in as root with the key, choose **8) Shell**, and run
+      `pw usermod root -h 0`; this is not a GUI action.
 - [ ] `iac` API key created and stored in the vault.
 - [ ] `make interfaces HOST=<host>` shows the NIC devices/MACs; set
       `network.devices.wan_mac` and `network.devices.trunk_mac`.

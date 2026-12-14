@@ -5,14 +5,23 @@
 | Identity | Purpose | Authentication | Notes |
 | --- | --- | --- | --- |
 | `admin` | GUI operator | GUI password + SSH key | `page-all` via the `admins` group |
-| `iac` | Automation/API | API key + secret; no password login | `page-all`; scrambled local password |
-| `root` | Break-glass/console | Console password | SSH root login disabled |
+| `iac` | Automation/API/SSH | API key + secret; SSH key | `page-all`; may use sudo |
+| `root` | Break-glass/console | Console password; optional SSH key | Root SSH is `prohibit-password` only when explicitly enabled |
 | Console | Recovery | Physical/serial | Never dependent on the API path |
 
-The API is the normal path. SSH is key-only: `system.ssh.permit_root_login`
-is false and `system.ssh.password_authentication` is false once the keys are
-proven. The `system` role refuses to disable password SSH when no user has an
-authorized key (`system.ssh_guard.require_key_before_disable`).
+The API is the normal path. SSH is key-only for automation: `system.ssh.password_authentication`
+is false once the keys are proven. `system.ssh.permit_root_login` is `false`
+by default; a host that needs the root key may set `prohibit-password`, which
+still forbids password authentication. The `system` role refuses to disable
+password SSH when no user has an authorized key
+(`system.ssh_guard.require_key_before_disable`).
+
+OPNsense's local user database is integrated authentication: the GUI password
+is stored in `config.xml`, while `/etc/master.passwd` carries a locked
+placeholder. `sshd` uses PAM/`pam_unix`, so a GUI password change does **not**
+enable SSH password login. Use the per-user authorized key; set the FreeBSD
+root password only from a root shell if break-glass password access is really
+required.
 
 Creating the `iac` API key is a one-time GUI action; the key and secret are
 stored in the host vault and never in `host_vars`, task names or logs.

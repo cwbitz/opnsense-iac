@@ -13,15 +13,21 @@ These rules are specific to this repository. The cross-project conventions in
   rules.
 - The target is OPNsense **26.7.11** on the Intel N100 (FreeBSD 15.x).
 
-## API contract
+## API and SSH contract
 
-- Every change goes through the REST API with `oxlorg.opnsense` (the
-  collection was renamed from `ansibleguy.opnsense`; the version tracks the
-  OPNsense release and is pinned in `requirements.yml`).
+- The REST API with `oxlorg.opnsense` is the normal path (the collection was
+  renamed from `ansibleguy.opnsense`; the version tracks the OPNsense release
+  and is pinned in `requirements.yml`). SSH is allowed for OS-level settings
+  the API does not expose (users, passwords, sudoers, `pkg.conf`, radvd/file
+  operations, firmware).
 - The API has no endpoint for the system identity, sshd, logical interface
   assignment, per-interface addresses or PPPoE. Those are one-time console
   bootstrap actions, documented in `docs/RUNBOOK.md`, and asserted by the
   `network` role. Never pretend they are API-managed.
+- SSH is key-only for automation. `iac` is the automation identity and may
+  have both SSH and API privileges; it is not an API-only user. The GUI
+  password is integrated authentication, not the FreeBSD password used by
+  PAM/`sshd`. Root/password SSH policy is an explicit operator choice.
 - Keep the collection version, `opnsense_version` and the CI toolchain in
   lockstep.
 
@@ -48,8 +54,8 @@ These rules are specific to this repository. The cross-project conventions in
 ## Validation
 
 - `make lint` must pass: syntax-check, `ansible-lint` production/offline,
-  `yamllint`, the example/schema audit, privacy and host-key checks, Python
-  byte-compilation, gitleaks.
+  `yamllint`, the example/schema audit, the privacy and host-secret checks,
+  Python byte-compilation, gitleaks.
 - `make test` must pass: the stdlib unit tests and the resolved example plan.
 - A second convergence run must report `changed=0` except for the documented
   one-shot bootstrap operations.

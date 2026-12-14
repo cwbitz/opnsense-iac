@@ -99,8 +99,18 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         ssh = system.get("ssh", {})
         _append(errors, isinstance(ssh, Mapping), "system.ssh: must be a mapping")
         if isinstance(ssh, Mapping):
-            _append(errors, ssh.get("permit_root_login") is False, "system.ssh.permit_root_login: must be false")
-            _append(errors, isinstance(ssh.get("authorized_keys"), list), "system.ssh.authorized_keys: must be a list")
+            root_login = ssh.get("permit_root_login")
+            _append(
+                errors,
+                root_login in (False, "prohibit-password", "without-password"),
+                "system.ssh.permit_root_login: must be false or prohibit-password",
+            )
+            if root_login not in (False,):
+                _append(
+                    errors,
+                    ssh.get("password_authentication") is False,
+                    "system.ssh.permit_root_login: key-only root login requires password_authentication false",
+                )
         users = system.get("users", {})
         _append(errors, isinstance(users, Mapping) and "iac" in users, "system.users: the iac automation user is required")
 

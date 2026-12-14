@@ -19,20 +19,17 @@ system_defaults:
     permit_root_login: false
     password_authentication: false
     key_only: true
-    authorized_keys: []
   users:
     admin:
       enabled: true
       shell: /bin/sh
       password_authentication: false
-      authorized_keys: []
       privileges:
         - page-all
     iac:
       enabled: true
       shell: /bin/sh
       password_authentication: false
-      authorized_keys: []
       privileges:
         - page-all
   webgui:
@@ -44,6 +41,19 @@ system_defaults:
   ssh_guard:
     require_key_before_disable: true
 
+create_admin_user: false
+admin_username: "admin"
+ssh_keys:
+  root:
+    pubkey: ""
+    privkey: ""
+  admin:
+    pubkey: ""
+    privkey: ""
+  iac:
+    pubkey: ""
+    privkey: ""
+
 system_cfg: "{{ system_defaults | combine(system | default({}, true), recursive=True) }}"
 system_enabled: "{{ system_cfg.enabled | default(true) | bool }}"
 system_hostname: "{{ system_cfg.hostname }}"
@@ -52,6 +62,36 @@ system_timezone: "{{ system_cfg.timezone }}"
 system_ntp_servers: "{{ system_cfg.ntp_servers }}"
 system_dns_servers: "{{ system_cfg.dns_servers }}"
 system_ssh: "{{ system_cfg.ssh }}"
-system_users: "{{ system_cfg.users }}"
 system_webgui: "{{ system_cfg.webgui }}"
 system_backup: "{{ system_cfg.backup }}"
+
+ssh_identities:
+  iac:
+    user: "iac"
+    pubkey: "{{ ssh_keys.iac.pubkey | default('') }}"
+    privkey: "{{ ssh_keys.iac.privkey | default('') }}"
+  admin:
+    user: "{{ admin_username }}"
+    pubkey: "{{ ssh_keys.admin.pubkey | default('') }}"
+    privkey: "{{ ssh_keys.admin.privkey | default('') }}"
+  root:
+    user: "root"
+    pubkey: "{{ ssh_keys.root.pubkey | default('') }}"
+    privkey: "{{ ssh_keys.root.privkey | default('') }}"
+
+system_users_cfg: >-
+  {{ {'iac': system_cfg.users.iac}
+     | combine({(admin_username): system_cfg.users.admin}
+               if (create_admin_user | bool and system_cfg.users.admin.enabled | default(true) | bool)
+               else {}) }}
+
+system_users: >-
+  {%- set ns = namespace(items={}) -%}
+  {%- for name, cfg in system_users_cfg.items() -%}
+  {%-   set ident = 'iac' if name == 'iac' else ('admin' if name == admin_username else 'root') -%}
+  {%-   set path = (ssh_keys[ident] | default({}, true)).pubkey | default('') -%}
+  {%-   set key = (lookup('ansible.builtin.file', path, errors='ignore')
+                   if path | length > 0 else '') | default('', true) | trim -%}
+  {%-   set ns.items = ns.items | combine({name: cfg | combine({'authorized_keys': ([key] if key | length > 0 else [])})}) -%}
+  {%- endfor -%}
+  {{ ns.items }}

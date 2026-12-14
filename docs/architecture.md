@@ -92,8 +92,9 @@ The project does not fake these. It:
 - prints the console checklist;
 - documents the one-time steps in [RUNBOOK.md](RUNBOOK.md).
 
-A fresh install therefore needs the console bootstrap once; every later run
-is API-only and idempotent.
+A fresh install therefore needs the console bootstrap once; later runs are
+API-first and idempotent, with SSH used only for OS-level settings the REST
+API does not expose.
 
 ## External_proxy boundary
 
