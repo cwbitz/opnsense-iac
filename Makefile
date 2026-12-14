@@ -9,6 +9,9 @@ HOST     ?=
 IP       ?=
 CONFIRM  ?=
 
+VAULT_HOSTS := $(filter-out example,$(notdir $(wildcard inventory/host_vars/*)))
+VAULT_HOST  = $(if $(HOST),$(HOST),$(if $(filter 1,$(words $(VAULT_HOSTS))),$(VAULT_HOSTS),))
+
 export ANSIBLE_VAULT_PASSWORD_FILE := $(HOME)/.config/projects/opnsense-iac/ansible_vault_password
 export ANSIBLE_CONFIG := ansible.cfg
 
@@ -59,16 +62,16 @@ prep: vault-init ## Scaffold a host: HOST=<name> IP=<address>
 	@test -n "$(IP)" || { echo "ERROR: pass IP=<management address>."; exit 2; }
 	python3 scripts/prep.py --host "$(HOST)" --address "$(IP)"
 
-edit: vault-init ## Edit a host vault: HOST=<name>
-	@test -n "$(HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
-	@test -f inventory/host_vars/$(HOST)/vault.yml || { echo "ERROR: no vault for $(HOST)"; exit 2; }
-	ansible-vault edit inventory/host_vars/$(HOST)/vault.yml
-	python3 scripts/sort_vault.py --encrypted inventory/host_vars/$(HOST)/vault.yml
+edit: vault-init ## Edit a host vault: HOST=<name> (single host is implicit)
+	@test -n "$(VAULT_HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
+	@test -f inventory/host_vars/$(VAULT_HOST)/vault.yml || { echo "ERROR: no vault for $(VAULT_HOST)"; exit 2; }
+	ansible-vault edit inventory/host_vars/$(VAULT_HOST)/vault.yml
+	python3 scripts/sort_vault.py --encrypted inventory/host_vars/$(VAULT_HOST)/vault.yml
 
-view: vault-init ## Print a host vault: HOST=<name>
-	@test -n "$(HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
-	@test -f inventory/host_vars/$(HOST)/vault.yml || { echo "ERROR: no vault for $(HOST)"; exit 2; }
-	ansible-vault view inventory/host_vars/$(HOST)/vault.yml
+view: vault-init ## Print a host vault: HOST=<name> (single host is implicit)
+	@test -n "$(VAULT_HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
+	@test -f inventory/host_vars/$(VAULT_HOST)/vault.yml || { echo "ERROR: no vault for $(VAULT_HOST)"; exit 2; }
+	ansible-vault view inventory/host_vars/$(VAULT_HOST)/vault.yml
 
 interfaces: vault-init ## Show NIC devices, MACs, assignments and addresses; HOST=<hosts>
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
@@ -99,10 +102,10 @@ backup: vault-init ## Export the current configuration to backups/
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
 	$(ANS_PLAY) -i $(INV) playbooks/backup.yml $(DEPLOY_ARG)
 
-print: vault-init ## Print a host's resolved variables; HOST=<name>
+print: vault-init ## Print a host's resolved variables; HOST=<name> (single host is implicit)
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
-	@test -n "$(HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
-	ansible-inventory -i $(INV) --host "$(HOST)" --yaml
+	@test -n "$(VAULT_HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
+	ansible-inventory -i $(INV) --host "$(VAULT_HOST)" --yaml | sed -E 's/^(vault_[A-Za-z0-9_]+):.*/\1: "<redacted>"/'
 
 rollback: ## Print the console rollback procedure
 	@printf '%s\n' \
