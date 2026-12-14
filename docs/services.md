@@ -129,20 +129,28 @@ used instead. The openNDS 2050/2080 rules are mapped to the portal ports
 OPNsense's IDS/IPS engine is **Suricata**, not Snort 3. The `ids` role:
 
 - installs the selected ruleset plugins
-  (`os-intrusion-detection-content-et-open`,
-  `os-intrusion-detection-content-snort-vrt`, optionally
+  (`os-intrusion-detection-content-et-open`, optionally
+  `os-intrusion-detection-content-snort-vrt` and
   `os-intrusion-detection-content-et-pro`);
 - runs Suricata in **IDS (pcap)** mode first; IPS (`netmap`/`divert`) is a
   deliberate later step after the false-positive policy is proven;
 - inspects the physical trunk NIC, not the WAN (NAT hides the internal host),
   with promiscuous mode for VLAN traffic;
-- enables ET Open by default and Snort VRT when selected;
+- enables ET Open by default; Snort VRT and ET Pro stay off until an oinkcode
+  is stored, so their rulesets are expected to remain “not installed”;
 - stores a Snort VRT or ET Pro oinkcode through the documented
   `ids/settings/set_rulesetproperties` endpoint (the vault value is never
   logged);
 - disables the noisy signatures listed in `ids.disabled_sids` and applies
   `ids.policies`;
 - uses OPNsense's built-in `ids rule updates` cron job for ruleset refreshes.
+
+The Download tab's “Download & Update Rules” action updates every enabled,
+installed ruleset immediately; the cron job only refreshes them later. A
+ruleset that stays “not installed” after a download normally needs a
+subscription oinkcode or its content package. There is no separate per-row
+install button. OPNsense has no native ntfy integration; forward Suricata's
+syslog/EVE output to the central receiver and fan it out to ntfy there.
 
 The Snort VRT plugin downloads **Snort 2.9** `.rules` files; Suricata loads
 them through its Snort-compatibility parser. OPNsense does not convert them.

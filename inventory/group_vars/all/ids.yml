@@ -14,11 +14,11 @@ ids_defaults:
   profile: medium
   syslog_alerts: true
   log_level: info
-  log_retention: 4
+  log_retention: 30
   log_rotate: daily
   rulesets:
     et_open: true
-    snort_vrt: true
+    snort_vrt: false
     et_pro: false
   ruleset_schedule: true
   disabled_sids: []

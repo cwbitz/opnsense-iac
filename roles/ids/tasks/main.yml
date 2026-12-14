@@ -20,6 +20,13 @@
       Suricata captures the physical trunk NIC.
     quiet: true
 
+- name: Derive the logical interfaces carried by the trunk
+  ansible.builtin.set_fact:
+    ids_capture_interfaces: >-
+      {{ network_interfaces | dict2items
+         | selectattr('value.interface_id', 'ne', 'wan')
+         | map(attribute='value.interface_id') | list }}
+
 - name: Install the selected ruleset plugins
   oxlorg.opnsense.package:
     name: "{{ ids_packages }}"
@@ -68,8 +75,7 @@
 - name: Configure the Suricata engine
   oxlorg.opnsense.ids_general:
     enabled: true
-    interfaces:
-      - "{{ ids_trunk_device }}"
+    interfaces: "{{ ids_capture_interfaces }}"
     mode: "{{ ids_mode }}"
     promiscuous: "{{ ids_cfg.promiscuous }}"
     default_packet_size: "{{ ids_packet_size if ids_packet_size | int >= 82 else omit }}"
@@ -84,15 +90,57 @@
     reload: false
   register: ids_general_result
 
-- name: Enable or disable the selected rulesets
-  oxlorg.opnsense.ids_ruleset:
-    description: "{{ ids_ruleset_names[item.key] }}"
-    enabled: "{{ item.value | bool }}"
-    reload: false
-  loop: "{{ ids_rulesets | dict2items }}"
+- name: Read the available Suricata rulesets
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: list_rulesets
+    action: get
+  register: ids_available_rulesets
+  changed_when: false
+
+- name: Derive the installed ET Open rulesets
+  ansible.builtin.set_fact:
+    ids_selected_rulesets: >-
+      {{ (ids_available_rulesets.response.rows | default([]))
+         | selectattr('filename', 'match', '^et_open\.')
+         | list
+         if ids_rulesets.et_open | bool else [] }}
+
+- name: Enable the installed ET Open rulesets
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: toggle_ruleset
+    action: post
+    parameters:
+      - "{{ item.filename }}"
+      - "1"
+  loop: "{{ ids_selected_rulesets }}"
   loop_control:
-    label: "{{ ids_ruleset_names[item.key] }}"
+    label: "{{ item.filename }}"
+  when: item.enabled | default('0') != '1'
   register: ids_ruleset_result
+
+- name: Disable the legacy ET Open aliases without a content package
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: toggle_ruleset
+    action: post
+    parameters:
+      - "{{ item.filename }}"
+      - "0"
+  loop: >-
+    {{ (ids_available_rulesets.response.rows | default([]))
+       | selectattr('description', 'match', '^ET open/')
+       | rejectattr('filename', 'match', '^et_open\.')
+       | selectattr('enabled', 'equalto', '1')
+       | list
+       if ids_rulesets.et_open | bool else [] }}
+  loop_control:
+    label: "{{ item.filename }}"
+  register: ids_legacy_result
 
 - name: Disable the noisy signatures
   oxlorg.opnsense.ids_rule:
@@ -125,6 +173,7 @@
   when: >-
     (ids_general_result | default({'changed': false})).changed or
     (ids_ruleset_result | default({'changed': false})).changed or
+    (ids_legacy_result | default({'changed': false})).changed or
     (ids_rule_result | default({'changed': false})).changed or
     (ids_policy_result | default({'changed': false})).changed
 
