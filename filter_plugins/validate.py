@@ -83,7 +83,10 @@ def _port_range(value: object) -> bool:
         return 1 <= value <= 65535
     if not isinstance(value, str):
         return False
-    for part in value.split("-"):
+    parts = re.split(r"[-:]", value)
+    if len(parts) not in (1, 2):
+        return False
+    for part in parts:
         if not part.isdigit() or not 1 <= int(part) <= 65535:
             return False
     return True

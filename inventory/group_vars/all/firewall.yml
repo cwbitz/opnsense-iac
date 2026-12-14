@@ -107,11 +107,18 @@ firewall_host_aliases: >-
       ] -%}
   {{ ns.items }}
 
+firewall_port_alias_names: >-
+  {%- set ns = namespace(items={}) -%}
+  {%- for name in firewall_port_aliases_cfg -%}
+  {%- set ns.items = ns.items | combine({name: 'PORT_' ~ name}) -%}
+  {%- endfor -%}
+  {{ ns.items }}
+
 firewall_port_aliases: >-
   {%- set ns = namespace(items=[]) -%}
   {%- for name, ports in firewall_port_aliases_cfg.items() -%}
   {%- set ns.items = ns.items + [{
-        'name': name,
+        'name': firewall_port_alias_names[name],
         'type': 'port',
         'content': ports,
         'description': 'Ports ' ~ name
@@ -145,13 +152,27 @@ firewall_rules_rendered: >-
   {%-     set ni.items = ni.items + [network_interfaces[name].interface_id] -%}
   {%-   endif -%}
   {%- endfor -%}
-  {%- set ns.items = ns.items + [rule | combine({'interface': ni.items})] -%}
+  {%- set rendered = rule | combine({'interface': ni.items}) -%}
+  {%- if (rule.destination_port | default('')) is string and (rule.destination_port | default('')) in firewall_port_alias_names -%}
+  {%-   set rendered = rendered | combine({'destination_port': firewall_port_alias_names[rule.destination_port]}) -%}
+  {%- endif -%}
+  {%- if (rule.source_port | default('')) is string and (rule.source_port | default('')) in firewall_port_alias_names -%}
+  {%-   set rendered = rendered | combine({'source_port': firewall_port_alias_names[rule.source_port]}) -%}
+  {%- endif -%}
+  {%- set ns.items = ns.items + [rendered] -%}
   {%- endfor -%}
   {{ ns.items }}
 
 firewall_rule_count: "{{ firewall_rules | length }}"
 firewall_rule_descriptions: "{{ firewall_rules | map(attribute='description') | list }}"
 firewall_outbound_nat: "{{ firewall_nat.outbound }}"
-firewall_port_forwards: "{{ firewall_nat.port_forwards }}"
+firewall_port_forwards: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for forward in firewall_nat.port_forwards -%}
+  {%- set port = forward.destination_port | default('') -%}
+  {%- set rendered = forward | combine({'destination_port': (firewall_port_alias_names[port] if port in firewall_port_alias_names else port)}) -%}
+  {%- set ns.items = ns.items + [rendered] -%}
+  {%- endfor -%}
+  {{ ns.items }}
 firewall_expected_rule_count: "{{ firewall_checks.expected_rule_count }}"
 firewall_required_descriptions: "{{ firewall_checks.required_descriptions }}"
