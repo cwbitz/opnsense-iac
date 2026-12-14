@@ -1,12 +1,12 @@
 ---
-# Remote syslog to the Fluent Bit receiver. The firewall, DHCP, Unbound and
+# Remote syslog to the central receiver. The firewall, DHCP, Unbound and
 # Suricata logs are forwarded over UDP, matching the existing receiver.
 
 logs_defaults:
   enabled: true
   syslog:
     target: "{{ logs_host }}"
-    port: 514
+    port: 5514
     transport: udp4
     level:
       - info
@@ -17,8 +17,9 @@ logs_defaults:
       - alert
       - emerg
     programs:
-      - filter
-      - dhcpd
+      - filterlog
+      - kea-dhcp4
+      - kea-dhcp6
       - unbound
       - suricata
   retention_days: 30

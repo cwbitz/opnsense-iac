@@ -28,7 +28,7 @@ endpoint is called through `oxlorg.opnsense.raw`.
 | `traffic` — softflowd | Reporting → NetFlow v9 | raw | ElastiFlow collector; full sampling |
 | `sqm` — CAKE | FQ-CoDel shaper | stable | No dual-src/dsthost, ACK filter or Diffserv tins |
 | `monitoring` — Lua collectors | `os-node_exporter` | stable | Collector semantics differ; queries adapted |
-| `fluent_bit` | Remote syslog | stable | Firewall/DHCP/Unbound/Suricata to Fluent Bit |
+| `fluent_bit` | Remote syslog | stable | Firewall/DHCP/Unbound/Suricata to the central syslog receiver |
 | `packages` | `package` | stable | Plugins installed through the API |
 | `secrets` | Ansible Vault | stable | `vault_`-prefixed; never in `host_vars` |
 | `external_proxy` | Transit VLAN + gateway + policy route | partial | VM/dae is out of scope; see [external-proxy-transit.md](external-proxy-transit.md) |

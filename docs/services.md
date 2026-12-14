@@ -197,6 +197,6 @@ shaper; if the shared mirror/VM ntopng is preferred, leave this disabled.
   scrape sources. The OpenWrt Lua collectors are not portable; the exporter
   equivalents are used.
 - `logs` forwards firewall, DHCP, Unbound and Suricata logs over UDP to the
-  Fluent Bit receiver (`logs_host`), matching the existing receiver.
+  central syslog receiver (`logs_host`), matching the existing receiver.
 - The existing Grafana alerts (IDS health, engine metrics) keep working when
   the receiver keeps the same index names; see [monitoring.md](monitoring.md).

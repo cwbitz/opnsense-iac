@@ -43,11 +43,12 @@ queries next to the dashboard.
 ## Logs
 
 `logs` forwards firewall, DHCP, Unbound and Suricata logs over UDP to
-`logs_host:514` (the Fluent Bit receiver). The OpenWrt `logd` naming differs;
+`logs_host:5514` (the central syslog receiver). The OpenWrt `logd` naming differs;
 the receiver maps the OPNsense facilities/programs to the existing indices.
 
-- Firewall: `filter` program.
-- DHCP: `dhcpd`/Kea.
+- Firewall: `filterlog`.
+- DHCP: `kea-dhcp4` and `kea-dhcp6` (the OPNsense syslog application list
+  exposes the Kea daemons directly; `dnsmasq` is not the DHCP source here).
 - DNS: `unbound`.
 - IDS: `suricata` (fast/eve output).
 - Query logging is off unless `logs.query_logging` is enabled; cap retention

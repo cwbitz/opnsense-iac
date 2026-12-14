@@ -36,7 +36,7 @@ tracks the OPNsense release). The GUI is for inspection and break-glass only.
 | IDS | `ids` | Suricata, ET Open/Snort VRT rulesets, policies |
 | Flow accounting | `flow` | NetFlow to ElastiFlow, Insight, os-vnstat |
 | Metrics | `monitoring` | os-node_exporter |
-| Logs | `logs` | remote syslog to Fluent Bit |
+| Logs | `logs` | remote syslog to the central receiver |
 | Optional ntopng | `ntopng` | os-ntopng + os-redis |
 
 `docs/service-map.md` is the authoritative OpenWrt-to-OPNsense mapping,
