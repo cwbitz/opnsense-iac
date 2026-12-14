@@ -29,3 +29,10 @@ vault_et_pro_oinkcode: ""
 
 # --- Optional ntopng web login -----------------------------------------------
 vault_ntopng_admin_password: ""
+
+
+# MaxMind GeoLite2 license key (optional GeoIP step)
+vault_maxmind_license_key: ""
+
+# ntfy administrator password for ntopng alert delivery
+vault_ntfy_admin_password: ""

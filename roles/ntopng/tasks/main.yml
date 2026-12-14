@@ -4,28 +4,251 @@
     msg: "ntopng.enabled is false; no package is installed."
   when: not ntopng_enabled | bool
 
+- name: Require a certificate when ntopng HTTPS is enabled
+  ansible.builtin.assert:
+    that:
+      - ntopng_cfg.cert | default('') | length > 0
+    fail_msg: "ntopng.https is true but ntopng.cert is empty."
+    quiet: true
+  when: ntopng_cfg.https | bool
+
 - name: Install ntopng and Redis
   oxlorg.opnsense.package:
     name:
       - os-ntopng
-      - os-redis
+      - "{{ ntopng_cfg.redis.package }}"
     action: install
   when: ntopng_enabled | bool
 
-- name: Ensure the Redis and ntopng services are running
-  oxlorg.opnsense.service:
-    name: "{{ item }}"
-    action: start
-  loop:
-    - redis
-    - ntopng
+- name: Read the current Redis settings
+  oxlorg.opnsense.raw:
+    module: redis
+    controller: settings
+    command: get
+    action: get
+  register: ntopng_redis_current
+  changed_when: false
+  when: ntopng_enabled | bool
+
+- name: Enable the Redis plugin
+  oxlorg.opnsense.raw:
+    module: redis
+    controller: settings
+    command: set
+    action: post
+    data:
+      redis:
+        general:
+          enabled: "1"
+  when:
+    - ntopng_enabled | bool
+    - (ntopng_redis_current | default({}, true)).get('response', {}).get('redis', {}).get('general', {}).get('enabled', '0') != '1'
+  register: ntopng_redis_set
+
+- name: Reconfigure Redis when its configuration changed
+  oxlorg.opnsense.raw:
+    module: redis
+    controller: service
+    command: reconfigure
+    action: post
+  when:
+    - ntopng_enabled | bool
+    - ntopng_redis_set.changed | default(false)
+  changed_when: false
+
+- name: Ensure Redis is running
+  oxlorg.opnsense.raw:
+    module: redis
+    controller: service
+    command: start
+    action: post
+  when: ntopng_enabled | bool
+  changed_when: false
+
+- name: Read the current ntopng settings
+  oxlorg.opnsense.raw:
+    module: ntopng
+    controller: general
+    command: get
+    action: get
+  register: ntopng_general
+  changed_when: false
+  when: ntopng_enabled | bool
+
+- name: Derive the current ntopng state
+  ansible.builtin.set_fact:
+    ntopng_current_interfaces: >-
+      {{ ntopng_general.response.general.interface | default({}) | dict2items
+         | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | sort | join(',') }}
+    ntopng_current_dnsmode: >-
+      {{ ntopng_general.response.general.dnsmode | default({}) | dict2items
+         | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | first | default('') }}
+    ntopng_current_cert: >-
+      {{ ntopng_general.response.general.cert | default({}) | dict2items
+         | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | first | default('') }}
+  when: ntopng_enabled | bool
+
+- name: Compare the current ntopng state with the plan
+  ansible.builtin.set_fact:
+    ntopng_current_state: >-
+      {{ {
+        'enabled': ntopng_general.response.general.enabled | default('0'),
+        'interface': ntopng_current_interfaces,
+        'httpport': ntopng_general.response.general.httpport | default(''),
+        'httpsport': ntopng_general.response.general.httpsport | default(''),
+        'cert': ntopng_current_cert,
+        'dnsmode': ntopng_current_dnsmode
+      } }}
+  when: ntopng_enabled | bool
+
+- name: Configure ntopng
+  oxlorg.opnsense.raw:
+    module: ntopng
+    controller: general
+    command: set
+    action: post
+    data:
+      general: "{{ ntopng_desired_payload }}"
+  when:
+    - ntopng_enabled | bool
+    - (ntopng_current_state | default({})) != ntopng_desired_payload
+  register: ntopng_set
+
+- name: Reconfigure ntopng when its configuration changed
+  oxlorg.opnsense.raw:
+    module: ntopng
+    controller: service
+    command: reconfigure
+    action: post
+  when:
+    - ntopng_enabled | bool
+    - ntopng_set.changed | default(false)
+  changed_when: false
+
+- name: Ensure ntopng is running
+  oxlorg.opnsense.raw:
+    module: ntopng
+    controller: service
+    command: start
+    action: post
+  when: ntopng_enabled | bool
+  changed_when: false
+
+- name: Wait for the ntopng HTTP endpoint
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ ntopng_listen_port }}/"
+    status_code: [200, 302, 503]
+    timeout: 10
+  register: ntopng_ready
+  until: ntopng_ready.status | default(-1) in [200, 302]
+  retries: 30
+  delay: 5
+  changed_when: false
+  when: ntopng_enabled | bool
+
+- name: Check whether the vault password already authenticates to ntopng
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ ntopng_listen_port }}/lua/rest/v2/get/ntopng/users.lua"
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: [200, 401]
+    timeout: 10
+    return_content: true
+  register: ntopng_vault_auth
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+
+- name: Check whether the ntopng default password still authenticates
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ ntopng_listen_port }}/lua/rest/v2/get/ntopng/users.lua"
+    url_username: admin
+    url_password: admin
+    force_basic_auth: true
+    status_code: [200, 401]
+    timeout: 10
+    return_content: true
+  register: ntopng_default_auth
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+    - ntopng_vault_auth.json.rc | default(1) != 0
+
+- name: Set the ntopng admin password from the vault
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ ntopng_listen_port }}/lua/rest/v2/edit/ntopng/user.lua"
+    method: POST
+    body_format: json
+    body:
+      username: admin
+      password: "{{ vault_ntopng_admin_password }}"
+      confirm_password: "{{ vault_ntopng_admin_password }}"
+    url_username: admin
+    url_password: admin
+    force_basic_auth: true
+    status_code: 200
+    timeout: 10
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+    - ntopng_vault_auth.json.rc | default(1) != 0
+    - ntopng_default_auth.json.rc | default(1) == 0
+  no_log: true
+  register: ntopng_password_set
+
+- name: Fail when neither the vault nor the default ntopng password works
+  ansible.builtin.fail:
+    msg: >-
+      ntopng admin authentication failed with both the vault password and the
+      default password. Reset it in the ntopng UI or remove the stale Redis
+      user entry, then rerun the ntopng slice.
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+    - ntopng_vault_auth.json.rc | default(1) != 0
+    - ntopng_default_auth.json.rc | default(1) != 0
+
+- name: Verify the ntopng admin password
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ ntopng_listen_port }}/lua/rest/v2/get/ntopng/users.lua"
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+    timeout: 10
+    return_content: true
+  register: ntopng_verify
+  changed_when: false
+  failed_when: ntopng_verify.json.rc | default(1) != 0
+  no_log: true
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+
+- name: Verify the ntopng endpoint
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ ntopng_listen_port }}/"
+    status_code: [200, 302, 503]
+    timeout: 10
+  register: ntopng_probe
+  until: ntopng_probe.status | default(-1) in [200, 302]
+  retries: 30
+  delay: 5
+  changed_when: false
   when: ntopng_enabled | bool
 
 - name: Report the ntopng boundary
   ansible.builtin.debug:
     msg:
-      - "ntopng UI: https://{{ ansible_host }}:{{ ntopng_listen_port }}"
+      - "ntopng UI: http://{{ ansible_host }}:{{ ntopng_listen_port }}"
       - "capture interfaces: {{ ntopng_interfaces | join(', ') }}"
       - "retention: {{ ntopng_cfg.retention_days }} days; memory cap: {{ ntopng_cfg.max_memory_mb }} MB"
-      - "Restrict the UI to the management VLAN with the LAN-Allow-ntopng rule; enable it only when the shared ntopng is not preferred."
+      - "Restrict the UI to the management VLAN with the LAN-Allow-ntopng rule."
   when: ntopng_enabled | bool

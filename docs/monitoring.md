@@ -67,11 +67,68 @@ as it was with softflowd on OpenWrt. `os-vnstat` covers WAN monthly totals.
 
 ## ntopng
 
-Optional. When enabled, install `os-ntopng` + `os-redis`, capture the LAN/VLAN
-interfaces (not WAN), restrict the UI to the management VLAN with the
-`LAN-Allow-ntopng` rule, use HTTPS and a non-default port, and set a
-retention/memory budget. The N100 shares RAM with Suricata, Unbound and the
-shaper; if the shared mirror/VM ntopng is preferred, leave it disabled.
+Optional. When enabled, install `os-ntopng` + `os-redis`, start Redis, then
+write the plugin's MVC API (`ntopng/general/get|set`) with the enabled flag,
+the mapped interface IDs (`lan,opt3` for `lan`/`prod`), the HTTP port and the
+DNS mode. The service template is regenerated and the UI is verified over
+HTTP. The UI is restricted to the management VLAN with the
+`LAN-Allow-ntopng` rule. HTTPS is opt-in: set `ntopng.https: true`,
+`ntopng.https_port` and `ntopng.cert` to an existing certificate reference.
+The N100 shares RAM with Suricata, Unbound and the shaper; if the shared
+mirror/VM ntopng is preferred, leave it disabled.
+
+The plugin's Redis check is `firmware plugin redis`; `os-ntopng` does not
+pull Redis in automatically, so `os-redis` is installed explicitly.
+
+The OPNsense plugin has no user-management API, but ntopng exposes its own
+HTTP Basic API. If `vault_ntopng_admin_password` is non-empty, the role uses
+the first-login `admin/admin` credential once to set the admin password from
+the vault; later runs authenticate with the vault password and skip the write.
+If it is empty, the role leaves the ntopng default `admin/admin` in place. The
+ntopng UI login is therefore `admin` plus the vault password when configured,
+otherwise `admin`.
+
+## Optional GeoIP database
+
+ntopng's country/AS maps need MaxMind-format `.mmdb` files. This project does
+not bundle or recommend a provider. The supported manual flow is:
+
+1. create a free MaxMind account and generate a license key;
+2. download `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` (portal or
+   `geoipupdate`);
+3. copy them to the router directory used by ntopng's `--geoip-dir` (or set
+   that directory in the ntopng UI);
+4. restart/reconfigure ntopng and verify the Geolocation page.
+
+Any compatible `.mmdb` works, including third-party mirrors such as
+`P3TERX/GeoLite.mmdb`. The difference is provenance and licensing: MaxMind
+requires an account/license key and keeps the data current; a GitHub mirror
+may lag and must still comply with the MaxMind EULA. `Loyalsoldier/geoip`
+produces V2Ray `geoip.dat`, not ntopng `.mmdb`, so it is not a drop-in
+replacement. The OPNsense plugin has no file-upload API; this remains a
+manual/console step.
+
+## ntopng warnings and optional features
+
+The ntopng UI shows a few application-level warnings that are not OPNsense
+plugin settings and therefore are not managed by the `ntopng` role:
+
+- **Running without Geolocation support / GeoIP database is not available**:
+  ntopng needs a MaxMind GeoLite2 City/ASN database. It is not bundled with
+  `os-ntopng`; install a licensed GeoLite2 database and point ntopng at it if
+  country/AS maps are required. This is optional.
+- **No recipient configured for Emergency Alerts / Create an Endpoint**:
+  ntopng's alert delivery needs an endpoint (email or webhook). The OPNsense
+  plugin has no endpoint API; configure it in the ntopng UI. A webhook can
+  target ntfy or the central receiver if desired.
+- **Monitoring DHCP Hosts**: informational. ntopng sees DHCP traffic and
+  suggests changing the local-network mode to MAC addresses or configuring
+  DHCP. It does not mean DHCP is broken.
+- **Unexpected Servers**: ntopng's behavioral check sees remote hosts acting
+  as servers. Review the flows; disable or tune the check only if it is noisy.
+- **Monit** is OPNsense's service/process/resource monitor. It is the right
+  tool for “service down” alerts (ntopng, Redis, Suricata, Unbound); it is not
+  a packet IDS and does not replace ntopng/Suricata alerts.
 
 ## Grafana checks
 

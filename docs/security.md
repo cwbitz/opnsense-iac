@@ -36,7 +36,8 @@ stored in the host vault and never in `host_vars`, task names or logs.
 | `vault_admin_password` | operator GUI/console (when managed) |
 | `vault_snort_vrt_oinkcode` | Snort VRT ruleset |
 | `vault_et_pro_oinkcode` | ET Pro ruleset (optional) |
-| `vault_ntopng_admin_password` | optional ntopng UI |
+| `vault_ntopng_admin_password` | ntopng admin login |
+| `vault_ntfy_admin_password` | ntfy alert delivery |
 
 Rules:
 

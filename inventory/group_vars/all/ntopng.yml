@@ -9,13 +9,56 @@ ntopng_defaults:
     - prod
   listen_address: 0.0.0.0
   listen_port: 3000
-  https: true
+  https: false
+  https_port: 3001
+  cert: ""
+  dnsmode: 1
+  local_networks_mode: mac
+  geoip:
+    enabled: false
+    directory: "/usr/local/share/ntopng"
+    city_url: "https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-City&suffix=tar.gz"
+    asn_url: "https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-ASN&suffix=tar.gz"
+  alerts:
+    enabled: false
+    provider: ""
+    min_severity: warning
+    ntfy:
+      url: ""
+      topic: ""
+      username: ""
+      password: ""
+    apprise:
+      url: ""
+    smtp:
+      host: ""
+      port: 587
+      username: ""
+      password: ""
+      from: ""
+      to: []
+      starttls: true
   retention_days: 30
   max_memory_mb: 512
   redis:
+    package: os-redis
     maxmemory_mb: 256
 
 ntopng_cfg: "{{ ntopng_defaults | combine(ntopng | default({}, true), recursive=True) }}"
 ntopng_enabled: "{{ ntopng_cfg.enabled | bool }}"
 ntopng_interfaces: "{{ ntopng_cfg.interfaces }}"
+ntopng_interface_ids: >-
+  {{ ntopng_interfaces | map('extract', network_interfaces) | map(attribute='interface_id') | list }}
 ntopng_listen_port: "{{ ntopng_cfg.listen_port | int }}"
+ntopng_https_port: "{{ ntopng_cfg.https_port | int }}"
+ntopng_desired_interfaces: "{{ ntopng_interface_ids | sort | join(',') }}"
+ntopng_desired_payload: >-
+  {{ {
+    'enabled': '1',
+    'interface': ntopng_interface_ids | join(','),
+    'httpport': ntopng_listen_port | string,
+    'dnsmode': ntopng_cfg.dnsmode | string
+  } | combine(
+    {'httpsport': ntopng_https_port | string, 'cert': ntopng_cfg.cert}
+    if ntopng_cfg.https | bool else {'httpsport': '', 'cert': ''}
+  ) }}
