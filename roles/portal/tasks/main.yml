@@ -72,7 +72,7 @@
 - name: Restart the captive portal after a change
   oxlorg.opnsense.service:
     name: captive_portal
-    action: restart
+    action: reload
   when: >-
     (portal_zone_add | default({'changed': false})).changed or
     (portal_zone_set | default({'changed': false})).changed

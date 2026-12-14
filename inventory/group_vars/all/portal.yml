@@ -20,9 +20,7 @@ portal_defaults:
     allowed_addresses: []
     allowed_mac_addresses: []
   walled_garden:
-    addresses:
-      - 192.0.2.0/24
-      - 198.51.100.0/24
+    addresses: []
     domains: []
 
 portal_cfg: "{{ portal_defaults | combine(portal | default({}, true), recursive=True) }}"
