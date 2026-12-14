@@ -2,9 +2,14 @@
 
 ## Metrics
 
-`os-node_exporter` is installed and started by the `monitoring` role. The
-Prometheus scrape target is the management address on port 9100; the firewall
-allows `PROD-to-LAN-NodeExporter-Router` and the `lan`/`prod` scrape sources.
+`os-node_exporter` is installed and configured by the `monitoring` role
+through the plugin's MVC API (`node_exporter/general/get|set`), then the
+service template is regenerated and the endpoint is verified. The Prometheus
+scrape target is the management address on port 9100; the firewall allows
+`PROD-to-LAN-NodeExporter-Router` and the `lan`/`prod` scrape sources.
+`monitoring.node_exporter.collectors` selects the exporters; the role writes
+`listen_address`, `listen_port` and every collector flag, so a fresh install
+does not depend on a GUI click.
 
 Example scrape job (replace the address with the real management address):
 

@@ -132,8 +132,10 @@ addresses.
       `elastiflow-flow-*`.
 - [ ] Insight shows the local per-host/protocol view.
 - [ ] `os-vnstat` shows WAN totals.
-- [ ] Prometheus scrapes `:9100` and the existing Grafana alerts fire.
-- [ ] ntopng (only if enabled) shows the expected hosts/VLANs.
+- [ ] `curl http://<router>:9100/metrics` returns 200; Prometheus scrapes
+      `:9100` and the existing Grafana alerts fire.
+- [ ] ntopng (only if enabled) answers on its HTTP port and shows the
+      expected hosts/VLANs; Redis is running.
 
 ### Idempotency
 
