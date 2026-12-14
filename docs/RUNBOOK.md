@@ -11,7 +11,8 @@ before the first API run:
 - [ ] OPNsense 26.7.11 installed; console password set.
 - [ ] WAN NIC identified (PPPoE) and trunk NIC identified (switch).
 - [ ] Physical trunk NIC assigned to `lan` (native VLAN 10) and the tagged
-      VLAN devices assigned to the declared `interface_id`s (`opt1`, …).
+      VLAN devices assigned to the declared `interface_id`s (`opt1`, …,
+      `opt7` for the transit, `opt8` for the proxy egress).
 - [ ] Each assigned VLAN interface carries a description: `Interfaces →
       [OPTn] → Description` = `VLAN<id> <name>` (for example `VLAN20 kid`),
       the same text the VLAN device has. The rule list, the logs and

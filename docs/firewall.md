@@ -47,6 +47,8 @@ change.
 | `dev_to_wan_tcp_udp` | `DEV-to-WAN-TCP-UDP` | enabled |
 | `dev_to_wan_icmp` | `DEV-to-WAN-ICMP` | enabled |
 | `dmz_to_wan_tcp_udp` | `DMZ-to-WAN-TCP-UDP` | enabled |
+| `egress_to_wan` | `EGRESS-to-WAN` | enabled (proxy VM egress) |
+| `egress_allow_icmpv6` | `EGRESS-Allow-ICMPv6` | enabled |
 | `guest_to_wan_tcp_udp` | `GUEST-to-WAN-TCP-UDP` | enabled |
 | `wan_to_dmz_qbt` | `WAN-to-DMZ-QBT` | enabled |
 | `lan_allow_icmp` | `LAN-Allow-ICMP` | enabled |
@@ -150,7 +152,9 @@ change.
 ## NAT
 
 Outbound NAT is one rule per VLAN with `target: wanip`; the example covers
-lan, kid, guest, prod, dev, iot, dmz and the external_proxy transit. The 6881 forward:
+lan, kid, guest, prod, dev, iot, dmz, egress and the external_proxy transit. The
+egress rule masquerades the proxy VM's own address; forwarded client traffic
+keeps its source and is matched by the per-VLAN rules. The 6881 forward:
 
 ```yaml
 port_forwards:

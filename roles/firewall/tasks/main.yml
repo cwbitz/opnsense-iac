@@ -63,6 +63,46 @@
     loop_var: port_forward
     label: "{{ port_forward.description }}"
 
+- name: Bypass policy routing for the proxy host's own traffic
+  oxlorg.opnsense.rule:
+    description: EXTERNAL_PROXY-Bypass-Host
+    interface: []
+    direction: in
+    action: pass
+    quick: true
+    sequence: 490
+    ip_protocol: inet
+    source_net: EXTERNAL_PROXY_HOST
+    destination_net: any
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_external_proxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+  register: firewall_external_proxy_host_result
+
+- name: Bypass policy routing for the forwarded BT port
+  oxlorg.opnsense.rule:
+    description: EXTERNAL_PROXY-Bypass-QBT
+    interface: []
+    direction: in
+    action: pass
+    quick: true
+    sequence: 491
+    ip_protocol: inet
+    source_net: QBT
+    destination_net: any
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_external_proxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+  register: firewall_external_proxy_qbt_result
+
 - name: Policy-route internet-bound VLAN traffic to external_proxy
   oxlorg.opnsense.rule:
     description: EXTERNAL_PROXY-Policy-Route
@@ -70,6 +110,7 @@
     direction: in
     action: pass
     quick: true
+    sequence: 500
     ip_protocol: inet
     source_net: EXTERNAL_PROXY_SRC_nets
     destination_invert: true
@@ -157,6 +198,8 @@
     target: rule
   when: >-
     (firewall_rule_result | default({'changed': false})).changed or
+    (firewall_external_proxy_host_result | default({'changed': false})).changed or
+    (firewall_external_proxy_qbt_result | default({'changed': false})).changed or
     (firewall_external_proxy_policy_result | default({'changed': false})).changed or
     (firewall_external_proxy_policy6_result | default({'changed': false})).changed or
     (firewall_external_proxy_bypass_result | default({'changed': false})).changed or

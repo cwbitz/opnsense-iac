@@ -73,6 +73,12 @@ network_defaults:
       interface_id: opt7
       enabled: false
       ipv6: true
+    egress:
+      vlan: 255
+      ipv4: 198.18.255.1/24
+      interface_id: opt8
+      enabled: true
+      ipv6: true
   ipv6:
     enabled: true
     ra: true
@@ -109,6 +115,8 @@ network_defaults:
         - kid
         - dev
         - iot
+        - prod
+        - dmz
       # IPv6 follows the same VLANs: the VM proxies both families, so an
       # AAAA answer never leaves the policy path.
       sources6:
@@ -116,8 +124,10 @@ network_defaults:
         - kid
         - dev
         - iot
-      # prod/dmz stay direct until the VM egress is SNATed or moved to a
-      # dedicated non-policy interface; marking the VM's own egress loops it.
+        - prod
+        - dmz
+      # The VM's egress VLAN is never policy-routed; the host and QBT bypass
+      # rules keep the VM's own traffic and the forwarded BT port direct.
       # Local destinations are never sent to the external_proxy gateway.
       exclude_networks:
         - lan
@@ -128,6 +138,7 @@ network_defaults:
         - iot
         - dmz
         - external_proxy
+        - egress
   checks:
     require_wan: true
     require_ipv6: true

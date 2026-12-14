@@ -103,16 +103,20 @@ External_proxy is an eBPF transparent proxy in a Debian 13 VM (`honk-prod-1`) on
 only:
 
 - VLAN 254 `EXTERNAL_PROXY_TRANSIT` (`198.18.254.1/24` in the example);
+- VLAN 255 `egress` (`198.18.255.1/24` in the example), the proxy VM's
+  forwarding exit;
 - the `EXTERNAL_PROXY` gateway pointing at `198.18.254.2`;
 - the floating policy-routing rule that sends selected VLAN traffic to the
   gateway;
-- a bypass for the transit network so external_proxy's own egress never returns to it;
-- an allow rule on the transit interface.
+- host/QBT bypass rules and a transit bypass so the VM's own traffic and the
+  forwarded BT port never loop back to it;
+- egress WAN access and NAT rules for the VM's own traffic.
 
 The source VLANs and the excluded local destinations are knobs under
 `network.external_proxy.policy_routing`. Guest is excluded because the captive portal
-owns it. The direct fallback is `network.external_proxy.enabled: false` (removes the
-gateway and the policy rules); the runbook documents the cutover.
+owns it; `prod` and `dmz` are included because the VM's forwarding egress is the
+dedicated VLAN 255. The direct fallback is `network.external_proxy.enabled: false`
+(removes the gateway and the policy rules); the runbook documents the cutover.
 
 ## Design choices
 

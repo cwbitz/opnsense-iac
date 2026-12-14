@@ -10,31 +10,34 @@ gitignored `inventory/host_vars/<host>/main.yml`.
 ## Topology
 
 ```
-client VLANs (lan/kid/dev/iot)
+client VLANs (lan/kid/dev/iot/prod/dmz)
         │  IPv4 and IPv6
         ▼
 OPNsense  ── EXTERNAL_PROXY_TRANSIT (VLAN 254, 198.18.254.1/24, 2001:db8:254::1/64)
         │        └── external_proxy VM (198.18.254.2, 2001:db8:254::2)
-        │                                                   │
-        │                                                   ├─ prod NIC (198.18.40.2) → WAN
-        └─ default gateway / WAN                            └─ proxied/direct egress of both families
+        │              ├─ prod NIC (management, 198.18.40.2)
+        │              └─ egress NIC (VLAN 255, 198.18.255.2) → WAN
+        └─ default gateway / WAN
 ```
 
 - The transit subnet exists only between OPNsense and the VM.
-- The VM's management address is on the **prod** VLAN. It is not sent to external_proxy.
+- The VM's management address is on the **prod** VLAN; its forwarding egress is
+  the dedicated **egress** VLAN 255, which is not a policy source.
 - IPv6 uses the same transit: a ULA subnet between the router and the VM, its own
   gateway, and its own policy rule. The VM proxies both families, so an AAAA answer
   never leaves the policy path.
 - `guest` is not policy-routed: the captive portal owns it.
-- `prod` is not policy-routed either: it hosts the external_proxy VM. Add it only with a
-  source-address bypass for the VM, or the VM's own egress loops back to
-  itself.
+- `prod` and `dmz` are policy-routed. The VM's own management source and qbt are
+  bypassed by floating rules so neither loops back into the proxy.
 - external_proxy can run direct-only while the policy path is validated; proxy nodes and
   subscriptions are the VM's concern.
 
 ## Prerequisites
 
-- The switch port to the router is a trunk carrying VLAN 254.
+- The switch port to the router is a trunk carrying VLAN 254 and VLAN 255.
+- The VM has a transit NIC (VLAN 254), a management NIC (prod) and an egress NIC
+  (VLAN 255). The egress NIC is required for a transparent proxy that preserves
+  the client source address.
 - The VM is running and its proxy service is active.
 - Console access to OPNsense while changing interfaces or floating rules.
 - A configuration backup (`make backup`).
@@ -46,7 +49,7 @@ console/bootstrap part is:
 
 1. **Interfaces → Devices → VLAN → Add**
    - Parent: the trunk NIC (resolved by MAC by the role).
-   - VLAN tag: `99`.
+   - VLAN tag: `254`.
    - Description: `VLAN 254 external_proxy`.
 2. **Interfaces → Assignments**
    - Assign the new `vlan0.254` device; use the `interface_id` declared under
@@ -61,7 +64,16 @@ console/bootstrap part is:
    - Clear "Block private networks" and "Block bogon networks" on this
      interface (the transit is private by design).
 
-The `network` role asserts the assignment and address on the next run.
+4. **VLAN 255 egress**
+   - Create `VLAN 255 egress` on the trunk and assign it to
+     `network.interfaces.egress.interface_id` (for example `opt8`).
+   - IPv4: **Static IPv4**, `198.18.255.1/24`, no gateway.
+   - IPv6: **Track Interface** on WAN, RA assisted/stateless; the VM's egress
+     NIC gets its address from the router.
+   - Clear "Block private networks" and "Block bogon networks" on this
+     interface.
+
+The `network` role asserts the assignments and addresses on the next run.
 
 ## Step 2 — Gateway
 
@@ -85,9 +97,9 @@ The IPv6 gateway is created only when `network.ipv6.enabled` is true and
 
 `firewall` derives `EXTERNAL_PROXY_EXCLUDE_nets` (`EXTERNAL_PROXY_EXCLUDE_v6nets`
 for IPv6) from `network.external_proxy.policy_routing.exclude_networks`: every
-local VLAN plus the transit network. The rules use them **inverted**, so private
-destinations never go to external_proxy. The IPv6 aliases come from
-`network.ipv6.subnets` (`<VLAN>_v6net` + `EXTERNAL_PROXY_v6net`).
+local VLAN plus the transit and egress networks. The rules use them **inverted**,
+so private destinations never go to external_proxy. The IPv6 aliases come from
+the live interface /64s.
 
 ## Step 4 — Floating rule
 
@@ -116,9 +128,18 @@ stale with `network.ipv6.subnets` and silently match nothing, leaving IPv6 on
 the direct path. The rule is also the VLAN's IPv6 internet access rule: no other
 rule passes `inet6` traffic from these VLANs.
 
-Do **not** add the rule on WAN, on the transit interface, or for the `prod`
-VLAN that contains the VM. That creates loops or sends the VM's own traffic
-back to itself.
+Do **not** add the rule on WAN or on the transit/egress interfaces. The VM's own
+management traffic and the forwarded BT port are kept off the policy path by two
+floating bypass rules that are evaluated first:
+
+| Description | Source | Sequence |
+| --- | --- | --- |
+| `EXTERNAL_PROXY-Bypass-Host` | `EXTERNAL_PROXY_HOST` (the VM's prod address) | 490 |
+| `EXTERNAL_PROXY-Bypass-QBT` | `QBT` (the forwarded BT host) | 491 |
+
+The policy route itself is sequence 500. A source alias cannot subtract a host,
+so the bypass rules are the OPNsense equivalent of the OpenWrt `exclude_sources`
+list.
 
 ## Step 5 — Allow transit traffic
 
@@ -127,16 +148,24 @@ back to itself.
 egress on the direct path if it returns through the transit interface. The IPv6
 twin `EXTERNAL_PROXY-Bypass-Transit-v6` matches `EXTERNAL_PROXY_v6net`.
 
+The `egress` interface gets `EGRESS-to-WAN` (source `LOCAL_nets`, destination any)
+and `EGRESS-Allow-ICMPv6`; `NAT-EGRESS` masquerades the VM's own egress address.
+Forwarded client traffic keeps its source and is NATed by the existing per-VLAN
+outbound rules.
+
 ## Step 6 — Verify
 
 From OPNsense:
 
 ```sh
 ping -c3 198.18.254.2
+ping -c3 198.18.255.2
 ping6 -c3 2001:db8:254::2
 netstat -rn | grep 198.18.254
+netstat -rn | grep 198.18.255
 netstat -rn -f inet6 | grep 2001:db8:254
 pfctl -sr | grep -i external_proxy
+pfctl -sr | grep -i egress
 ```
 
 From a client on a proxied VLAN:
@@ -168,10 +197,11 @@ VM is managed by `proxmox-iac`, not here).
 
 | Step | Module |
 | --- | --- |
-| VLAN 254 | `oxlorg.opnsense.interface_vlan` |
+| VLAN 254 / VLAN 255 | `oxlorg.opnsense.interface_vlan` |
 | Gateway | `oxlorg.opnsense.gateway` |
 | `EXTERNAL_PROXY_SRC_nets` / `EXTERNAL_PROXY_EXCLUDE_nets` | `oxlorg.opnsense.alias_multi` |
-| Policy route and transit bypass | `oxlorg.opnsense.rule` |
+| Policy route, host/QBT bypass and transit bypass | `oxlorg.opnsense.rule` |
+| Egress WAN access and NAT | `oxlorg.opnsense.rule` / `oxlorg.opnsense.nat_source` |
 | Reload | `oxlorg.opnsense.reload` |
 
 Logical interface assignment and the static IPv4 are console bootstrap: the

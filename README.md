@@ -27,7 +27,7 @@ tracks the OPNsense release). The GUI is for inspection and break-glass only.
 | Slice | Role | OPNsense surface |
 | --- | --- | --- |
 | System and API identity | `system`, `secrets` | users, groups, privileges |
-| Interfaces and VLANs | `network` | VLAN devices, MAC-based NIC discovery, external_proxy gateway |
+| Interfaces and VLANs | `network` | VLAN devices, MAC-based NIC discovery, external_proxy transit/egress |
 | DHCP | `dhcp` | Kea subnets, pools and static reservations |
 | DNS and blocklists | `dns` | Unbound, local zone, DNSBL, ACL, refresh cron |
 | Firewall and NAT | `firewall` | aliases, 1:1 filter rules, outbound NAT, 6881 forward, external_proxy policy routing |
@@ -65,7 +65,7 @@ timezone, NTP, resolver order), sshd settings, logical interface assignment,
 per-interface addresses, or PPPoE. Those are applied once on the console and
 then asserted by the project:
 
-- assign the trunk VLANs to `lan`/`opt1`… and set the declared addresses;
+- assign the trunk VLANs to `lan`/`opt1`…`opt8` and set the declared addresses;
 - configure PPPoE on `wan` with the vault credentials;
 - set the hostname, timezone, NTP servers and resolver order;
 - set `ssh_keys.iac.pubkey` (and `ssh_keys.admin.pubkey` when

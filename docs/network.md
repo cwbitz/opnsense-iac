@@ -21,9 +21,10 @@ gitignored `inventory/host_vars/<host>/main.yml`.
 | 50 | `dev` (tagged) | `198.18.50.1/24` | `2001:db8:50::/64` |
 | 60 | `iot` (tagged) | `198.18.60.1/24` | `2001:db8:60::/64` |
 | 70 | `dmz` — downloaders (tagged) | `198.18.70.1/24` | `2001:db8:70::/64` |
-| 254 | `external_proxy` — transit (tagged) | `198.18.254.1/24` | none |
+| 254 | `external_proxy` — transit (tagged) | `198.18.254.1/24` | `2001:db8:254::/64` |
+| 255 | `egress` — proxy VM egress (tagged) | `198.18.255.1/24` | `2001:db8:255::/64` |
 
-VLAN 1 is never used (switch default). VLAN 2549 is reserved for the
+VLAN 1 is never used (switch default). VLAN 999 is reserved for the
 switch-side parking PVID and must not be a business VLAN; the validator
 rejects it.
 
@@ -51,7 +52,8 @@ interface address. One-time steps on the console:
 1. `Interfaces → Assignments`: assign the physical trunk NIC to `lan` (VLAN
    10 is native/untagged), and assign the tagged VLAN devices created by the
    role to the logical interfaces named by
-   `network.interfaces.<name>.interface_id`.
+   `network.interfaces.<name>.interface_id` (including `opt7` for the
+   external_proxy transit and `opt8` for the proxy egress).
 2. `Interfaces → [OPTn] → Description`: set `VLAN<id> <name>` (the text the
    VLAN device already has, for example `VLAN20 kid`). The identifier stays
    `optN`; the description is what the rule list, the logs and `pfctl -sr`
@@ -104,9 +106,9 @@ network:
       monitor_ip: 198.18.254.2
       monitor_ip6: 2001:db8:254::2
     policy_routing:
-      sources: [lan, kid, dev, iot]
-      sources6: [lan, kid, dev, iot]
-      exclude_networks: [lan, kid, guest, prod, dev, iot, dmz, external_proxy]
+      sources: [lan, kid, dev, iot, prod, dmz]
+      sources6: [lan, kid, dev, iot, prod, dmz]
+      exclude_networks: [lan, kid, guest, prod, dev, iot, dmz, external_proxy, egress]
 ```
 
 - OPNsense is `198.18.254.1/24`; the VM is `198.18.254.2/24` on the same VLAN. The
@@ -119,10 +121,12 @@ network:
   network: it keeps working when the delegated prefix rotates. The destination
   exclusion still follows `network.ipv6.subnets`, so keep that map current for the
   local-destination side.
-- A transit allow rule and a `EXTERNAL_PROXY-Bypass-Transit` rule keep the VM's own
-  egress off the policy path. `prod` is not a policy source because it hosts
-  the VM; routing it would send the VM's own egress back to itself. `guest` is
-  excluded because the portal owns it.
+- A transit allow rule, the `EXTERNAL_PROXY-Bypass-Transit` rule and the
+  `EXTERNAL_PROXY-Bypass-Host`/`-QBT` floating rules keep the VM's own traffic
+  off the policy path. The VM's forwarded traffic leaves through the dedicated
+  `egress` VLAN 255, which is not a policy source; `prod` and `dmz` can
+  therefore be policy sources without looping the VM. `guest` is excluded
+  because the portal owns it.
 - The VM itself is out of scope; see [external-proxy-transit.md](external-proxy-transit.md) and
   [service-map.md](service-map.md).
 

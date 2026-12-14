@@ -37,7 +37,7 @@ On the console, before the first API run:
 1. Install OPNsense 26.7.11 and set the console password.
 2. Assign the WAN NIC (PPPoE) and the trunk NIC (switch).
 3. Assign the physical trunk NIC to `lan` (native VLAN 10) and create/assign
-   the tagged VLAN devices for 20/30/40/50/60/70/99; the `network` role
+   the tagged VLAN devices for 20/30/40/50/60/70/254/255; the `network` role
    creates the tagged devices on its first run.
 4. Set the static addresses, PPPoE credentials, MTU 1492, IPv6 PD 62 and
    track-interface RA on the VLANs.

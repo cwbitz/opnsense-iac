@@ -62,11 +62,13 @@ replacement and never claims parity:
 The VM (`honk-prod-1`) runs separately. OPNsense owns only:
 
 - the `EXTERNAL_PROXY_TRANSIT` VLAN 254 interface and address;
+- the `egress` VLAN 255 interface and address (the VM's forwarding exit);
 - the `EXTERNAL_PROXY` gateway to the VM's transit address;
 - the floating policy rule for the selected VLANs;
-- the transit allow/bypass rules;
+- the host/QBT bypass, transit bypass, egress allow and NAT rules;
 - a direct fallback (`network.external_proxy.enabled: false`).
 
-The VM's own egress must never be policy-routed back to itself. `prod` is not
-a policy source because it hosts the VM; `guest` is not a source because the
-portal owns it. See [external-proxy-transit.md](external-proxy-transit.md).
+The VM's own management traffic and the forwarded BT port are bypassed before
+the policy route. `prod` and `dmz` are policy sources because the VM's egress
+is the dedicated VLAN 255; `guest` is not a source because the portal owns it.
+See [external-proxy-transit.md](external-proxy-transit.md).
