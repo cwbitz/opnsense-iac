@@ -1,4 +1,10 @@
 ---
+- name: Derive the live IPv6 subnets when the network slice did not run
+  ansible.builtin.include_role:
+    name: helpers
+    tasks_from: derive_ipv6
+  when: network_ipv6_subnets_effective is not defined
+
 - name: Assert the firewall slice is enabled
   ansible.builtin.assert:
     that:
@@ -151,6 +157,23 @@
     - network_external_proxy.policy_routing.sources6 | length > 0
   register: firewall_external_proxy_policy6_result
 
+- name: Remove IPv6 policy routing when the proxy has no IPv6 path
+  oxlorg.opnsense.rule:
+    description: "EXTERNAL_PROXY-Policy-Route-v6-{{ item | upper }}"
+    state: absent
+    match_fields:
+      - description
+    reload: false
+  loop: "{{ network_interfaces.keys() | list }}"
+  loop_control:
+    label: "{{ item }}"
+  when:
+    - network_external_proxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+    - network_ipv6.enabled | bool
+    - network_external_proxy.policy_routing.sources6 | length == 0
+  register: firewall_external_proxy_policy6_removed
+
 - name: Keep external_proxy's own egress on the direct path
   oxlorg.opnsense.rule:
     description: EXTERNAL_PROXY-Bypass-Transit
@@ -202,6 +225,7 @@
     (firewall_external_proxy_qbt_result | default({'changed': false})).changed or
     (firewall_external_proxy_policy_result | default({'changed': false})).changed or
     (firewall_external_proxy_policy6_result | default({'changed': false})).changed or
+    (firewall_external_proxy_policy6_removed | default({'changed': false})).changed or
     (firewall_external_proxy_bypass_result | default({'changed': false})).changed or
     (firewall_external_proxy_bypass6_result | default({'changed': false})).changed
 

@@ -15,7 +15,7 @@ endpoint is called through `oxlorg.opnsense.raw`.
 | `network` — assignments/addresses | Console assignments | console | API has no assignment/address endpoint in 26.7.11 |
 | `network` — PPPoE | Console PPPoE | console | Vault credentials; MTU 1492 / MSS 1452 |
 | `network` — DHCPv6-PD, track6, RA | Console interface config | console | Asserted by the `network` role |
-| `dhcp` — dnsmasq leases/reservations | Kea `dhcp_general`/`dhcp_subnet`/`dhcp_reservation` | stable | Kea is the 26.x default |
+| `dhcp` — dnsmasq leases/reservations | Kea `dhcp_general`/`dhcp_subnet`/`dhcp_reservation` | stable | Kea is the 26.x default; DHCPv6 is SLAAC/RA only |
 | `dhcp` — local service zone | Unbound `unbound_host` | stable | Apex/zone record served locally |
 | `firewall` — custom rules | `alias_multi` + `rule_multi` | stable | 1:1 mapping in [firewall.md](firewall.md) |
 | `firewall` — redirects | `raw firewall/d_nat` | raw | `nat_destination` is not in the pinned release |

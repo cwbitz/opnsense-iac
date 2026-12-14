@@ -58,8 +58,8 @@ console/bootstrap part is:
 3. **Interfaces → [EXTERNAL_PROXY_TRANSIT]**
    - IPv4: **Static IPv4**, `198.18.254.1/24`.
    - Gateway: **none** (the transit has no default route).
-   - IPv6: **Static IPv6**, `2001:db8:254::1/64`, no gateway. The plan carries the
-     same prefix in `network.ipv6.subnets.external_proxy`; the DHCP slice never
+   - IPv6: **Static IPv6** (the transit prefix), no gateway. The `network` role
+     derives the live /64 for the Kea and firewall aliases; the DHCP slice never
      hands it out because the transit is not a client VLAN.
    - Clear "Block private networks" and "Block bogon networks" on this
      interface (the transit is private by design).
@@ -123,10 +123,9 @@ IPv6 gets one rule per source VLAN instead of a floating rule:
 `EXTERNAL_PROXY-Policy-Route-v6-<VLAN>`, pinned to that VLAN's `interface_id`,
 `inet6`, destination `EXTERNAL_PROXY_EXCLUDE_v6nets` inverted, gateway
 `external_proxy_v6`. Matching on the inbound interface keeps the rule working
-when the ISP rotates the delegated prefix — a source-network alias would go
-stale with `network.ipv6.subnets` and silently match nothing, leaving IPv6 on
-the direct path. The rule is also the VLAN's IPv6 internet access rule: no other
-rule passes `inet6` traffic from these VLANs.
+when the ISP rotates the delegated prefix; the exclusion alias follows the live
+/64s, so it does not go stale. The rule is also the VLAN's IPv6 internet access
+rule: no other rule passes `inet6` traffic from these VLANs.
 
 Do **not** add the rule on WAN or on the transit/egress interfaces. The VM's own
 management traffic and the forwarded BT port are kept off the policy path by two
@@ -180,10 +179,9 @@ destinations and the VM management address must stay direct. From a dual-stack
 client, `curl -6 https://www.cloudflare.com/cdn-cgi/trace` must report a foreign
 `loc=`, not the domestic ISP.
 
-The destination exclusion still follows `network.ipv6.subnets`, so that map
-should carry the live /64s once an inter-VLAN IPv6 rule exists; until then a
-stale map cannot divert local traffic, because no rule passes it. On the VM, use the proxy service's own logs and status command (the
-VM is managed by `proxmox-iac`, not here).
+The destination exclusion uses the live interface /64s, so a rotated prefix is
+picked up on the next run. On the VM, use the proxy service's own logs and
+status command (the VM is managed by `proxmox-iac`, not here).
 
 ## Step 7 — Rollback
 

@@ -16,7 +16,7 @@ gitignored `inventory/host_vars/<host>/main.yml`.
 | --- | --- | --- | --- |
 | 10 | `lan` — management, **native/untagged** | `192.0.2.1/24` | `2001:db8:10::/64` |
 | 20 | `kid` (tagged) | `198.51.100.1/24` | `2001:db8:20::/64` |
-| 30 | `guest` — captive portal (tagged) | `203.0.113.1/24` | `2001:db8:30::/64` |
+| 30 | `guest` — captive portal (tagged) | `203.0.113.1/24` | IPv4 only (portal bypass) |
 | 40 | `prod` — servers (tagged) | `198.18.40.1/24` | `2001:db8:40::/64` |
 | 50 | `dev` (tagged) | `198.18.50.1/24` | `2001:db8:50::/64` |
 | 60 | `iot` (tagged) | `198.18.60.1/24` | `2001:db8:60::/64` |
@@ -62,7 +62,7 @@ interface address. One-time steps on the console:
 4. `Interfaces → [WAN]`: select PPPoE, enter the vault credentials, set MTU
    1492 and IPv6 to DHCPv6-PD (prefix length 62).
 5. Enable `Track Interface` on each VLAN and select the WAN as the parent.
-6. Set RA to assisted/stateless and DHCPv6 as required.
+6. Set RA to assisted/stateless; keep stateful DHCPv6 disabled (see below).
 
 The role asserts the result on the next run. During the bootstrap set
 `network.checks.require_addresses: false` to create the VLANs first; turn it
@@ -78,13 +78,40 @@ back to `true` before the firewall slice.
 
 ## IPv6
 
-- DHCPv6-PD with a `/62`, tracked on every VLAN.
-- Router advertisements and DHCPv6 are enabled per VLAN; the delegated /64s
-  are declared under `network.ipv6.subnets` for Kea. If the ISP rotates the
-  prefix, update the map or leave DHCPv6 stateless and rely on SLAAC.
+- DHCPv6-PD with a `/62`, tracked on every VLAN except `guest`, which stays
+  IPv4-only so the captive portal cannot be bypassed over IPv6.
+- Router advertisements and SLAAC are enabled per VLAN; stateful DHCPv6 is
+  not. `../openwrt-iac` sets `dhcpv6 disabled` everywhere, and the pinned
+  collection still rejects `dhcp_subnet` with `ipv: 6`. The `network` role
+  derives the live /64 of each assigned interface from the API and uses it for
+  the firewall IPv6 aliases. If the ISP rotates the prefix, the next run picks
+  up the new /64 without editing any map.
 - The WAN input rules allow ICMPv6 control, MLD and DHCPv6 client traffic.
 - `network.checks.require_ipv6` fails the run when the WAN has no IPv6
   address, so a silently broken PD does not pass validation.
+
+### IPv4 preference for package and blocklist downloads
+
+`ip6addrctl` is FreeBSD's RFC 6724 address-selection policy tool. It is not
+an OpenWrt `uci` command and has no single Linux/OpenWrt equivalent; the
+closest Linux concepts are `ip -6 addrlabel` and glibc `gai.conf`. It changes
+which address family `getaddrinfo()` prefers, not the routing table.
+
+It is a workaround, not the default design. Prefer fixing the IPv6 path, and
+use per-application controls (`/usr/local/etc/pkg.conf` `IP_VERSION: 4`) where
+they exist. If a global IPv4 preference is really needed, persist only the
+minimal one-line policy from the console:
+
+```sh
+printf 'add ::ffff:0.0.0.0/96 100 4\n' > /etc/ip6addrctl.conf
+ip6addrctl install /etc/ip6addrctl.conf
+```
+
+If this workaround is adopted, expose one boolean operator knob (for example
+`network.ipv6.prefer_ipv4`), not a full operator-owned policy file: the table
+is global and security-sensitive, and a full file invites drift. The REST API
+cannot write this file, so it remains a console bootstrap step rather than an
+API-managed setting.
 
 ## External_proxy transit
 
@@ -119,8 +146,7 @@ network:
   destination. Guest is not routed to external_proxy because the captive portal owns it.
 - The IPv6 rule is per source VLAN and matches the inbound interface, not a source
   network: it keeps working when the delegated prefix rotates. The destination
-  exclusion still follows `network.ipv6.subnets`, so keep that map current for the
-  local-destination side.
+  exclusion uses the live interface /64s.
 - A transit allow rule, the `EXTERNAL_PROXY-Bypass-Transit` rule and the
   `EXTERNAL_PROXY-Bypass-Host`/`-QBT` floating rules keep the VM's own traffic
   off the policy path. The VM's forwarded traffic leaves through the dedicated

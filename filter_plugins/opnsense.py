@@ -105,6 +105,41 @@ def _addresses(entry: dict) -> list[str]:
     return result
 
 
+def _addresses6(entry: dict) -> list[str]:
+    values = entry.get("ipv6", [])
+    if isinstance(values, str):
+        values = [values]
+    result = []
+    for value in values or []:
+        if isinstance(value, dict):
+            value = value.get("address") or value.get("ipaddr") or ""
+        result.append(str(value))
+    return result
+
+
+def interface_ipv6_subnets(data: object, interfaces: dict) -> dict:
+    """Return the live global IPv6 network of each declared logical interface."""
+    entries = _interface_entries(data)
+    by_identifier = {str(entry.get("identifier")): entry for entry in entries}
+    result: dict[str, str] = {}
+    for name, cfg in interfaces.items():
+        entry = by_identifier.get(str(cfg.get("interface_id", "")))
+        if not entry:
+            continue
+        for value in _addresses6(entry):
+            if not value or value.lower().startswith("fe80"):
+                continue
+            try:
+                iface = ipaddress.ip_interface(value)
+            except ValueError:
+                continue
+            if iface.version != 6:
+                continue
+            result[name] = str(iface.network)
+            break
+    return result
+
+
 def interface_plan_errors(data: object, interfaces: dict, wan: dict | None = None) -> list[str]:
     """Check that every declared logical interface is assigned and addressed."""
     entries = _interface_entries(data)
@@ -138,6 +173,7 @@ class FilterModule:
             "address_in": address_in,
             "find_device_by_mac": find_device_by_mac,
             "interface_entry": interface_entry,
+            "interface_ipv6_subnets": interface_ipv6_subnets,
             "entry_descriptions": entry_descriptions,
             "interface_plan_errors": interface_plan_errors,
         }

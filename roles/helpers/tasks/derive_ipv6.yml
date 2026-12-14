@@ -1,0 +1,13 @@
+---
+- name: Read the interface overview for the IPv6 prefixes
+  oxlorg.opnsense.raw:
+    module: interfaces
+    controller: overview
+    command: interfaces_info
+    action: get
+  register: ipv6_interfaces_info
+  changed_when: false
+
+- name: Derive the live IPv6 subnets
+  ansible.builtin.set_fact:
+    network_ipv6_subnets_effective: "{{ ipv6_interfaces_info.response | interface_ipv6_subnets(network_interfaces) }}"

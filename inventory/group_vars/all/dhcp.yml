@@ -46,7 +46,7 @@ dhcp_defaults:
       end: 198.18.70.200
   reservations: []
   ipv6:
-    enabled: true
+    enabled: false
     pool_offset: 1000
     pool_size: 1000
 
@@ -83,7 +83,10 @@ dhcp_subnets: >-
         'domain_search': dhcp_domain_search,
         'dns_servers': (dhcp_cfg.dns_servers if dhcp_cfg.dns_servers | length > 0 else [(cfg.ipv4 | ip_address)]),
         'ntp_servers': dhcp_cfg.ntp_servers,
-        'ipv6_subnet': (network_ipv6.subnets[name] | default('') if (network_ipv6.enabled and cfg.ipv6 | default(false)) else '')
+        'ipv6_subnet': (
+          ((network_ipv6_subnets_effective | default({}, true))[name] | default(''))
+          if (network_ipv6.enabled and cfg.ipv6 | default(false)) else ''
+        )
       }] -%}
   {%- endfor -%}
   {{ ns.items }}

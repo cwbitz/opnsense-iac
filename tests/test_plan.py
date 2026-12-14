@@ -128,6 +128,21 @@ class HelperTest(unittest.TestCase):
     def test_find_device_by_mac(self) -> None:
         data = [{"macaddr": "02:00:00:00:00:01", "device": "igc0"}]
         self.assertEqual(opnsense.find_device_by_mac(data, "02:00:00:00:00:01"), "igc0")
+
+    def test_interface_ipv6_subnets(self) -> None:
+        data = [
+            {"identifier": "lan", "ipv6": ["fe80::1/64", "2001:db8:10::1/64"]},
+            {"identifier": "opt1", "ipv6": [{"address": "2001:db8:20::1/64"}]},
+            {"identifier": "wan", "ipv6": ["2001:db8:99::1/64"]},
+        ]
+        interfaces = {
+            "lan": {"interface_id": "lan"},
+            "kid": {"interface_id": "opt1"},
+        }
+        self.assertEqual(
+            opnsense.interface_ipv6_subnets(data, interfaces),
+            {"lan": "2001:db8:10::/64", "kid": "2001:db8:20::/64"},
+        )
         self.assertEqual(opnsense.find_device_by_mac(data, "02:00:00:00:00:02"), "")
 
     def test_interface_plan_errors(self) -> None:

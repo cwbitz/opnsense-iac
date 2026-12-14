@@ -1,4 +1,10 @@
 ---
+- name: Derive the live IPv6 subnets when the network slice did not run
+  ansible.builtin.include_role:
+    name: helpers
+    tasks_from: derive_ipv6
+  when: network_ipv6_subnets_effective is not defined
+
 - name: Assert DHCP is enabled
   ansible.builtin.assert:
     that:

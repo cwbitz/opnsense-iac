@@ -45,7 +45,7 @@ firewall_network_aliases: >-
 
 firewall_network_aliases6: >-
   {%- set ns = namespace(items=[]) -%}
-  {%- for name, net in network_ipv6.subnets.items() -%}
+  {%- for name, net in (network_ipv6_subnets_effective | default({}, true)).items() -%}
   {%- set ns.items = ns.items + [{
         'name': (name | upper) ~ '_v6net',
         'type': 'network',
@@ -76,10 +76,16 @@ firewall_group_aliases: >-
         'content': (network_external_proxy.policy_routing.exclude_networks | map('upper') | map('regex_replace', '$', '_net') | list),
         'description': 'Destinations never policy-routed to external_proxy'
       }] -%}
+  {%- set ns_v6 = namespace(items=[]) -%}
+  {%- for name in network_external_proxy.policy_routing.exclude_networks -%}
+  {%-   if name in (network_ipv6_subnets_effective | default({}, true)) -%}
+  {%-     set ns_v6.items = ns_v6.items + [(name | upper) ~ '_v6net'] -%}
+  {%-   endif -%}
+  {%- endfor -%}
   {%- set ns.items = ns.items + [{
         'name': 'EXTERNAL_PROXY_EXCLUDE_v6nets',
         'type': 'networkgroup',
-        'content': (network_external_proxy.policy_routing.exclude_networks | map('upper') | map('regex_replace', '$', '_v6net') | list),
+        'content': ns_v6.items,
         'description': 'IPv6 destinations never policy-routed to external_proxy'
       }] -%}
   {{ ns.items }}

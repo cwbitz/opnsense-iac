@@ -165,13 +165,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
 
     ipv6 = network.get("ipv6", {})
     if isinstance(ipv6, Mapping) and ipv6.get("enabled", False):
-        subnets = ipv6.get("subnets", {})
-        _append(errors, isinstance(subnets, Mapping), "network.ipv6.subnets: must be a mapping")
-        if isinstance(subnets, Mapping):
-            for name, subnet in subnets.items():
-                net = _network(subnet)
-                _append(errors, net is not None and net.version == 6, f"network.ipv6.subnets.{name}: expected an IPv6 CIDR")
-                _append(errors, name in interfaces, f"network.ipv6.subnets.{name}: unknown interface")
+        _append(errors, isinstance(ipv6.get("ra", True), bool), "network.ipv6.ra: must be a boolean")
+        _append(errors, isinstance(ipv6.get("dhcpv6", True), bool), "network.ipv6.dhcpv6: must be a boolean")
     external_proxy = network.get("external_proxy", {})
     if isinstance(external_proxy, Mapping):
         transit = external_proxy.get("transit", {})
@@ -234,11 +229,9 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     _append(errors, isinstance(port_aliases, Mapping), "firewall.port_aliases: must be a mapping")
     host_names = set(host_aliases) | {"LOGS", "ROUTER_LAN", "EXTERNAL_PROXY"}
     port_names = set(port_aliases)
-    ipv6 = network.get("ipv6", {})
-    ipv6_subnets = ipv6.get("subnets", {}) if isinstance(ipv6, Mapping) else {}
     network_alias_names = (
         {f"{name.upper()}_net" for name in network_map}
-        | {f"{name.upper()}_v6net" for name in ipv6_subnets}
+        | {f"{name.upper()}_v6net" for name in network_map}
     )
     group_alias_names = {"LOCAL_nets", "EXTERNAL_PROXY_SRC_nets", "EXTERNAL_PROXY_EXCLUDE_nets"}
     alias_names = host_names | port_names | network_alias_names | group_alias_names

@@ -13,8 +13,6 @@ OPNsense 26.x uses **Kea** as the DHCP server; dnsmasq is not enabled. The
 - `dhcp_subnet` — one IPv4 subnet per `dhcp.vlans` entry, with the gateway,
   DNS, domain, search list, NTP servers and pool from
   `dhcp.pools.<vlan>`;
-- `dhcp_subnet` with `ipv: 6` — one DHCPv6 subnet per VLAN from
-  `network.ipv6.subnets`, with a pool from `ipv6_pool(offset, size)`;
 - `dhcp_reservation` — the static mappings; `vlan` is resolved to the subnet
   so the CIDR is declared once.
 

@@ -66,6 +66,10 @@
     quiet: true
   when: network_checks.require_addresses | bool
 
+- name: Derive the live IPv6 subnets from the assigned interfaces
+  ansible.builtin.set_fact:
+    network_ipv6_subnets_effective: "{{ network_interfaces_info.response | interface_ipv6_subnets(network_interfaces) }}"
+
 - name: Check the PPPoE WAN is up
   ansible.builtin.assert:
     that:
@@ -128,3 +132,4 @@
       - "VLANs: {{ network_vlans | dict2items | map(attribute='value.vlan') | list | join(',') }}"
       - "external_proxy gateway: {{ network_external_proxy.gateway.name }} -> {{ network_external_proxy.transit.peer_address }}"
       - "external_proxy gateway6: {{ network_external_proxy.gateway.name6 }} -> {{ network_external_proxy.transit.peer_address6 }}"
+      - "IPv6 subnets: {{ network_ipv6_subnets_effective | to_json }}"
