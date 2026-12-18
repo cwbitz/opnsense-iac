@@ -1,0 +1,103 @@
+---
+- name: Require the iac SSH key for OS-level settings
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      OS-level settings need the iac SSH key; set users.iac.ssh.private_key.
+    quiet: true
+
+- name: Build the iac SSH command prefix
+  ansible.builtin.set_fact:
+    os_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "{{ 'iac' }}@{{ ansible_host }}"
+
+- name: Read the pkg IP version
+  ansible.builtin.command:
+    argv: "{{ os_ssh_prefix + ['sudo', '-n', 'grep', '-E', '^IP_VERSION[[:space:]]*:', '/usr/local/etc/pkg.conf'] }}"
+  register: os_pkg_ip_current
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+
+- name: Set the pkg IP version
+  ansible.builtin.command:
+    argv: "{{ os_ssh_prefix + [os_pkg_ip_remote] }}"
+  vars:
+    os_pkg_ip_remote: >-
+      sudo -n sh -c "if grep -q '^IP_VERSION:' /usr/local/etc/pkg.conf;
+      then sed -i '' 's/^IP_VERSION:.*/IP_VERSION: {{ system_pkg.ip_version }}/' /usr/local/etc/pkg.conf;
+      else echo 'IP_VERSION: {{ system_pkg.ip_version }}' >> /usr/local/etc/pkg.conf; fi"
+  when: "os_pkg_ip_current.stdout | default('') | trim != 'IP_VERSION: ' ~ system_pkg.ip_version"
+  changed_when: true
+  delegate_to: localhost
+
+- name: Derive the managed PAM accounts
+  ansible.builtin.set_fact:
+    os_pam_accounts: >-
+      {{ [{'user': 'root', 'password': vault_root_pam_password}] +
+         ([{'user': users.admin.name, 'password': vault_admin_pam_password}]
+          if users.admin.create | default(false) | bool else []) +
+         [{'user': 'iac', 'password': vault_iac_pam_password}] }}
+
+- name: Set the OS/PAM passwords
+  ansible.builtin.include_tasks: pam_account.yml
+  loop: "{{ os_pam_accounts }}"
+  loop_control:
+    loop_var: os_pam
+    label: "{{ os_pam.user }}"
+  vars:
+    os_pam_user: "{{ os_pam.user }}"
+    os_pam_password: "{{ os_pam.password }}"
+
+- name: Derive the managed sudoers entries
+  ansible.builtin.set_fact:
+    os_sudoers_content: |
+      iac ALL=(ALL) NOPASSWD: ALL
+      {% if users.admin.create | default(false) | bool %}
+      {{ users.admin.name }} ALL=(ALL) ALL
+      {% endif %}
+
+- name: Read the managed sudoers file
+  ansible.builtin.command:
+    argv: "{{ os_ssh_prefix + ['sudo', '-n', 'cat', '/usr/local/etc/sudoers.d/90-opnsense-iac'] }}"
+  register: os_sudoers_current
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+
+- name: Install the managed sudoers file
+  ansible.builtin.command:
+    argv: "{{ os_ssh_prefix + [os_sudoers_remote] }}"
+  vars:
+    os_sudoers_remote: >-
+      sudo -n sh -c "echo '{{ os_sudoers_content | b64encode }}'
+      | openssl base64 -d -A > /usr/local/etc/sudoers.d/90-opnsense-iac;
+      chmod 0440 /usr/local/etc/sudoers.d/90-opnsense-iac"
+  when: os_sudoers_current.stdout | default('') | trim != os_sudoers_content | trim
+  changed_when: true
+  delegate_to: localhost
+
+- name: Validate the managed sudoers file
+  ansible.builtin.command:
+    argv: "{{ os_ssh_prefix + ['sudo', '-n', 'visudo', '-cf', '/usr/local/etc/sudoers.d/90-opnsense-iac'] }}"
+  changed_when: false
+  delegate_to: localhost
+
+- name: Report the OS-level state
+  ansible.builtin.debug:
+    msg:
+      - "pkg IP_VERSION: {{ system_pkg.ip_version }}"
+      - >-
+        sudo: iac
+        NOPASSWD; {{ users.admin.name if users.admin.create | default(false) | bool else 'admin disabled' }}
+        passworded

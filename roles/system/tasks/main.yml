@@ -4,23 +4,76 @@
     that:
       - (system_users.values() | selectattr('authorized_keys', 'defined') | map(attribute='authorized_keys') | flatten | length) > 0
     fail_msg: >-
-      system.ssh.password_authentication is false but no user has an
+      system.ssh.passwordauth is false but no user has an
       authorized key. Add the operator and automation keys first; console
       access is the only remaining path otherwise.
     quiet: true
   when:
-    - system_cfg.ssh_guard.require_key_before_disable | default(true) | bool
-    - not (system_ssh.password_authentication | default(true) | bool)
+    - not (system_ssh.passwordauth | default(true) | bool)
+
+- name: Require admin credentials when admin.create is true
+  ansible.builtin.assert:
+    that:
+      - >-
+        (users.admin.ssh.public_key | default('') | string | length > 0)
+        or (vault_admin_pam_password | default('') | length > 0)
+        or (vault_admin_gui_password | default('') | length > 0)
+    fail_msg: >-
+      users.admin.create is true but users.admin.ssh.public_key,
+      vault_admin_pam_password and vault_admin_gui_password are all empty.
+    quiet: true
+  when: users.admin.create | default(false) | bool
+
+- name: Apply the NIC tunables
+  oxlorg.opnsense.tunable:
+    tunable: "{{ item.key }}"
+    value: "{{ item.value }}"
+    description: "Managed by opnsense-iac"
+    reload: true
+  loop: "{{ system_cfg.tunables | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Read the available API and GUI privileges
+  ansible.builtin.uri:
+    url: "https://{{ ansible_host }}:{{ opnsense_api_port }}/api/auth/priv/search"
+    url_username: "{{ vault_api_key }}"
+    url_password: "{{ vault_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_api_ssl_verify }}"
+    status_code: 200
+    return_content: true
+  register: system_privileges
+  changed_when: false
+  no_log: true
+
+- name: Assert every configured privilege exists
+  ansible.builtin.assert:
+    that:
+      - item.value.privileges | default([]) | difference(system_privileges.json.rows | map(attribute='id') | list) | length == 0
+    fail_msg: >-
+      users.{{ item.key }}.webgui.privileges contains an unknown privilege:
+      {{ item.value.privileges | default([]) | difference(system_privileges.json.rows | map(attribute='id') | list) | join(', ') }}
+    quiet: true
+  loop: "{{ system_users | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: not ansible_check_mode
 
 - name: Ensure the operator and automation users
   oxlorg.opnsense.user:
     name: "{{ item.key }}"
     description: "{{ 'Automation API user' if item.key == 'iac' else 'Operator account' }}"
     shell: "{{ item.value.shell }}"
-    password: "{{ vault_admin_password if (item.key != 'iac' and vault_admin_password | default('') | length > 0) else omit }}"
-    scrambled_password: "{{ item.key == 'iac' }}"
+    password: >-
+      {{ vault_admin_gui_password
+         if (item.value.gui_login | default(false) | bool
+             and vault_admin_gui_password | default('') | length > 0)
+         else omit }}
+    scrambled_password: "{{ not (item.value.gui_login | default(false) | bool) }}"
     update_password: on_create
     authorized_keys: "{{ item.value.authorized_keys | join('\n') }}"
+    privilege: "{{ item.value.privileges | default([]) }}"
   loop: "{{ system_users | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
@@ -29,11 +82,11 @@
 - name: Install the root break-glass key
   oxlorg.opnsense.user:
     name: root
-    authorized_keys: "{{ lookup('ansible.builtin.file', ssh_keys.root.pubkey, errors='ignore') | default('') }}"
+    authorized_keys: "{{ lookup('ansible.builtin.file', users.root.ssh.public_key, errors='ignore') | default('') }}"
     update_password: on_create
   when:
-    - system_ssh.permit_root_login is not false
-    - ssh_keys.root.pubkey | default('') | length > 0
+    - system_ssh.permitrootlogin is not false
+    - users.root.ssh.public_key | default('') | length > 0
   no_log: true
 
 - name: Remove the root break-glass key when root SSH is disabled
@@ -42,29 +95,280 @@
     authorized_keys: ""
     update_password: on_create
   when:
-    - system_ssh.permit_root_login is false
+    - system_ssh.permitrootlogin is false
   no_log: true
 
 - name: Ensure the administrators group
   oxlorg.opnsense.group:
     name: admins
     description: Administrators
-    member: "{{ (system_users | dict2items | map(attribute='key') | list) + ['root'] }}"
-    privilege:
-      - page-all
+    member: "{{ system_users | dict2items | map(attribute='key') | list }}"
+    privilege: "{{ users.admin.webgui.privileges | default(['page-all']) }}"
 
-- name: Grant full API privilege to the administrators group
-  oxlorg.opnsense.privilege:
-    id: page-all
-    group:
-      - admins
-    state: present
+- name: Read the OPNsense users for dashboard management
+  oxlorg.opnsense.raw:
+    module: auth
+    controller: user
+    command: search
+    action: get
+  register: system_api_users
+  changed_when: false
+  no_log: true
+  when:
+    - system_dashboard_widgets | length > 0
+    - system_gui_users | length > 0
 
-- name: Point at the console-only bootstrap settings
+- name: Read the default dashboard layout
+  oxlorg.opnsense.raw:
+    module: core
+    controller: dashboard
+    command: get_defaults
+    action: get
+  register: system_dashboard_defaults
+  changed_when: false
+  when:
+    - system_dashboard_widgets | length > 0
+    - system_gui_users | length > 0
+
+- name: Manage the operator dashboard layouts
+  ansible.builtin.include_tasks: dashboard.yml
+  loop: "{{ system_gui_users }}"
+  loop_control:
+    loop_var: system_dashboard_user
+    label: "{{ system_dashboard_user }}"
+  when:
+    - system_dashboard_widgets | length > 0
+    - system_gui_users | length > 0
+
+- name: Require the iac SSH key for the GUI settings
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      The GUI, timezone, NTP, resolver and sshd settings are config.xml
+      settings without REST endpoints; set users.iac.ssh.private_key so they
+      can be applied over SSH.
+    quiet: true
+
+- name: Build the iac SSH command prefix for the GUI settings
+  ansible.builtin.set_fact:
+    system_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "{{ 'iac' }}@{{ ansible_host }}"
+
+- name: Ensure the GUI theme matches the knob
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_theme_command] }}"
+  vars:
+    system_theme_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("/usr/local/opnsense/mvc/script/load_phalcon.php");
+      $config = OPNsense\Core\Config::getInstance();
+      $want = $argv[1];
+      $config->lock();
+      $root = $config->object();
+      if ((string)$root->theme === $want) {
+          $config->unlock();
+          echo "unchanged";
+          exit(0);
+      }
+      if (isset($root->theme)) {
+          $root->theme = $want;
+      } else {
+          $root->addChild("theme", $want);
+      }
+      $config->save();
+      $config->unlock();
+      echo "changed";
+      ' '{{ system_theme }}'
+  register: system_theme_result
+  changed_when: system_theme_result.stdout | trim == 'changed'
+  delegate_to: localhost
+
+- name: Ensure the GUI language matches the knob
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_language_command] }}"
+  vars:
+    system_language_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("/usr/local/opnsense/mvc/script/load_phalcon.php");
+      $config = OPNsense\Core\Config::getInstance();
+      $want = $argv[1];
+      $config->lock();
+      $root = $config->object();
+      if ((string)$root->system->language === $want) {
+          $config->unlock();
+          echo "unchanged";
+          exit(0);
+      }
+      if (isset($root->system->language)) {
+          $root->system->language = $want;
+      } else {
+          $root->system->addChild("language", $want);
+      }
+      $config->save();
+      $config->unlock();
+      echo "changed";
+      ' '{{ system_language }}'
+  register: system_language_result
+  changed_when: system_language_result.stdout | trim == "changed"
+  delegate_to: localhost
+
+- name: Ensure the GUI session timeout matches the knob
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_session_timeout_command] }}"
+  vars:
+    system_session_timeout_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("/usr/local/opnsense/mvc/script/load_phalcon.php");
+      $config = OPNsense\Core\Config::getInstance();
+      $want = (string)$argv[1];
+      $config->lock();
+      $root = $config->object();
+      if (!isset($root->system->webgui)) {
+          $root->system->addChild("webgui");
+      }
+      $webgui = $root->system->webgui;
+      if ((string)$webgui->session_timeout === $want) {
+          $config->unlock();
+          echo "unchanged";
+          exit(0);
+      }
+      if (isset($webgui->session_timeout)) {
+          $webgui->session_timeout = $want;
+      } else {
+          $webgui->addChild("session_timeout", $want);
+      }
+      $config->save();
+      $config->unlock();
+      echo "changed";
+      ' '{{ system_webgui.session_timeout | int }}'
+  register: system_session_timeout_result
+  changed_when: system_session_timeout_result.stdout | trim == "changed"
+  delegate_to: localhost
+
+- name: Ensure the system hostname and domain match the knobs
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_identity_command] }}"
+  vars:
+    system_identity_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("/usr/local/opnsense/mvc/script/load_phalcon.php");
+      $config = OPNsense\Core\Config::getInstance();
+      $want_host = (string)$argv[1];
+      $want_domain = (string)$argv[2];
+      $config->lock();
+      $root = $config->object();
+      $changed = false;
+      if ((string)$root->system->hostname !== $want_host) {
+          $root->system->hostname = $want_host;
+          $changed = true;
+      }
+      if ((string)$root->system->domain !== $want_domain) {
+          $root->system->domain = $want_domain;
+          $changed = true;
+      }
+      if (!$changed) {
+          $config->unlock();
+          echo "unchanged";
+          exit(0);
+      }
+      $config->save();
+      $config->unlock();
+      echo "changed";
+      ' '{{ system_hostname }}' '{{ system_domain }}'
+  register: system_identity_result
+  changed_when: system_identity_result.stdout | trim == "changed"
+  delegate_to: localhost
+
+- name: Restart the hostname service after an identity change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'service', 'restart', 'hostname'] }}"
+  when: system_identity_result.changed | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Refresh the WebGui template after a session timeout change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'template', 'reload', 'OPNsense/WebGui'] }}"
+  when: system_session_timeout_result.changed | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Apply the system timezone, NTP, resolver and sshd settings
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_settings_remote] }}"
+  vars:
+    system_settings_script_b64: "{{ lookup('ansible.builtin.file', role_path ~ '/files/apply_system.php') | b64encode }}"
+    system_settings_payload_b64: >-
+      {{ {
+        'timezone': system_timezone,
+        'ntp_servers': system_ntp_servers,
+        'dns_servers': system_dns_servers,
+        'sshd_port': system_ssh.port | int,
+        'permit_root_login': system_ssh.permitrootlogin,
+        'password_authentication': system_ssh.passwordauth | bool,
+        'kbd_interactive_authentication': system_ssh.kbdinteractive | bool
+      } | to_json | b64encode }}
+    system_settings_remote: >-
+      sudo -n sh -c "echo '{{ system_settings_script_b64 }}' | openssl base64 -d -A
+      | /usr/local/bin/php -- '{{ system_settings_payload_b64 }}'"
+  register: system_settings_result
+  changed_when: ((system_settings_result.stdout | default('{}', true)) | from_json).changed | default(false) | bool
+  delegate_to: localhost
+
+- name: Record the applied system setting changes
+  ansible.builtin.set_fact:
+    system_settings_changes: "{{ (system_settings_result.stdout | default('{}', true)) | from_json }}"
+
+- name: Restart the timezone service after a timezone change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'service', 'restart', 'timezone'] }}"
+  when: system_settings_changes.timezone | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Restart ntpd after an NTP server change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'service', 'restart', 'ntpd'] }}"
+  when: system_settings_changes.ntp | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Reload the system resolver after a DNS server change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'dns', 'reload'] }}"
+  when: system_settings_changes.dns | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Restart OpenSSH after an sshd setting change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'service', 'restart', 'openssh'] }}"
+  when: >-
+    (system_settings_changes.ssh_config | default(false) | bool) or
+    (system_settings_changes.sshd_dropin | default(false) | bool)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Report the system surface
   ansible.builtin.debug:
     msg:
-      - "The REST API has no endpoint for the system identity, NTP, resolver order or sshd."
-      - "Apply these once on the console and verify them in docs/RUNBOOK.md:"
-      - "  hostname={{ system_hostname }} domain={{ system_domain }} timezone={{ system_timezone }}"
-      - "  ntp={{ system_ntp_servers | join(',') }} resolvers={{ system_dns_servers | join(',') }}"
-      - "  ssh port={{ system_ssh.port }} permit_root_login={{ system_ssh.permit_root_login }} password={{ system_ssh.password_authentication }}"
+      - "timezone={{ system_timezone }} ntp={{ system_ntp_servers | join(',') }} resolvers={{ system_dns_servers | join(',') }}"
+      - >-
+        ssh port={{ system_ssh.port }}
+        permitrootlogin={{ system_ssh.permitrootlogin }}
+        passwordauth={{ system_ssh.passwordauth }}
+        kbdinteractive={{ system_ssh.kbdinteractive }}
+      - >-
+        hostname={{ system_hostname }} domain={{ system_domain }} webgui
+        theme={{ system_theme }} language={{ system_language }}
+        session_timeout={{ system_webgui.session_timeout }}m (applied over SSH)

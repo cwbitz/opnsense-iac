@@ -1,0 +1,44 @@
+---
+- name: Resolve the dashboard user UUID
+  ansible.builtin.set_fact:
+    system_dashboard_user_uuid: >-
+      {{ (system_api_users.response.rows | selectattr('name', 'equalto', system_dashboard_user)
+          | map(attribute='uuid') | first | default('')) }}
+  no_log: true
+
+- name: Read the user dashboard
+  oxlorg.opnsense.raw:
+    module: auth
+    controller: user
+    command: "get/{{ system_dashboard_user_uuid }}"
+    action: get
+  register: system_dashboard_user_state
+  changed_when: false
+  no_log: true
+  when: system_dashboard_user_uuid | length > 0
+
+- name: Derive the desired dashboard layout
+  ansible.builtin.set_fact:
+    system_dashboard_current: "{{ system_dashboard_user_state.response.user.dashboard | default('') }}"
+    system_dashboard_desired: >-
+      {{ system_dashboard_user_state.response.user.dashboard | default('')
+         | dashboard_with_layout(system_dashboard_widgets,
+                                 system_dashboard_defaults.response.dashboard,
+                                 system_dashboard_extra_widgets) }}
+  no_log: true
+  when: system_dashboard_user_uuid | length > 0
+
+- name: Apply the dashboard layout
+  oxlorg.opnsense.raw:
+    module: auth
+    controller: user
+    command: "set/{{ system_dashboard_user_uuid }}"
+    action: post
+    data:
+      user:
+        dashboard: "{{ system_dashboard_desired }}"
+  changed_when: true
+  no_log: true
+  when:
+    - system_dashboard_user_uuid | length > 0
+    - system_dashboard_current != system_dashboard_desired

@@ -1,0 +1,202 @@
+---
+- name: Require the ntopng and ntfy credentials for alert delivery
+  ansible.builtin.assert:
+    that:
+      - vault_ntopng_admin_password | default('') | length > 0
+      - vault_ntfy_admin_password | default('') | length > 0
+    fail_msg: >-
+      ntopng alert delivery needs vault_ntopng_admin_password and
+      vault_ntfy_admin_password.
+    quiet: true
+  when: ntopng_alerts_enabled | bool
+  no_log: true
+
+- name: Read the ntopng notification endpoints
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/get_endpoint_configs.lua"
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+    return_content: true
+  register: ntopng_endpoint_state
+  changed_when: false
+  no_log: true
+
+- name: Select the ntfy endpoint
+  ansible.builtin.set_fact:
+    ntopng_ntfy_endpoint: >-
+      {{ ntopng_endpoint_state.json
+         | selectattr('endpoint_conf_name', 'equalto', ntopng_ntfy_endpoint_name)
+         | list | first | default({}, true) }}
+
+- name: Remove the ntfy endpoint when alert delivery is disabled
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/edit_endpoint.lua"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      action: remove
+      endpoint_id: "{{ ntopng_ntfy_endpoint.endpoint_id }}"
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+  when:
+    - not ntopng_alerts_enabled | bool
+    - ntopng_ntfy_endpoint | length > 0
+  no_log: true
+
+- name: Create the ntfy webhook endpoint
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/edit_endpoint.lua"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      action: add
+      endpoint_conf_type: webhook
+      endpoint_conf_name: "{{ ntopng_ntfy_endpoint_name }}"
+      webhook_url: "{{ ntopng_ntfy_url }}"
+      webhook_username: "{{ ntopng_alerts_cfg.ntfy.username }}"
+      webhook_password: "{{ vault_ntfy_admin_password }}"
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+  register: ntopng_ntfy_created
+  when:
+    - ntopng_alerts_enabled | bool
+    - ntopng_ntfy_endpoint | length == 0
+  no_log: true
+
+- name: Update the ntfy webhook endpoint when its parameters changed
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/edit_endpoint.lua"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      action: edit
+      endpoint_id: "{{ ntopng_ntfy_endpoint.endpoint_id }}"
+      endpoint_conf_name: "{{ ntopng_ntfy_endpoint_name }}"
+      webhook_url: "{{ ntopng_ntfy_url }}"
+      webhook_username: "{{ ntopng_alerts_cfg.ntfy.username }}"
+      webhook_password: "{{ vault_ntfy_admin_password }}"
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+  when:
+    - ntopng_alerts_enabled | bool
+    - ntopng_ntfy_endpoint | length > 0
+    - ntopng_ntfy_endpoint.endpoint_conf.webhook_url | default('') != ntopng_ntfy_url
+      or ntopng_ntfy_endpoint.endpoint_conf.webhook_username | default('') != ntopng_alerts_cfg.ntfy.username
+      or ntopng_ntfy_endpoint.endpoint_conf.webhook_password | default('') != vault_ntfy_admin_password
+  no_log: true
+
+- name: Record the ntfy endpoint identifier
+  ansible.builtin.set_fact:
+    ntopng_ntfy_endpoint_id: >-
+      {{ ntopng_ntfy_created.json.result.endpoint_id
+         if ntopng_ntfy_created.changed | default(false)
+         else ntopng_ntfy_endpoint.endpoint_id | default('') }}
+  when: ntopng_alerts_enabled | bool
+
+- name: Read the ntopng notification recipients
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/get_recipients_endpoint.lua"
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+    return_content: true
+  register: ntopng_recipient_state
+  changed_when: false
+  no_log: true
+  when: ntopng_alerts_enabled | bool
+
+- name: Select the ntfy recipient
+  ansible.builtin.set_fact:
+    ntopng_ntfy_recipient: >-
+      {{ ntopng_recipient_state.json
+         | selectattr('recipient_name', 'equalto', ntopng_ntfy_recipient_name)
+         | list | first | default({}, true) }}
+  when: ntopng_alerts_enabled | bool
+
+- name: Create the ntfy alert recipient
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/edit_notification_recipient.lua"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      action: add
+      endpoint_id: "{{ ntopng_ntfy_endpoint_id }}"
+      recipient_name: "{{ ntopng_ntfy_recipient_name }}"
+      recipient_minimum_severity: "{{ ntopng_alert_min_severity }}"
+      recipient_check_categories: ""
+      recipient_check_entities: ""
+      recipient_host_pools: ""
+      recipient_am_hosts: ""
+      recipient_labels: ""
+      recipient_silence_multiple_alerts: "true"
+      recipient_notifications_type: alerts
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+  register: ntopng_ntfy_recipient_created
+  when:
+    - ntopng_alerts_enabled | bool
+    - ntopng_ntfy_recipient | length == 0
+  no_log: true
+
+- name: Update the ntfy alert recipient when its severity changed
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/edit_notification_recipient.lua"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      action: edit
+      recipient_id: "{{ ntopng_ntfy_recipient.recipient_id }}"
+      recipient_name: "{{ ntopng_ntfy_recipient_name }}"
+      recipient_minimum_severity: "{{ ntopng_alert_min_severity }}"
+      recipient_check_categories: ""
+      recipient_check_entities: ""
+      recipient_host_pools: ""
+      recipient_am_hosts: ""
+      recipient_labels: ""
+      recipient_silence_multiple_alerts: "true"
+      recipient_notifications_type: alerts
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+  when:
+    - ntopng_alerts_enabled | bool
+    - ntopng_ntfy_recipient | length > 0
+    - ntopng_ntfy_recipient.minimum_severity | default(-1) | int != ntopng_alert_min_severity | int
+  no_log: true
+
+- name: Send a test notification when the recipient was created
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/edit_notification_recipient.lua"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      action: test
+      endpoint_id: "{{ ntopng_ntfy_endpoint_id }}"
+    url_username: admin
+    url_password: "{{ vault_ntopng_admin_password }}"
+    force_basic_auth: true
+    status_code: 200
+  when:
+    - ntopng_alerts_enabled | bool
+    - ntopng_ntfy_recipient_created.changed | default(false)
+  no_log: true

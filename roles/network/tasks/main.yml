@@ -37,6 +37,168 @@
       network.devices.trunk_mac (or the explicit *_device names).
     quiet: true
 
+- name: Require the iac SSH key for the PPPoE WAN
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      PPPoE is created from config.xml over SSH; set users.iac.ssh.private_key.
+    quiet: true
+  when: network_wan.proto == 'pppoe'
+
+- name: Build the iac SSH command prefix for the PPPoE WAN
+  ansible.builtin.set_fact:
+    network_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "{{ 'iac' }}@{{ ansible_host }}"
+  when: network_wan.proto == 'pppoe'
+
+- name: Ensure the PPPoE WAN interface
+  ansible.builtin.command:
+    argv: "{{ network_ssh_prefix + [network_pppoe_command] }}"
+    stdin: "{{ network_pppoe_request | to_json }}"
+  vars:
+    network_pppoe_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("config.inc");
+      require_once("util.inc");
+      $request = json_decode(file_get_contents("php://stdin"), true);
+      if (!is_array($request)) {
+          fwrite(STDERR, "invalid PPPoE request\n");
+          exit(2);
+      }
+      $actions = [];
+      $interface = $request["interface"];
+      $ppps = &$config["ppps"]["ppp"];
+      $index = null;
+      foreach ($ppps as $i => $entry) {
+          if (($entry["if"] ?? "") === $interface) {
+              $index = $i;
+              break;
+          }
+      }
+      if ($index === null) {
+          $used = [];
+          foreach ($ppps as $entry) {
+              $used[] = (int)($entry["ptpid"] ?? -1);
+          }
+          $ptpid = 0;
+          while (in_array($ptpid, $used, true)) {
+              $ptpid++;
+          }
+          $ppps[] = [
+              "ptpid" => (string)$ptpid,
+              "type" => "pppoe",
+              "if" => $interface,
+              "ports" => $request["device"],
+              "username" => $request["username"],
+              "password" => base64_encode($request["password"]),
+              "provider" => "",
+              "mtu" => (string)$request["mtu"],
+          ];
+          $actions[] = "create-ppp";
+      } else {
+          $wanted = [
+              "type" => "pppoe",
+              "ports" => $request["device"],
+              "username" => $request["username"],
+              "password" => base64_encode($request["password"]),
+              "mtu" => (string)$request["mtu"],
+          ];
+          foreach ($wanted as $key => $value) {
+              if ((string)($ppps[$index][$key] ?? "") !== $value) {
+                  $ppps[$index][$key] = $value;
+                  $actions[] = "ppp-" . $key;
+              }
+          }
+      }
+      $wan = &$config["interfaces"]["wan"];
+      if (($wan["if"] ?? "") !== $interface) {
+          $wan["if"] = $interface;
+          $actions[] = "wan-if";
+      }
+      if (($wan["ipaddr"] ?? "") !== "pppoe") {
+          $wan["ipaddr"] = "pppoe";
+          $actions[] = "wan-ipv4";
+      }
+      if (($request["ipv6"] ?? "false") === "true" && ($wan["ipaddrv6"] ?? "") !== "dhcp6") {
+          $wan["ipaddrv6"] = "dhcp6";
+          $actions[] = "wan-ipv6";
+      }
+      if (($wan["mss"] ?? "") !== (string)$request["mss"]) {
+          $wan["mss"] = (string)$request["mss"];
+          $actions[] = "wan-mss";
+      }
+      if (empty($wan["enable"])) {
+          $wan["enable"] = "1";
+          $actions[] = "wan-enable";
+      }
+      if (!empty($actions)) {
+          write_config("opnsense-iac: ensure PPPoE WAN");
+      }
+      echo json_encode(["changed" => !empty($actions), "actions" => $actions]);
+      '
+    network_pppoe_request:
+      interface: pppoe0
+      device: "{{ network_wan_device_resolved }}"
+      username: "{{ vault_pppoe_username | string }}"
+      password: "{{ vault_pppoe_password | string }}"
+      ipv6: "{{ network_wan.ipv6 | bool | lower }}"
+      mtu: "{{ network_wan.mtu | int }}"
+      mss: "{{ (network_wan.mss | int) + 40 }}"
+  register: network_pppoe_result
+  changed_when: (network_pppoe_result.stdout | from_json).changed | default(false)
+  when: network_wan.proto == 'pppoe'
+  no_log: true
+  delegate_to: localhost
+
+- name: Apply the PPPoE WAN after a configuration change
+  ansible.builtin.command:
+    argv: "{{ network_ssh_prefix + ['sudo', '-n', 'configctl', 'interface', 'reconfigure', 'wan'] }}"
+  when:
+    - network_wan.proto == 'pppoe'
+    - network_pppoe_result.changed | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Wait for the PPPoE WAN IPv4 address
+  ansible.builtin.command:
+    argv: "{{ network_ssh_prefix + ['sudo', '-n', 'ifconfig', 'pppoe0'] }}"
+  register: network_pppoe_link
+  until: "'inet ' in (network_pppoe_link.stdout | default(''))"
+  retries: 12
+  delay: 5
+  changed_when: false
+  failed_when: false
+  when:
+    - network_wan.proto == 'pppoe'
+    - network_pppoe_result.changed | default(false)
+
+- name: Reload the filter after a WAN MSS change
+  oxlorg.opnsense.reload:
+    target: rule
+  when:
+    - network_wan.proto == 'pppoe'
+    - network_pppoe_result.changed | default(false)
+    - "'wan-mss' in ((network_pppoe_result.stdout | default('{}') | from_json).actions | default([]))"
+
+- name: Refresh the interface overview after a PPPoE change
+  oxlorg.opnsense.raw:
+    module: interfaces
+    controller: overview
+    command: interfaces_info
+    action: get
+  register: network_interfaces_info
+  changed_when: false
+
 - name: Create the VLAN devices on the trunk
   oxlorg.opnsense.interface_vlan:
     description: "VLAN{{ item.value.vlan }} {{ item.key }}"
@@ -74,7 +236,7 @@
   ansible.builtin.assert:
     that:
       - (network_interfaces_info.response | interface_entry('wan')).ipv4 | default([]) | length > 0
-    fail_msg: "The WAN interface has no IPv4 address; bring PPPoE up on the console first."
+    fail_msg: "The WAN interface has no IPv4 address; verify the PPPoE credentials and the WAN link."
     quiet: true
   when:
     - network_checks.require_wan | bool
@@ -91,38 +253,88 @@
     - network_ipv6.enabled | bool
     - network_wan.ipv6 | bool
 
-- name: Ensure the external_proxy transit gateway
+- name: Ensure IPv6 router advertisements on tracked interfaces
+  oxlorg.opnsense.radvd:
+    interface: "{{ item.value.interface_id }}"
+    mode: stateless
+    dns: true
+    reload: false
+  loop: >-
+    {{ network_interfaces | dict2items
+       | selectattr('value.enabled', 'defined') | selectattr('value.enabled')
+       | selectattr('value.ipv6', 'defined') | selectattr('value.ipv6')
+       | list }}
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.interface_id }})"
+  when:
+    - network_ipv6.enabled | bool
+    - network_ipv6.ra | bool
+  register: network_ra_result
+
+- name: Reload the router advertisements after a change
+  oxlorg.opnsense.reload:
+    target: radvd
+  when:
+    - network_ipv6.enabled | bool
+    - network_ipv6.ra | bool
+    - network_ra_result.changed | default(false)
+
+- name: Ensure the xproxy transit gateway
   oxlorg.opnsense.gateway:
-    name: "{{ network_external_proxy.gateway.name }}"
-    interface: "{{ network_external_proxy.transit.interface_id }}"
-    gateway: "{{ network_external_proxy.transit.peer_address }}"
+    name: "{{ network_xproxy.gateway.name }}"
+    interface: "{{ network_xproxy.transit.interface_id }}"
+    gateway: "{{ network_xproxy.transit.peer_address }}"
     ip_protocol: inet
     default_gw: false
-    monitor_disable: "{{ not (network_external_proxy.gateway.monitor | bool) }}"
-    monitor: "{{ network_external_proxy.gateway.monitor_ip if network_external_proxy.gateway.monitor | bool else omit }}"
-    description: External_proxy policy-routing transit
+    monitor_disable: "{{ not (network_xproxy.gateway.monitor | bool) }}"
+    monitor: "{{ network_xproxy.gateway.monitor_ip if network_xproxy.gateway.monitor | bool else omit }}"
+    description: xproxy policy-routing transit
     match_fields:
       - name
     reload: true
-  when: network_external_proxy.enabled | bool
+  when: network_xproxy.enabled | bool
 
-- name: Ensure the external_proxy transit gateway (IPv6)
+- name: Assert the transit carries the declared static IPv6 address
+  ansible.builtin.assert:
+    that:
+      - >-
+        (network_interfaces_info.response
+         | interface_ipv6_addresses(network_xproxy.transit.interface_id))
+        == [network_xproxy.transit.ipv6]
+    fail_msg: >-
+      {{ network_xproxy.transit.interface_id }} carries
+      {{ network_interfaces_info.response
+         | interface_ipv6_addresses(network_xproxy.transit.interface_id) | join(', ') | default('no global IPv6', true) }},
+      expected the static {{ network_xproxy.transit.ipv6 }}. Set IPv6
+      Configuration Type = Static IPv6 on the xproxy transit interface;
+      a tracked prefix puts the proxy gateway
+      {{ network_xproxy.transit.peer_address6 }} off-link and breaks the
+      IPv6 policy route. Per-interface addresses are console bootstrap, the REST
+      API cannot set them.
+    quiet: true
+  when:
+    - network_xproxy.enabled | bool
+    - network_ipv6.enabled | bool
+    - network_xproxy.policy_routing.sources6 | length > 0
+    - network_checks.require_addresses | bool
+
+- name: Ensure the xproxy transit gateway (IPv6)
   oxlorg.opnsense.gateway:
-    name: "{{ network_external_proxy.gateway.name6 }}"
-    interface: "{{ network_external_proxy.transit.interface_id }}"
-    gateway: "{{ network_external_proxy.transit.peer_address6 }}"
+    name: "{{ network_xproxy.gateway.name6 }}"
+    interface: "{{ network_xproxy.transit.interface_id }}"
+    gateway: "{{ network_xproxy.transit.peer_address6 }}"
     ip_protocol: inet6
     default_gw: false
-    monitor_disable: "{{ not (network_external_proxy.gateway.monitor | bool) }}"
-    monitor: "{{ network_external_proxy.gateway.monitor_ip6 if network_external_proxy.gateway.monitor | bool else omit }}"
-    description: External_proxy policy-routing transit (IPv6)
+    monitor_disable: "{{ not (network_xproxy.gateway.monitor | bool) }}"
+    monitor: "{{ network_xproxy.gateway.monitor_ip6 if network_xproxy.gateway.monitor | bool else omit }}"
+    description: xproxy policy-routing transit (IPv6)
     match_fields:
       - name
     reload: true
   when:
-    - network_external_proxy.enabled | bool
+    - network_xproxy.enabled | bool
     - network_ipv6.enabled | bool
-    - network_external_proxy.policy_routing.sources6 | length > 0
+    - network_xproxy.policy_routing.sources6 | length > 0
 
 - name: Report the resolved topology
   ansible.builtin.debug:
@@ -130,6 +342,6 @@
       - "wan device: {{ network_wan_device_resolved }}"
       - "trunk device: {{ network_trunk_device_resolved }}"
       - "VLANs: {{ network_vlans | dict2items | map(attribute='value.vlan') | list | join(',') }}"
-      - "external_proxy gateway: {{ network_external_proxy.gateway.name }} -> {{ network_external_proxy.transit.peer_address }}"
-      - "external_proxy gateway6: {{ network_external_proxy.gateway.name6 }} -> {{ network_external_proxy.transit.peer_address6 }}"
+      - "xproxy gateway: {{ network_xproxy.gateway.name }} -> {{ network_xproxy.transit.peer_address }}"
+      - "xproxy gateway6: {{ network_xproxy.gateway.name6 }} -> {{ network_xproxy.transit.peer_address6 }}"
       - "IPv6 subnets: {{ network_ipv6_subnets_effective | to_json }}"

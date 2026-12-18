@@ -1,0 +1,11 @@
+---
+- name: Configure Monit when enabled
+  ansible.builtin.include_tasks: monit.yml
+  when: monit_enabled | bool
+
+- name: Report the Monit surface
+  ansible.builtin.debug:
+    msg:
+      - "monit: {{ 'enabled' if monit_enabled | bool else 'disabled' }}"
+      - "services: {{ monit_services | length if monit_enabled | bool else 0 }}"
+      - "ntfy: {{ 'enabled' if monit_enabled | bool and monit_ntfy_enabled | bool else 'disabled' }}"

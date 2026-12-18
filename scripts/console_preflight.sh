@@ -32,6 +32,6 @@ if command -v pluginctl >/dev/null 2>&1; then
 fi
 
 echo "== service state"
-for service in unbound kea dhcpd suricata captiveportal; do
+for service in unbound dnsmasq suricata captiveportal; do
     configctl "${service}" status 2>/dev/null || true
 done

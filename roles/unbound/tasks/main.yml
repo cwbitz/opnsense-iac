@@ -1,0 +1,310 @@
+---
+- name: Assert the resolver is enabled
+  ansible.builtin.assert:
+    that:
+      - unbound_enabled
+    fail_msg: "unbound.general.enabled is false; skipping the resolver slice."
+    quiet: true
+
+- name: Configure Unbound
+  oxlorg.opnsense.unbound_general:
+    enabled: true
+    port: "{{ unbound_cfg.general.port }}"
+    interfaces: "{{ unbound_cfg.general.active_interface }}"
+    dnssec: "{{ unbound_cfg.general.dnssec }}"
+    dns64: "{{ unbound_cfg.general.dns64 }}"
+    register_dhcp_leases: "{{ unbound_cfg.general.regdhcp }}"
+    dhcp_domain: "{{ unbound_cfg.general.regdhcpdomain }}"
+    register_dhcp_static_mappings: "{{ unbound_cfg.general.regdhcpstatic }}"
+    register_ipv6_link_local: "{{ not (unbound_cfg.general.noreglladdr6 | bool) }}"
+    register_system_records: "{{ not (unbound_cfg.general.noregrecords | bool) }}"
+    flush_dns_cache: "{{ unbound_cfg.general.cacheflush }}"
+    local_zone_type: "{{ unbound_cfg.general.local_zone_type }}"
+    outgoing_interfaces: "{{ unbound_cfg.general.outgoing_interface }}"
+    reload: false
+  register: unbound_general_result
+
+- name: Read the Unbound reporting settings
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: settings
+    command: get
+    action: get
+  register: unbound_settings_state
+  changed_when: false
+  when: unbound_enabled
+
+- name: Ensure Unbound statistics reporting matches the knob
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: settings
+    command: set
+    action: post
+    data:
+      unbound:
+        general:
+          stats: "{{ '1' if unbound_cfg.general.stats | bool else '0' }}"
+  when:
+    - unbound_enabled
+    - (unbound_settings_state.response.unbound.general.stats | default('0') | string)
+      != ('1' if unbound_cfg.general.stats | bool else '0')
+  register: unbound_stats_result
+
+- name: Ensure Unbound query logging matches the knob
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: settings
+    command: set
+    action: post
+    data:
+      unbound:
+        advanced:
+          logqueries: "{{ '1' if unbound_logqueries | bool else '0' }}"
+  when:
+    - unbound_enabled
+    - (unbound_settings_state.response.unbound.advanced.logqueries | default('0') | string)
+      != ('1' if unbound_logqueries | bool else '0')
+  register: unbound_logqueries_result
+
+- name: Serve the static host records locally
+  oxlorg.opnsense.unbound_host:
+    hostname: "{{ item.hostname }}"
+    domain: "{{ item.domain }}"
+    record_type: "{{ item.rr | default('A') }}"
+    value: "{{ item.server | default('') }}"
+    description: "{{ item.description | default('Static host') }}"
+    match_fields:
+      - hostname
+      - domain
+      - record_type
+    reload: false
+  loop: "{{ unbound_hosts }}"
+  loop_control:
+    label: "{{ item.hostname }}.{{ item.domain }}"
+  when:
+    - unbound_hosts | length > 0
+    - item.enabled | default(true) | bool
+  register: unbound_host_result
+
+- name: Read the live Unbound host overrides
+  oxlorg.opnsense.list:
+    target: unbound_host
+  register: unbound_live_hosts
+  changed_when: false
+  when: unbound_enabled
+
+- name: Remove the retired per-VLAN router host overrides
+  oxlorg.opnsense.unbound_host:
+    hostname: "{{ item.hostname }}"
+    domain: "{{ item.domain }}"
+    record_type: "{{ item.record_type | default('A') }}"
+    state: absent
+    match_fields:
+      - hostname
+      - domain
+      - record_type
+    reload: false
+  loop: "{{ unbound_live_hosts.data | default([]) }}"
+  loop_control:
+    label: "{{ item.hostname }}.{{ item.domain }}"
+  when:
+    - item.hostname == system_hostname
+    - item.description | default('') is match('^Router on .* VLAN$')
+  register: unbound_router_host_removed
+
+- name: Derive the desired Unbound host PTR registration flags
+  ansible.builtin.set_fact:
+    unbound_desired_addptr: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for item in unbound_hosts -%}
+      {%-   if item.enabled | default(true) | bool -%}
+      {%-     set ns.items = ns.items + [{
+        'hostname': item.hostname,
+        'domain': item.domain,
+        'addptr': item.addptr | bool
+      }] -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ ns.items }}
+
+- name: Find Unbound host overrides whose PTR flag differs from the plan
+  ansible.builtin.set_fact:
+    unbound_addptr_mismatches: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for want in unbound_desired_addptr -%}
+      {%-   set live = unbound_live_hosts.data | default([])
+              | selectattr('hostname', 'equalto', want.hostname)
+              | selectattr('domain', 'equalto', want.domain)
+              | selectattr('record_type', 'equalto', 'A') | list -%}
+      {%-   for row in live -%}
+      {%-     if (row.addptr | default(0) | int) != (1 if want.addptr else 0) -%}
+      {%-       set ns.items = ns.items + [{
+        'uuid': row.uuid,
+        'hostname': row.hostname,
+        'domain': row.domain,
+        'rr': row.rr | default(row.record_type | default('A')),
+        'server': row.server | default(row.value | default('')),
+        'addptr': want.addptr,
+        'description': row.description | default('')
+      }] -%}
+      {%-     endif -%}
+      {%-   endfor -%}
+      {%- endfor -%}
+      {{ ns.items }}
+
+- name: Align Unbound host override PTR flags with the canonical-name plan
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: settings
+    command: "set_host_override/{{ item.uuid }}"
+    action: post
+    data:
+      host:
+        enabled: "1"
+        hostname: "{{ item.hostname }}"
+        domain: "{{ item.domain }}"
+        rr: "{{ item.rr }}"
+        server: "{{ item.server }}"
+        addptr: "{{ '1' if item.addptr else '0' }}"
+        description: "{{ item.description }}"
+  loop: "{{ unbound_addptr_mismatches }}"
+  loop_control:
+    label: "{{ item.hostname }}.{{ item.domain }}"
+  when: unbound_addptr_mismatches | length > 0
+  register: unbound_addptr_result
+
+- name: Ensure the local DNSBL policies
+  oxlorg.opnsense.unbound_dnsbl:
+    name: "{{ item.description }}"
+    providers: "{{ item.type }}"
+    download_urls: "{{ item.lists }}"
+    domains_allow: "{{ item.allowlists }}"
+    domains_block: "{{ item.blocklists }}"
+    wildcard_domains_block: "{{ item.wildcards }}"
+    source_networks: "{{ item.source_nets }}"
+    cache_ttl: "{{ item.cache_ttl }}"
+    nxdomain: "{{ item.nxdomain }}"
+    nxdomain_address: "{{ item.address }}"
+    reload: false
+  loop: "{{ unbound_blocklist_entries }}"
+  loop_control:
+    label: "{{ item.description }}"
+  when: item.enabled | default(true) | bool
+  register: unbound_blocklist_result
+
+- name: Allow recursive resolution only from the local VLANs
+  oxlorg.opnsense.unbound_acl:
+    name: "{{ item.name }}"
+    action: "{{ item.action | default('allow') }}"
+    networks: "{{ item.networks }}"
+    description: "{{ item.description | default('') }}"
+    reload: false
+  loop: "{{ unbound_acl_entries }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.enabled | default(true) | bool
+  register: unbound_acl_result
+
+- name: Schedule the daily DNSBL refresh
+  oxlorg.opnsense.cron:
+    description: "{{ unbound_cron.description }}"
+    command: "{{ unbound_cron.command }}"
+    minutes: "{{ unbound_cron.minutes }}"
+    hours: "{{ unbound_cron_hours }}"
+    days: "*"
+    months: "*"
+    weekdays: "*"
+    who: root
+    reload: false
+  when: unbound_cron.enabled | bool
+
+- name: Reload the resolver after the daily DNSBL refresh
+  oxlorg.opnsense.cron:
+    description: "{{ unbound_cron_restart.description }}"
+    command: "{{ unbound_cron_restart.command }}"
+    minutes: "{{ unbound_cron_restart.minutes }}"
+    hours: "{{ unbound_cron_hours }}"
+    days: "*"
+    months: "*"
+    weekdays: "*"
+    who: root
+    reload: false
+  when:
+    - unbound_cron.enabled | bool
+    - unbound_cron_restart.enabled | bool
+
+- name: Forward resolution to the proxy-side resolver
+  oxlorg.opnsense.unbound_forward:
+    domain: ""
+    target: "{{ unbound_forward_target }}"
+    port: "{{ unbound_forward_port | int }}"
+    type: forward
+    description: Proxy-side DNS resolver
+    reload: false
+  when: unbound_forward_enabled
+  register: unbound_forward_result
+
+- name: Ensure the local DHCP domains and reverse zones forward to Dnsmasq
+  oxlorg.opnsense.unbound_forward:
+    domain: "{{ item }}"
+    target: 127.0.0.1
+    port: "{{ unbound_local_forward_port }}"
+    type: forward
+    description: "Local DHCP DNS {{ item }}"
+    reload: false
+  loop: "{{ unbound_local_forward_zones }}"
+  when: dnsmasq_enabled | bool
+  register: unbound_local_forward_result
+
+- name: Read the live Unbound forwarders
+  oxlorg.opnsense.list:
+    target: unbound_forward
+  register: unbound_live_forwards
+  changed_when: false
+  when: unbound_enabled
+
+- name: Derive the desired Unbound forwarder domains
+  ansible.builtin.set_fact:
+    unbound_desired_forward_domains: >-
+      {{ ([''] if unbound_forward_enabled else []) + (unbound_local_forward_zones if dnsmasq_enabled | bool else []) }}
+
+- name: Remove Unbound forwarders not declared in the plan
+  oxlorg.opnsense.unbound_forward:
+    domain: "{{ item.domain }}"
+    target: "{{ item.server | default('') }}"
+    port: "{{ item.port | default(53) | int }}"
+    type: forward
+    state: absent
+    reload: false
+  loop: "{{ unbound_live_forwards.data | default([]) }}"
+  loop_control:
+    label: "{{ item.domain | default('catch-all') }}"
+  when: >-
+    (item.domain | default('')) not in unbound_desired_forward_domains
+  register: unbound_forward_pruned
+
+- name: Apply the resolver changes once
+  oxlorg.opnsense.reload:
+    target: unbound
+  when: >-
+    (unbound_general_result | default({'changed': false})).changed or
+    (unbound_host_result | default({'changed': false})).changed or
+    (unbound_router_host_removed | default({'changed': false})).changed or
+    (unbound_addptr_result | default({'changed': false})).changed or
+    (unbound_blocklist_result | default({'changed': false})).changed or
+    (unbound_acl_result | default({'changed': false})).changed or
+    (unbound_stats_result | default({'changed': false})).changed or
+    (unbound_logqueries_result | default({'changed': false})).changed or
+    (unbound_forward_result | default({'changed': false})).changed or
+    (unbound_forward_removed | default({'changed': false})).changed or
+    (unbound_local_forward_result | default({'changed': false})).changed or
+    (unbound_forward_pruned | default({'changed': false})).changed
+
+- name: Report the resolver surface
+  ansible.builtin.debug:
+    msg:
+      - "host overrides: {{ unbound_hosts | length }}"
+      - "forwarder: {{ (unbound_forward_target ~ ':' ~ unbound_forward_port ~ ' (proxy-side)') if unbound_forward_enabled else 'off (direct recursion)' }}"
+      - "local DHCP DNS forwarders: {{ unbound_local_forward_zones | join(', ') }} -> 127.0.0.1:{{ unbound_local_forward_port }}"
+      - "DNSBL policies: {{ unbound_blocklist_entries | map(attribute='description') | list | join(', ') }}"
+      - "scoped sources: {{ unbound_blocklist_entries | selectattr('source_nets') | map(attribute='source_nets') | flatten | join(', ') }}"

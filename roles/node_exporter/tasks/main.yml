@@ -1,0 +1,98 @@
+---
+- name: Assert the node exporter is enabled
+  ansible.builtin.assert:
+    that:
+      - node_exporter_enabled
+    fail_msg: "node_exporter.enabled is false; skipping the exporter."
+    quiet: true
+
+- name: Install the OPNsense node exporter
+  oxlorg.opnsense.package:
+    name: "{{ node_exporter_package }}"
+    action: install
+  when: node_exporter_cfg.enabled | bool
+
+- name: Read the current node exporter settings
+  oxlorg.opnsense.raw:
+    module: node_exporter
+    controller: general
+    command: get
+    action: get
+  register: node_exporter_current
+  changed_when: false
+  when: node_exporter_cfg.enabled | bool
+
+- name: Configure the node exporter
+  oxlorg.opnsense.raw:
+    module: node_exporter
+    controller: general
+    command: set
+    action: post
+    data:
+      general: "{{ node_exporter_desired }}"
+  when:
+    - node_exporter_cfg.enabled | bool
+    - (node_exporter_current | default({}, true)).get('response', {}).get('general', {}) != node_exporter_desired
+  register: node_exporter_set
+
+- name: Read the node exporter service status
+  oxlorg.opnsense.raw:
+    module: node_exporter
+    controller: service
+    command: status
+    action: get
+  register: node_exporter_status
+  changed_when: false
+  when: node_exporter_cfg.enabled | bool
+
+- name: Reconfigure the node exporter
+  oxlorg.opnsense.raw:
+    module: node_exporter
+    controller: service
+    command: reconfigure
+    action: post
+  when:
+    - node_exporter_cfg.enabled | bool
+    - (node_exporter_set.changed | default(false)) or
+      (node_exporter_status | default({}, true)).get('response', {}).get('status', '') != 'running'
+  changed_when: false
+
+- name: Re-read the node exporter service status
+  oxlorg.opnsense.raw:
+    module: node_exporter
+    controller: service
+    command: status
+    action: get
+  register: node_exporter_status_after
+  changed_when: false
+  when: node_exporter_cfg.enabled | bool
+
+- name: Start the node exporter when it is still stopped
+  oxlorg.opnsense.raw:
+    module: node_exporter
+    controller: service
+    command: start
+    action: post
+  when:
+    - node_exporter_cfg.enabled | bool
+    - (node_exporter_status_after | default({}, true)).get('response', {}).get('status', '') != 'running'
+  changed_when: false
+
+- name: Verify the node exporter endpoint
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ node_exporter_port }}/metrics"
+    status_code: 200
+    timeout: 10
+  register: node_exporter_cfg_probe
+  until: node_exporter_cfg_probe.status | default(-1) == 200
+  retries: 12
+  delay: 5
+  changed_when: false
+  when: node_exporter_cfg.enabled | bool
+
+- name: Report the scrape contract
+  ansible.builtin.debug:
+    msg:
+      - "node exporter: {{ ansible_host }}:{{ node_exporter_port }}"
+      - "Suricata statistics: exported by the IDS plugin"
+      - "The OpenWrt Lua collectors are not portable; use the OPNsense exporter equivalents."

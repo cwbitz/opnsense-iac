@@ -1,0 +1,64 @@
+---
+- name: "Firmware | Require the iac SSH identity"
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      The firmware phase runs over SSH as iac; enable users.iac.ssh and set
+      its private key.
+    quiet: true
+  when: system_firmware.auto_update | bool
+
+- name: "Firmware | Check for pending updates"
+  ansible.builtin.command:
+    argv:
+      - sudo
+      - -n
+      - sh
+      - -c
+      - "for s in b k p; do opnsense-update -c -$s && exit 0; done; exit 1"
+  register: firmware_pending
+  changed_when: false
+  failed_when: firmware_pending.rc not in [0, 1]
+  when: system_firmware.auto_update | bool
+
+- name: "Firmware | Apply the pending update"
+  ansible.builtin.command:
+    argv:
+      - sudo
+      - -n
+      - opnsense-update
+      - -bkp
+  register: firmware_update
+  when:
+    - system_firmware.auto_update | bool
+    - firmware_pending.rc | default(1) == 0
+
+- name: "Firmware | Reboot into the new kernel/base"
+  ansible.builtin.command:
+    argv:
+      - sudo
+      - -n
+      - sh
+      - -c
+      - "(sleep 2; /sbin/reboot) >/dev/null 2>&1 &"
+  when:
+    - firmware_update.changed | default(false)
+    - system_firmware.reboot | bool
+  changed_when: true
+
+- name: "Firmware | Wait for the router to come back"
+  ansible.builtin.wait_for_connection:
+    delay: 10
+    timeout: 300
+    connect_timeout: 5
+  when:
+    - firmware_update.changed | default(false)
+    - system_firmware.reboot | bool
+
+- name: "Firmware | Report the outcome"
+  ansible.builtin.debug:
+    msg:
+      - "pending update: {{ 'yes' if (firmware_pending.rc | default(1)) == 0 else 'no' }}"
+      - "update applied: {{ firmware_update.changed | default(false) }}"
+      - "reboot issued: {{ (firmware_update.changed | default(false)) and (system_firmware.reboot | bool) }}"

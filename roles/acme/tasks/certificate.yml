@@ -1,0 +1,85 @@
+---
+- name: "Configure the ACME certificate {{ acme_cert.name }}"
+  ansible.builtin.command:
+    argv: "{{ acme_ssh_prefix + ['sudo', '-n', '/usr/local/bin/php', acme_helper_path] }}"
+    stdin: >-
+      {{ {'mode': 'certificate',
+          'account_name': acme_account.name,
+          'validation_name': acme_validation.name,
+          'action_name': acme_action_name,
+          'certificate': {
+            'enabled': acme_cert.enabled,
+            'domain': acme_cert.name,
+            'alt_names': acme_cert.altNames | default([]) | join(','),
+            'key_length': acme_cert.keyLength,
+            'renew_interval': acme_cert.renewInterval,
+            'restart_portal': (captiveportal_zone.certificate | default('') == acme_cert.name)
+          }} | to_json }}
+  register: acme_certificate_config
+  changed_when: (acme_certificate_config.stdout | from_json).changed | default(false)
+  delegate_to: localhost
+  no_log: true
+
+- name: "Record the ACME certificate state for {{ acme_cert.name }}"
+  ansible.builtin.set_fact:
+    acme_certificate_state: "{{ acme_certificate_config.stdout | from_json }}"
+
+- name: "Decide whether to issue the ACME certificate {{ acme_cert.name }}"
+  ansible.builtin.set_fact:
+    acme_issue_requested: >-
+      {{ (acme_cert.enabled | bool) and
+         (acme_certificate_state.found | default(false) | bool) and
+         ((acme_certificate_state.status_code | default('') | string) != '200' or
+          (acme_certificate_state.cert_refid | default('') | length) == 0) }}
+
+- name: "Issue the ACME certificate on first run {{ acme_cert.name }}"
+  oxlorg.opnsense.raw:
+    module: acmeclient
+    controller: certificates
+    command: "sign/{{ acme_certificate_state.uuid }}"
+    action: post
+  changed_when: true
+  when: acme_issue_requested | bool
+
+- name: "Wait for the ACME certificate to be issued and imported {{ acme_cert.name }}"
+  ansible.builtin.command:
+    argv: "{{ acme_ssh_prefix + ['sudo', '-n', '/usr/local/bin/php', acme_helper_path] }}"
+    stdin: "{{ {'mode': 'status', 'certificate_name': acme_cert.name} | to_json }}"
+  register: acme_certificate_poll
+  changed_when: false
+  until: >-
+    (acme_certificate_poll.stdout | from_json).found | bool and
+    ((acme_certificate_poll.stdout | from_json).status_code | default('') | string) == '200' and
+    ((acme_certificate_poll.stdout | from_json).cert_refid | default('') | length) > 0
+  retries: 120
+  delay: 5
+  failed_when: false
+  delegate_to: localhost
+  when: acme_issue_requested | bool
+
+- name: "Assert the ACME certificate is issued and imported {{ acme_cert.name }}"
+  ansible.builtin.assert:
+    that:
+      - (acme_certificate_poll.stdout | from_json).found | bool
+      - ((acme_certificate_poll.stdout | from_json).status_code | default('') | string) == '200'
+      - ((acme_certificate_poll.stdout | from_json).cert_refid | default('') | length) > 0
+    fail_msg: >-
+      ACME certificate {{ acme_cert.name }} was not issued/imported
+      (status={{ (acme_certificate_poll.stdout | from_json).status_code | default('unknown') }});
+      inspect Services → ACME Client → Logs and the DNS provider API credentials.
+    quiet: true
+  when: acme_issue_requested | bool
+
+- name: "Refresh the issued ACME certificate state for {{ acme_cert.name }}"
+  ansible.builtin.set_fact:
+    acme_certificate_state: "{{ acme_certificate_poll.stdout | from_json }}"
+  when: acme_issue_requested | bool
+
+- name: "Summarize the ACME certificate {{ acme_cert.name }}"
+  ansible.builtin.debug:
+    msg:
+      - "name: {{ acme_cert.name }}"
+      - "domain: {{ acme_cert.name }}"
+      - "enabled: {{ acme_cert.enabled | bool }}"
+      - "status: {{ acme_certificate_state.status_code | default('') }}"
+      - "certificate trust refid: {{ acme_certificate_state.cert_refid | default('') }}"

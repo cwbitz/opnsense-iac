@@ -1,0 +1,156 @@
+---
+- name: Skip ACME unless enabled
+  ansible.builtin.debug:
+    msg: "acme.enabled is false; no ACME account or certificate is managed."
+  when: not acme_enabled | bool
+
+- name: Require the iac SSH key for ACME configuration
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: "ACME configuration runs a config helper over SSH; set users.iac.ssh.private_key."
+    quiet: true
+  when: acme_enabled | bool
+
+- name: Build the iac SSH command prefix for ACME configuration
+  ansible.builtin.set_fact:
+    acme_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+  when: acme_enabled | bool
+
+- name: Assert the ACME account, validation and certificate knobs
+  ansible.builtin.assert:
+    that:
+      - acme_account | length > 0
+      - acme_validation | length > 0
+      - acme_certificates | length > 0
+      - (acme_certificates | selectattr('enabled', 'defined')
+         | selectattr('enabled') | list | length) > 0
+      - acme_validation.dns_service in acme_dns_provider_fields
+      - vault_acme_dns_api_key | default('') | length > 0
+    fail_msg: >-
+      acme.settings.enabled is true but no account/validation/enabled
+      certificate, DNS provider or vault_acme_dns_api_key is missing;
+      supported dns_service values:
+      {{ acme_dns_provider_fields.keys() | sort | join(', ') }}.
+    quiet: true
+  when: acme_enabled | bool
+  no_log: true
+
+- name: Install os-acme-client
+  oxlorg.opnsense.package:
+    name: os-acme-client
+    action: install
+  when:
+    - acme_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: Wait for the ACME Client API
+  oxlorg.opnsense.raw:
+    module: acmeclient
+    controller: settings
+    command: get
+    action: get
+  register: acme_api_probe
+  changed_when: false
+  until: acme_api_probe is succeeded
+  retries: 60
+  delay: 5
+  when:
+    - acme_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: Build the ACME credential map
+  ansible.builtin.set_fact:
+    acme_validation_credential_fields: >-
+      {{ acme_dns_provider_fields[acme_validation.dns_service]
+         | dict2items | rejectattr('value', 'equalto', '') | items2dict }}
+  when: acme_enabled | bool
+  no_log: true
+
+- name: Build the ACME account and validation payload
+  ansible.builtin.set_fact:
+    acme_base_payload:
+      mode: base
+      account_name: "{{ acme_account.name }}"
+      email: "{{ acme_account.email | default('') }}"
+      ca: "{{ acme_account.ca }}"
+      validation_name: "{{ acme_validation.name }}"
+      dns_provider: "{{ acme_validation.dns_service }}"
+      dns_sleep: "{{ acme_validation.dns_sleep | int }}"
+      credential_fields: "{{ acme_validation_credential_fields }}"
+      action_name: "{{ acme_action_name }}"
+  when: acme_enabled | bool
+  no_log: true
+
+- name: Deploy the ACME configuration helper
+  ansible.builtin.command:
+    argv: "{{ acme_ssh_prefix + [acme_helper_install_remote] }}"
+  vars:
+    acme_helper_payload_b64: "{{ lookup('ansible.builtin.file', role_path ~ '/files/acme_configure.php') | b64encode }}"
+    acme_helper_install_remote: >-
+      sudo -n sh -c "mkdir -p /usr/local/lib/opnsense-iac;
+      echo '{{ acme_helper_payload_b64 }}' | openssl base64 -d -A
+      > {{ acme_helper_path }}.new; chmod 0700 {{ acme_helper_path }}.new;
+      if cmp -s {{ acme_helper_path }}.new {{ acme_helper_path }} 2>/dev/null;
+      then rm -f {{ acme_helper_path }}.new; echo unchanged;
+      else mv {{ acme_helper_path }}.new {{ acme_helper_path }}; echo changed; fi"
+  register: acme_helper_install
+  changed_when: acme_helper_install.stdout | trim == 'changed'
+  delegate_to: localhost
+  when:
+    - acme_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: Ensure the ACME account and DNS-01 validation
+  ansible.builtin.command:
+    argv: "{{ acme_ssh_prefix + ['sudo', '-n', '/usr/local/bin/php', acme_helper_path] }}"
+    stdin: "{{ acme_base_payload | to_json }}"
+  register: acme_base_result
+  changed_when: (acme_base_result.stdout | from_json).changed | default(false)
+  delegate_to: localhost
+  when:
+    - acme_enabled | bool
+    - not (ansible_check_mode | default(false))
+  no_log: true
+
+- name: Reconfigure the ACME Client service
+  oxlorg.opnsense.raw:
+    module: acmeclient
+    controller: service
+    command: reconfigure
+    action: post
+  changed_when: false
+  when:
+    - acme_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: Ensure the ACME automatic renewal cron job
+  oxlorg.opnsense.raw:
+    module: acmeclient
+    controller: settings
+    command: fetch_cron_integration
+    action: post
+  changed_when: false
+  when:
+    - acme_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: Ensure the declared ACME certificates
+  ansible.builtin.include_tasks: certificate.yml
+  loop: "{{ acme_certificates }}"
+  loop_control:
+    loop_var: acme_cert
+    label: "{{ acme_cert.name }}"
+  when:
+    - acme_enabled | bool
+    - not (ansible_check_mode | default(false))

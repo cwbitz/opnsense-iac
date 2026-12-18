@@ -69,6 +69,7 @@
         - syslog
         - vnstat
         - node_exporter
+        - monit
       register: preflight_services
       failed_when: false
       changed_when: false

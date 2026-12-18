@@ -6,129 +6,68 @@
     fail_msg: "shaper.enabled is false; skipping the queue setup."
     quiet: true
 
-- name: Create the WAN download pipe
+- name: Ensure the TrafficShaper pipes
   oxlorg.opnsense.shaper_pipe:
-    description: WAN_DOWN
-    bandwidth: "{{ shaper_download_mbps }}"
-    bandwidth_metric: Mbit
-    scheduler: "{{ shaper_wan.scheduler }}"
-    mask: dst-ip
-    codel_enable: true
-    codel_ecn_enable: true
-    codel_target: "{{ shaper_wan.codel_target }}"
-    codel_interval: "{{ shaper_wan.codel_interval }}"
-    fqcodel_limit: "{{ shaper_wan.fqcodel_limit }}"
-    fqcodel_flows: "{{ shaper_wan.fqcodel_flows }}"
-    fqcodel_quantum: "{{ shaper_wan.fqcodel_quantum }}"
+    description: "{{ item.description }}"
+    bandwidth: "{{ item.bandwidth }}"
+    bandwidth_metric: "{{ item.bandwidthMetric | default('Mbit') }}"
+    queue: "{{ item.queue | default(omit) }}"
+    mask: "{{ item.mask | default('none') }}"
+    buckets: "{{ item.buckets | default(omit) }}"
+    scheduler: "{{ item.scheduler | default('fq_codel') }}"
+    codel_enable: "{{ item.codel_enable | default(false) }}"
+    codel_ecn_enable: "{{ item.codel_ecn_enable | default(false) }}"
+    codel_target: "{{ item.codel_target | default(omit) }}"
+    codel_interval: "{{ item.codel_interval | default(omit) }}"
+    fqcodel_quantum: "{{ item.fqcodel_quantum | default(omit) }}"
+    fqcodel_limit: "{{ item.fqcodel_limit | default(omit) }}"
+    fqcodel_flows: "{{ item.fqcodel_flows | default(omit) }}"
+    pie_enable: "{{ item.pie_enable | default(false) }}"
+    delay: "{{ item.delay | default(omit) }}"
     reload: false
-  register: shaper_down_pipe
+  loop: "{{ shaper_pipes }}"
+  loop_control:
+    label: "{{ item.description }}"
+  when: item.enabled | default(true) | bool
+  register: shaper_pipe_results
 
-- name: Create the WAN upload pipe
-  oxlorg.opnsense.shaper_pipe:
-    description: WAN_UP
-    bandwidth: "{{ shaper_upload_mbps }}"
-    bandwidth_metric: Mbit
-    scheduler: "{{ shaper_wan.scheduler }}"
-    mask: src-ip
-    codel_enable: true
-    codel_ecn_enable: true
-    codel_target: "{{ shaper_wan.codel_target }}"
-    codel_interval: "{{ shaper_wan.codel_interval }}"
-    fqcodel_limit: "{{ shaper_wan.fqcodel_limit }}"
-    fqcodel_flows: "{{ shaper_wan.fqcodel_flows }}"
-    fqcodel_quantum: "{{ shaper_wan.fqcodel_quantum }}"
-    reload: false
-  register: shaper_up_pipe
-
-- name: Match download traffic to the WAN pipe
+- name: Ensure the TrafficShaper rules
   oxlorg.opnsense.shaper_rule:
-    description: WAN_DOWN
-    target_pipe: WAN_DOWN
-    interface: "{{ network_wan.interface_id }}"
-    direction: in
-    protocol: ip
-    source_net:
-      - any
-    destination_net:
-      - any
-    sequence: 10
+    description: "{{ item.description }}"
+    target_pipe: "{{ item.target }}"
+    sequence: "{{ item.sequence }}"
+    interface: "{{ item.interface }}"
+    interface2: "{{ item.interface2 | default(omit) }}"
+    protocol: "{{ item.proto | default('ip') }}"
+    max_packet_length: "{{ item.iplen | default(omit) }}"
+    source_invert: "{{ item.source_not | default(false) }}"
+    source_net: "{{ ([item.source] if item.source is string else item.source) | default(['any']) }}"
+    source_port: "{{ item.src_port | default('any') }}"
+    destination_invert: "{{ item.destination_not | default(false) }}"
+    destination_net: "{{ ([item.destination] if item.destination is string else item.destination) | default(['any']) }}"
+    destination_port: "{{ item.dst_port | default('any') }}"
+    dscp: "{{ item.dscp | default(omit) }}"
+    direction: "{{ item.direction | default(omit) }}"
     reload: false
-  register: shaper_down_rule
-
-- name: Match upload traffic to the WAN pipe
-  oxlorg.opnsense.shaper_rule:
-    description: WAN_UP
-    target_pipe: WAN_UP
-    interface: "{{ network_wan.interface_id }}"
-    direction: out
-    protocol: ip
-    source_net:
-      - any
-    destination_net:
-      - any
-    sequence: 20
-    reload: false
-  register: shaper_up_rule
-
-- name: Create the guest download pipe
-  oxlorg.opnsense.shaper_pipe:
-    description: GUEST_DOWN
-    bandwidth: "{{ (shaper_guest.download_mbps | float * shaper_guest.shaping_factor | float) | int }}"
-    bandwidth_metric: Mbit
-    scheduler: fq_codel
-    mask: dst-ip
-    codel_enable: true
-    reload: false
-  when: shaper_guest.enabled | bool
-  register: shaper_guest_down
-
-- name: Create the guest upload pipe
-  oxlorg.opnsense.shaper_pipe:
-    description: GUEST_UP
-    bandwidth: "{{ (shaper_guest.upload_mbps | float * shaper_guest.shaping_factor | float) | int }}"
-    bandwidth_metric: Mbit
-    scheduler: fq_codel
-    mask: src-ip
-    codel_enable: true
-    reload: false
-  when: shaper_guest.enabled | bool
-  register: shaper_guest_up
-
-- name: Match guest traffic to the guest pipes
-  oxlorg.opnsense.shaper_rule:
-    description: "GUEST_{{ item.direction | upper }}"
-    target_pipe: "GUEST_{{ item.direction | upper }}"
-    interface: "{{ network_interfaces.guest.interface_id }}"
-    direction: "{{ item.direction }}"
-    protocol: ip
-    source_net:
-      - any
-    destination_net:
-      - any
-    sequence: "{{ 30 if item.direction == 'in' else 40 }}"
-    reload: false
-  loop:
-    - {direction: in}
-    - {direction: out}
-  when: shaper_guest.enabled | bool
-  register: shaper_guest_rules
+  loop: "{{ shaper_rules }}"
+  loop_control:
+    label: "{{ item.description }}"
+  when: item.enabled | default(true) | bool
+  register: shaper_rule_results
 
 - name: Apply the shaper changes once
   oxlorg.opnsense.reload:
     target: shaper
   when: >-
-    (shaper_down_pipe | default({'changed': false})).changed or
-    (shaper_up_pipe | default({'changed': false})).changed or
-    (shaper_down_rule | default({'changed': false})).changed or
-    (shaper_up_rule | default({'changed': false})).changed or
-    (shaper_guest_down | default({'changed': false})).changed or
-    (shaper_guest_up | default({'changed': false})).changed or
-    (shaper_guest_rules | default({'changed': false})).changed
+    (shaper_pipe_results.results | default([])
+     | selectattr('changed') | list | length > 0) or
+    (shaper_rule_results.results | default([])
+     | selectattr('changed') | list | length > 0)
 
 - name: Report the shaper and PPPoE overhead
   ansible.builtin.debug:
     msg:
-      - "WAN download: {{ shaper_download_mbps }} Mbit (FQ-CoDel, dst-ip mask)"
-      - "WAN upload: {{ shaper_upload_mbps }} Mbit (FQ-CoDel, src-ip mask)"
-      - "PPPoE MTU/MSS: {{ shaper_wan.mtu }}/{{ network_wan.mss }}; overhead {{ shaper_wan.overhead_bytes }} bytes"
+      - "pipes: {{ shaper_pipes | map(attribute='description') | list | join(', ') }}"
+      - "rules: {{ shaper_rules | map(attribute='description') | list | join(', ') }}"
+      - "PPPoE MTU/MSS: {{ network_wan.mtu }}/{{ network_wan.mss }}"
       - "CAKE per-host isolation, ACK filter and Diffserv tins are not reproduced; see docs/shaper.md"

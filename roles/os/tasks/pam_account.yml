@@ -1,0 +1,46 @@
+---
+- name: "PAM | Read the current hash for {{ os_pam_user }}"
+  ansible.builtin.command:
+    argv: "{{ os_ssh_prefix + ['sudo', '-n', 'pw', 'usershow', '-n', os_pam_user] }}"
+  register: os_pam_entry
+  changed_when: false
+  failed_when: false
+  no_log: true
+  delegate_to: localhost
+
+- name: "PAM | Check whether the configured password already matches"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -c
+      - |
+        import crypt, sys
+        h = sys.argv[1]
+        sys.exit(0 if h.startswith('$') and crypt.crypt(sys.stdin.read().strip(), h) == h else 1)
+      - "{{ (os_pam_entry.stdout | default('')).split(':')[1] | default('') }}"
+    stdin: "{{ os_pam_password }}"
+  register: os_pam_check
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - os_pam_entry.rc | default(1) == 0
+    - (os_pam_entry.stdout | default('')).split(':') | length > 1
+
+- name: "PAM | Hash the configured password for {{ os_pam_user }}"
+  ansible.builtin.command:
+    argv: [openssl, passwd, -6, -stdin]
+    stdin: "{{ os_pam_password }}"
+  register: os_pam_hash
+  changed_when: false
+  no_log: true
+  when: os_pam_check.rc | default(1) != 0
+
+- name: "PAM | Set the OS password for {{ os_pam_user }}"
+  ansible.builtin.command:
+    argv: "{{ os_ssh_prefix + ['sudo', '-n', 'pw', 'usermod', '-n', os_pam_user, '-H', '0'] }}"
+    stdin: "{{ os_pam_hash.stdout }}"
+  when: os_pam_check.rc | default(1) != 0
+  changed_when: true
+  no_log: true
+  delegate_to: localhost

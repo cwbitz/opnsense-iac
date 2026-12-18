@@ -1,0 +1,209 @@
+---
+- name: Require the iac SSH key for Monit notification files
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      Monit notification files are deployed over SSH; set users.iac.ssh.private_key.
+    quiet: true
+
+- name: Build the iac SSH prefix for Monit notification files
+  ansible.builtin.set_fact:
+    monit_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+
+- name: Read the deployed Monit notification script
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'cat', monit_notify_path] }}"
+  register: monit_script_current
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+
+- name: Ensure the Monit notification script
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + [monit_script_remote] }}"
+  vars:
+    monit_script_remote: >-
+      sudo -n sh -c "echo '{{ lookup('ansible.builtin.file', role_path ~ '/files/monit-ntfy.sh') | b64encode }}'
+      | openssl base64 -d -A > {{ monit_notify_path }};
+      chmod 0755 {{ monit_notify_path }}"
+  when: >-
+    monit_ntfy_enabled | bool and
+    (monit_script_current.stdout | default('') | trim
+     != lookup('ansible.builtin.file', role_path ~ '/files/monit-ntfy.sh') | trim)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Remove the Monit notification script when ntfy is disabled
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'rm', '-f', monit_notify_path] }}"
+  when:
+    - not (monit_ntfy_enabled | bool)
+    - (monit_script_current.stdout | default('') | length) > 0
+  changed_when: true
+  delegate_to: localhost
+
+- name: Build the desired Monit notification environment
+  ansible.builtin.set_fact:
+    monit_ntfy_env: |
+      MONIT_NTFY_URL_B64='{{ monit_ntfy_url | b64encode }}'
+      MONIT_NTFY_USER_B64='{{ monit_ntfy.username | b64encode }}'
+      MONIT_NTFY_PASSWORD_B64='{{ vault_ntfy_admin_password | default('') | b64encode }}'
+  no_log: true
+  when: monit_ntfy_enabled | bool
+
+- name: Read the deployed Monit notification environment
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'cat', monit_env_path] }}"
+  register: monit_env_current
+  changed_when: false
+  failed_when: false
+  no_log: true
+  delegate_to: localhost
+
+- name: Ensure the Monit notification environment
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + [monit_env_remote] }}"
+  vars:
+    monit_env_remote: >-
+      sudo -n sh -c "echo '{{ monit_ntfy_env | b64encode }}'
+      | openssl base64 -d -A > {{ monit_env_path }};
+      chmod 0600 {{ monit_env_path }}"
+  when:
+    - monit_ntfy_enabled | bool
+    - monit_env_current.stdout | default('') | trim != monit_ntfy_env | trim
+  changed_when: true
+  no_log: true
+  delegate_to: localhost
+
+- name: Remove the Monit notification environment when ntfy is disabled
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'rm', '-f', monit_env_path] }}"
+  when:
+    - not (monit_ntfy_enabled | bool)
+    - monit_env_current.stdout | default('') | length > 0
+  changed_when: true
+  no_log: true
+  delegate_to: localhost
+
+- name: Ensure the Monit tests
+  oxlorg.opnsense.monit_test:
+    name: "{{ item.name }}"
+    type: "{{ item.type }}"
+    condition: "{{ item.condition }}"
+    action: "{{ item.action }}"
+    path: "{{ item.path | default(omit) }}"
+    state: present
+    reload: false
+  loop: "{{ monit_tests }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: monit_test_results
+
+- name: Ensure the Monit services
+  oxlorg.opnsense.monit_service:
+    name: "{{ item.name }}"
+    description: "{{ item.description | default('') }}"
+    type: "{{ item.type }}"
+    pidfile: "{{ item.pidfile | default(omit) }}"
+    path: "{{ item.path | default(omit) }}"
+    interface: "{{ item.interface | default(omit) }}"
+    start: "{{ item.start | default(omit) }}"
+    stop: "{{ item.stop | default(omit) }}"
+    tests: >-
+      {{ item.tests if item.tests is defined else
+         (['ServiceDownNotify'] +
+          (['ServiceDown', 'RestartLimit'] if item.restart | default(true) | bool else [])) }}
+    enabled: true
+    state: present
+    reload: false
+  loop: "{{ monit_services }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: monit_service_results
+
+- name: Read the Monit general settings
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: settings
+    command: get
+    action: get
+  register: monit_general_current
+  changed_when: false
+
+- name: Derive the desired Monit general settings
+  ansible.builtin.set_fact:
+    monit_general_desired:
+      enabled: "1"
+      interval: "{{ monit_cfg.general.interval | int | string }}"
+      startdelay: "{{ monit_cfg.general.startdelay | int | string }}"
+
+- name: Compare the current Monit general settings with the plan
+  ansible.builtin.set_fact:
+    monit_general_matches: >-
+      {{ (monit_general_current.response.monit.general.enabled | default('0')) == monit_general_desired.enabled and
+         (monit_general_current.response.monit.general.interval | default('')) == monit_general_desired.interval and
+         (monit_general_current.response.monit.general.startdelay | default('')) == monit_general_desired.startdelay }}
+
+- name: Configure the Monit general settings
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: settings
+    command: set
+    action: post
+    data:
+      monit:
+        general: "{{ monit_general_desired }}"
+  when: not (monit_general_matches | bool)
+  register: monit_general_set
+
+- name: Read the Monit service status
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: service
+    command: status
+    action: get
+  register: monit_status
+  changed_when: false
+
+- name: Reconfigure Monit
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: service
+    command: reconfigure
+    action: post
+  when: >-
+    (monit_test_results.results | default([]) | selectattr('changed') | list | length > 0) or
+    (monit_service_results.results | default([]) | selectattr('changed') | list | length > 0) or
+    (monit_general_set.changed | default(false)) or
+    (monit_status | default({}, true)).get('response', {}).get('status', '') != 'running'
+  changed_when: false
+
+- name: Read the Monit service status after reconfigure
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: service
+    command: status
+    action: get
+  register: monit_status_after
+  changed_when: false
+
+- name: Start the Monit service when it is still stopped
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: service
+    command: start
+    action: post
+  when: >-
+    (monit_status_after | default({}, true)).get('response', {}).get('status', '') != 'running'
+  changed_when: false
