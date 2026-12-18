@@ -7,10 +7,10 @@ These rules are specific to this repository. The cross-project conventions in
 
 - This repository manages the **OPNsense main router only**.
 - `ap-1` (wireless) belongs to `../openwrt-iac`.
-- External_proxy (`honk-prod-1`) runs in a separate VM. Do **not** add external_proxy/dae
-  installation, configuration or subscription logic here. This project owns
-  only the OPNsense side: the transit VLAN, the gateway and the policy-routing
-  rules.
+- The proxy runs on a separate host managed outside this repository. Do **not**
+  add proxy installation, configuration or subscription logic here. This project
+  owns only the OPNsense side: the transit VLAN, the gateway and the
+  policy-routing rules.
 - The target is OPNsense **26.7.11** on the Intel N100 (FreeBSD 15.x).
 
 ## API and SSH contract
@@ -67,6 +67,20 @@ These rules are specific to this repository. The cross-project conventions in
   comment describing the removed concept behind.
 - When a slice or knob is retired, remove its role code, variables, docs and
   example entries in the same change.
+- OPNsense-backed operator keys use the exact raw `config.xml` field names
+  and the original XML tree hierarchy (for example `dnsmasq.dhcp.domain`,
+  `dnsmasq.dhcp_ranges[].start_addr`, `dnsmasq.hosts[].hwaddr`,
+  `unbound.general.active_interface`, `unbound.dnsbl.blocklist[].address`,
+  `unbound.hosts.host[].rr` / `.server`, and
+  `syslog.destinations.destination[].hostname`). Do not use collection module
+  argument aliases or flattened module-layer names. Keep only structural
+  containers, enable gates, cross-resource derivations and project-only
+  controls (for example `firewall.policy_routing`, `firewall.checks`,
+  `monit.thresholds`, `unbound.cron`, `users`) outside that rule, and document
+  every extension. YAML knobs use native booleans (`true`/`false`) by
+  convention; Ansible `type='bool'` arguments also accept `0`/`1`, which are
+  the raw XML wire values, but examples stay native and roles serialize `0`/`1`
+  when writing XML/API payloads.
 
 ## Version control
 

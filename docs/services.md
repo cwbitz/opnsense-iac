@@ -3,146 +3,466 @@
 Each section maps one OPNsense subsystem to its role and knobs. The
 authoritative "what replaced what" table is [service-map.md](service-map.md).
 
-## DHCP — Kea
+## Dnsmasq DHCP and local DNS
 
-OPNsense 26.x uses **Kea** as the DHCP server; dnsmasq is not enabled. The
-`dhcp` role configures:
+OPNsense's DHCP server and local DHCP DNS are provided by **Dnsmasq** on
+port 53053; **Unbound** remains the only recursive resolver on port 53. The
+operator keys mirror the raw OPNsense Dnsmasq XML model: `dnsmasq.enable`,
+`dnsmasq.port`, `dnsmasq.dhcp.{fqdn,domain,local,authoritative,default_fw_rules,enable_ra,host_ping}`,
+`dnsmasq.dhcp_ranges` and `dnsmasq.hosts`. In particular `dnsmasq.no_hosts`,
+`dnsmasq.no_resolv` and `dnsmasq.no_private_reverse` are the raw inverted
+fields for reading `/etc/hosts`, using `/etc/resolv.conf` and forwarding
+private reverse lookups; the role maps them to the collection's module
+arguments when it calls the API.
 
-- `dhcp_general` — the enabled listen interfaces, socket type, lease lifetime
-  and automatic firewall rules (off; the firewall slice owns the policy);
-- `dhcp_subnet` — one IPv4 subnet per `dhcp.vlans` entry, with the gateway,
-  DNS, domain, search list, NTP servers and pool from
-  `dhcp.pools.<vlan>`;
-- `dhcp_reservation` — the static mappings; `vlan` is resolved to the subnet
-  so the CIDR is declared once.
+- `dnsmasq.dhcp_ranges` — one IPv4 range per entry, using the raw fields
+  `description`, `interface` (logical interface id such as `lan` or `opt1`),
+  `start_addr`, `end_addr`, `lease_time`, `domain_type`, `domain` and
+  `nosync` (`sync` is its inverted module argument). Ranges absent from the
+  plan are removed;
+- `dnsmasq.hosts` — the static DHCP reservations using raw `descr`, `host`,
+  `domain`, `local`, `ip`, `hwaddr` (and optional raw `cnames`, `client_id`,
+  `lease_time`, `ignore`, `set_tag`, `comments`, `aliases`). Entries absent
+  from the plan are removed. Dnsmasq serves each reservation's A and PTR
+  immediately, before a lease is active, and serves dynamic leases and their
+  PTR records natively from the lease table;
+- `dnsmasq.dhcp.host_ping` is exposed directly as a raw knob (the collection
+  module does not expose it); it stays `false` on the reference host, so
+  Dnsmasq does not ping-probe an unused address before offering it;
+- `dnsmasq_option` — the RFC 8910 Captive Portal API option (DHCP option 114)
+  on the captive portal VLAN interface when `captiveportal` is enabled with a
+  `servername`. The option value is `captiveportal_captive_api_url`.
 
-Each VLAN advertises its own domain (`lan.internal`, `kid.internal`, …) and
-the matching search domain, mirroring the OpenWrt dnsmasq `option domain`
-and `dhcp_option 15`. `dhcp.domain` is the base suffix (`internal`).
+Each VLAN range sets its own domain (`lan.internal`, `kid.internal`, …),
+mirroring the OpenWrt dnsmasq `option domain` / `dhcp_option 15`. The base
+suffix is `dnsmasq.dhcp.domain` (normally `system.domain`, `internal`); the
+derived `network_vlan_domains` map is the single `<vlan>.<system.domain>`
+source used by the ranges and validation. The role derives the Unbound local
+forwarders from the plan: the base domain (`internal`) plus one reverse zone
+per range VLAN (`10.0.10.in-addr.arpa`, …), all forwarded to
+`127.0.0.1:53053`. Because the `internal` forwarder catches every local name,
+unknown `.internal` names return NXDOMAIN from Dnsmasq instead of leaking to
+the proxy-side upstream resolver.
 
-Stateful DHCPv6 is intentionally not configured. The pinned collection still
-rejects `dhcp_subnet` with `ipv: 6`, and `../openwrt-iac` also sets
-`dhcpv6 disabled` on every interface; IPv6 addressing is RA/SLAAC plus the
-tracked DHCPv6-PD prefix. The `dhcp.ipv6.enabled` knob stays false and the
-IPv6 subnet task is skipped.
+Stateful DHCPv6 is intentionally not configured: the ranges are IPv4, and
+`../openwrt-iac` also sets `dhcpv6 disabled` on every interface; IPv6
+addressing is RA/SLAAC plus the tracked DHCPv6-PD prefix.
 
-dnsmasq is not enabled. It would combine a small DNS forwarder with DHCP, but
-this topology already uses Unbound for DNSSEC, DNSBL, ACLs and local zones;
-Kea provides the pools, reservations, options and lease lifecycle the VLAN
-plan needs. Running both would duplicate DNS and split the DHCP source of
-truth.
-
-`dhcp.dns_servers: []` means the VLAN's router address is offered. The local
-service zone (`dns.local_zone.fqdn`, for example `lan.example.com`) is
+The local service zone (`unbound.hosts.host` wildcard entry, for example
+`hostname: "*"`, `domain: lan.example.com`, `rr: A`, `server: ...`) is
 served by Unbound, so clients get the internal service name without a second
 resolver. The record is authoritative for A and returns authoritative NODATA
 for AAAA; the whole parent domain is not claimed.
 
 The OpenWrt dnsmasq static hosts are served by Unbound host overrides
-(`dns.hosts`); the Kea reservations cover only the DHCP clients that need a
-fixed lease (HA, printer, workstation, laptop, Apple TV, TV). The committed
-example uses locally administered placeholder MACs; the real host copy carries
-the actual MACs. Static infrastructure names (the router, AP, PVE, storage,
-docker, the proxy VM and the dev VMs) do not need a Kea reservation because
-their addresses are outside the dynamic pools.
+(`unbound.hosts.host`); the Dnsmasq reservations cover only the DHCP clients
+that need a fixed lease (for example HA, printer, workstation, laptop, Apple
+TV and TV). The committed example uses locally administered placeholder MACs;
+the real host copy carries the actual MACs. Static infrastructure names (the
+router, AP, PVE, storage, docker, proxy VM and dev VMs) use Unbound host
+overrides or their own addresses instead of DHCP reservations.
 
-Validation: pools must be inside the VLAN subnet, start ≤ end, MACs valid,
-reservations inside their subnet, and every `dhcp.vlans` entry must be an
-enabled VLAN.
+The `dnsmasq` role also disables the Kea DHCPv4 server and the Kea DDNS agent
+if they are enabled, so Dnsmasq is the sole DHCP server and no competing DHCP
+or DDNS configuration remains active.
 
-## DNS — Unbound and DNSBL
+Validation: each range must name a declared logical interface, its start and
+end addresses must be inside that VLAN's subnet with start ≤ end, and its
+`<vlan>.<system.domain>` domain must match the interface's VLAN; each
+reservation's host and domain must be valid, its addresses must belong to the
+matching VLAN subnet with no duplicate IP or MAC, and its hardware addresses
+must be valid MACs. Range and reservation descriptions must be unique.
 
-`unbound_general` configures the resolver: port 53, all interfaces, DNSSEC,
-DHCP lease and static-mapping registration, cache flush and the local zone
-type. `local_zone_type: static` makes the `internal` zone authoritative, so a
-missing name returns local NXDOMAIN instead of an upstream `REFUSED`.
-`unbound_host` serves the local service zone (`dns.local_zone.fqdn` →
-`address`) and every static host in `dns.hosts` (the OpenWrt dnsmasq `hosts`
-list: router, AP, PVE, workstation, storage, docker, proxy VM, dev VMs).
-Static names therefore need no DHCP reservation.
+## Unbound DNS and DNSBL
 
-The local service zone is the exact FQDN (`lan.example.com`), not the
-whole `example.com` parent. A and AAAA queries for that name are answered
-locally; an unknown sibling such as `foo.example.com` still follows normal
-recursion. With `dns.local_zone.wildcard: true`, every
-`*.<fqdn>` name (for example `nextcloud.lan.example.com`) resolves to
-the same address, with authoritative AAAA NODATA. This is the OPNsense
-equivalent of the OpenWrt dnsmasq `address=/lan.example.com/…` rule
-and is what serves the Docker services behind `*.lan.example.com`.
+The operator keys mirror the raw `OPNsense/unboundplus` XML tree:
+`unbound.general.*`, `unbound.advanced.logqueries`, `unbound.acls`,
+`unbound.dnsbl.blocklist`, `unbound.hosts.host` and `unbound.dots.dot`.
 
-The AdGuard Home replacement is **Services → Unbound DNS → Blocklists**:
+`unbound.general` configures the resolver: `enabled`, `port`, `stats`,
+`active_interface`, `dnssec`, `dns64`, `regdhcp: false`,
+`regdhcpstatic: false`, `noreglladdr6: true`, `noregrecords: true`,
+`cacheflush: true`, `local_zone_type: transparent` and
+`outgoing_interface`. `regdhcp: false` and `regdhcpstatic: false` keep Unbound
+from registering Kea leases: Dnsmasq serves the DHCP leases and reservations
+natively. `local_zone_type: transparent` is required because OPNsense always
+emits `local-zone: "<system.domain>" <local_zone_type>` (`internal`): a
+`static` local zone answers NXDOMAIN for every name under `internal` and
+shadows the local forwarders to Dnsmasq. With `transparent`, Unbound answers
+the static local data first, forwards the local `internal` domain and the
+reverse zones to Dnsmasq on `127.0.0.1:53053`, and keeps the proxy-side
+catch-all forwarder for public names.
 
-- predefined providers (`oisd0`/`oisd1`/`oisd2`, `hgz001`…`hgz022`, `ag`,
-  `el`, `ep`, `nac`, `sb`, `yy`) and optional custom download URLs;
-- custom allow/block/wildcard lists per policy;
-- per-source-net policies: the `strict` policy applies the larger lists to
-  `kid` and `guest`; `lan`/`prod` use the default policy;
-- NXDOMAIN or redirect to `0.0.0.0` (`dns.blocklists.nxdomain` /
-  `address`);
+`unbound.hosts.host` serves every static host row using raw fields `enabled`,
+`hostname`, `domain`, `rr` (`A`, `AAAA`, `MX`, `TXT`), `server`, `mxprio`,
+`mx`, `ttl`, `txtdata`, `addptr` and `description` (the OpenWrt dnsmasq
+`hosts` list: AP, PVE, workstation, storage, docker, proxy VM, dev VMs and the
+wildcard service endpoint). Static names therefore need no DHCP reservation.
+The pinned `oxlorg.opnsense.unbound_host` module has no `addptr` field and the
+collection name changes are translated in the role; the flag is aligned
+through the raw `set_host_override/<uuid>` API.
+
+The local service zone is an explicit wildcard host row in
+`unbound.hosts.host`: `hostname: "*"`, `domain: lan.example.com`,
+`rr: A`, `server: ...`; every `*.<fqdn>` name (for example
+`nextcloud.lan.example.com`) resolves to the same address, with
+authoritative AAAA NODATA. The parent domain is not claimed. This is the
+OPNsense equivalent of the OpenWrt dnsmasq
+`address=/lan.example.com/…` rule and is what serves the Docker
+services behind `*.lan.example.com`.
+
+The role does not create per-VLAN router host overrides.
+`unbound.hosts.host` is the explicit static host list; the retired
+`Router on <vlan> VLAN` overrides are removed during convergence.
+`unbound.general.noregrecords: true` suppresses the automatic
+`<system_hostname>.<system_domain>` / short `<system_hostname>` records and
+automatic system PTRs for all active interfaces. The explicit
+`unbound.hosts.host` entry `router-1.internal -> 192.0.2.1` preserves the
+canonical router A and PTR.
+
+Unbound host overrides add one PTR per IP: OPNsense keeps a `$ptr_records`
+set and logs `PTR record already exists for ...` when a later host override
+uses an IP that already has a PTR. The role therefore sets each host entry's
+`addptr` explicitly: canonical names keep `addptr: true`
+(`router-1.internal`, `portal.example.com`, `docker-1.prod.internal`,
+…), while aliases such as `ntopng.example.com` and the wildcard service
+endpoint use `addptr: false`. Best practice is one canonical name per IP with
+PTR enabled; other names are aliases or A-only records.
+
+Dynamic lease and reservation records are handled by the official Dnsmasq
+DHCP+DNS connector: Dnsmasq owns `dnsmasq.hosts` and its lease table, and
+Unbound forwards local zones to it. No lease-file crawler or Kea-to-Unbound
+sync script is used; Kea and its DDNS agent stay disabled.
+
+The AdGuard Home replacement is **Services → Unbound DNS → Blocklists**. The
+operator policy list mirrors the raw XML tree under
+`unbound.dnsbl.blocklist`:
+
+- each entry is `enabled`, `description`, `type` (predefined provider list
+  `oisd0`/`oisd1`/`oisd2`, `hgz001`…`hgz022`, `ag`, `el`, `ep`, `nac`, `sb`,
+  `yy`, or custom `lists` URLs), `allowlists`, `blocklists`, `wildcards`;
+- per-source-net policies use raw `source_nets` CIDRs (the `strict` policy
+  applies the larger lists to the `kid` and `guest` subnets; `lan`/`prod` use
+  the default policy);
+- NXDOMAIN or redirect to the configured IPv4 address per policy
+  (`unbound.dnsbl.blocklist[].nxdomain` / `.address`, default `false` /
+  `0.0.0.0`);
 - the AdGuard allowlist: the current AdGuard Home config has no user rules, so
-  `domains_allow` starts empty; add operator-specific exceptions in the real
-  host copy;
-- a daily `Update Unbound DNSBLs` cron job (`dns.cron`) and a follow-up
-  `unbound restart` at minute 20, because the list is loaded at resolver
-  start and the update alone does not make new entries active immediately;
-- an ACL that allows recursion only from the local VLANs.
+  `allowlists` starts empty; add operator-specific exceptions in the real host
+  copy;
+- a daily `Update Unbound DNSBLs` cron job (`unbound.cron`) at
+  `unbound.cron.minutes`/`unbound.cron.hours` and a follow-up
+  `unbound restart` at minute 20 of that hour, because the list is loaded at
+  resolver start and the update alone does not make new entries active
+  immediately;
+- an ACL under `unbound.acls` (`default_action` plus `acl[]` rows with raw
+  `name`, `action`, `networks`; an empty `networks` list derives the local VLAN
+  networks) that allows recursion only from the local VLANs.
 
 There is **no official AdGuard Home plugin**. If the operator explicitly
 needs its per-query UI, the community `os-adguardhome-maxit` package can be
-installed from the third-party repository, but it is unsupported and must
-keep the same per-VLAN policy. It is not part of the default convergence.
+installed from the third-party repository, but it is unsupported and must keep
+the same per-VLAN policy. It is not part of the default convergence.
 
-Query logging is off by default (`logs.query_logging: false`); enable it only
-for reporting and cap retention on the receiver.
+### Proxy-side resolution
 
-## Captive portal — built-in
+Direct recursion cannot resolve censored names: the ISP path returns altered
+answers and DNSSEC rejects them, so `www.youtube.com`, `steamcommunity.com` or
+`www.facebook.com` answer `SERVFAIL` while domestic names resolve normally. The
+fw4 design forwarded the resolver to the DNS service on the proxy host (the
+xproxy transit peer, port 53535); the OPNsense equivalent is Unbound's
+catch-all forwarder entry in `unbound.dots.dot` with an empty `domain` and
+`port: 53535`, targeting that peer. An empty `server` derives the xproxy
+transit peer; the entry is effective only while `network.xproxy.enabled` is
+true. The role keeps the local DHCP forwarders as extra `dots.dot` entries
+generated from the Dnsmasq plan.
 
-openNDS is Linux-only and unavailable. The `portal` role creates a built-in
-Captive Portal zone on the `guest` VLAN:
+The proxy host's DNS service owns its upstream split: domestic names resolve
+through the direct resolver, every other name through the proxy path, and the
+local suffixes (`internal`, `lan`, `home.arpa`, ...) back to the router. Unbound
+keeps its local zones, host overrides and DNSBL ahead of the forwarder. With
+the proxy off (or the catch-all entry disabled) the entry is removed and
+Unbound falls back to direct recursion, which resolves domestic names and
+returns `SERVFAIL` for the censored set again.
 
-- splash-only (no auth servers) with `hardtimeout: 1440` minutes and the
-  configured idle timeout;
-- a per-zone template/certificate once the operator adds one
-  (`portal.zone.template` / `certificate`);
+DNSSEC validation is off (`unbound.general.dnssec: false`), the same as the
+fw4 AdGuard (`enable_dnssec: false`): for unsigned delegations the proxy DNS
+service returns a NODATA answer without the NSEC3 proof, and Unbound's
+validator rejects forwarded answers it cannot prove insecure (`NSEC3s for the
+referral did not prove no DS` -> `SERVFAIL`). The upstream integrity comes
+from the DoH transports instead, and local zones stay authoritative.
+
+Query logging is off by default (`unbound.advanced.logqueries: false`). Enable
+it only for reporting; cap retention on the receiver.
+
+### mDNS repeater
+
+`mdns_repeater` installs `os-mdns-repeater`, enables the service on the
+selected VLAN interfaces and reconfigures it through the plugin's MVC API. The
+repeater bridges multicast DNS between subnets without routing unicast
+traffic; it is used so LAN clients can discover services (for example
+AirPrint printers) on the `iot` VLAN. The interface list is resolved through
+the VLAN plan (`lan` and `iot` map to the live OPNsense interface ids), must
+contain 2..5 distinct interfaces, and is applied together with an optional
+IPv4 blocklist of up to 16 client networks. Because the repeater uses normal
+UDP sockets to the IPv4 mDNS multicast group on port 5353, the firewall slice
+also allows UDP 5353 from each selected VLAN to the `MDNS` alias; without
+those rules the packets are dropped before the daemon can receive or repeat
+them. When disabled, the slice leaves the plugin unmanaged;
+`Services → mDNS Repeater` shows the live state.
+
+### ACME certificate
+
+`acme` installs the official `os-acme-client` plugin (`acme.sh` backend),
+enables its automatic renewal cron job, and configures one DNS-01 account,
+validation and a catalogue of certificates. The operator keys mirror the raw
+`OPNsense/AcmeClient` XML tree: `acme.settings.{enabled,autoRenewal,logLevel}`,
+`acme.accounts.account[]`, `acme.validations.validation[]` and
+`acme.certificates.certificate[]`. Credentials live only in the vault:
+`vault_acme_dns_api_key`, optional `vault_acme_dns_api_secret`,
+`vault_acme_dns_api_email` and `vault_acme_dns_api_account_id`.
+
+Account keys are `enabled`, `name`, `email` and `ca` (`letsencrypt`,
+`letsencrypt_test`, `zerossl`, ...). Validation keys are `enabled`, `name`,
+`method: dns01`, `http_service`, `tlsalpn_service`, `dns_service` (for example
+`dns_cf`, `dns_ali`, `dns_dp`, `dns_dgon`, `dns_aws`) and `dns_sleep` (seconds
+to wait after setting the TXT record, `0` = public DNS polling).
+
+Each `acme.certificates.certificate[]` entry uses the raw certificate fields:
+
+| Key | Meaning |
+| --- | --- |
+| `enabled` | whether the plugin manages/issues this certificate |
+| `name` | primary FQDN (the certificate `name`), required when enabled |
+| `altNames` | additional DNS SANs |
+| `account` | account `name` reference |
+| `validationMethod` | validation `name` reference |
+| `keyLength` | `key_2048`, `key_3072`, `key_4096`, `key_ec256`, `key_ec384` |
+| `renewInterval` | days between renewal attempts, 1..5000 |
+| `autoRenewal` | enable renewal for the certificate |
+
+Example:
+
+```yaml
+acme:
+  settings:
+    enabled: true
+    autoRenewal: true
+    logLevel: normal
+  accounts:
+    account:
+      - enabled: true
+        name: opnsense-iac
+        email: ""
+        ca: letsencrypt
+  validations:
+    validation:
+      - enabled: true
+        name: acme-dns01
+        method: dns01
+        http_service: opnsense
+        tlsalpn_service: acme
+        dns_service: dns_cf
+        dns_sleep: 0
+  certificates:
+    certificate:
+      - enabled: true
+        name: portal.example.com
+        altNames: []
+        account: opnsense-iac
+        validationMethod: acme-dns01
+        keyLength: key_ec256
+        renewInterval: 60
+        autoRenewal: true
+```
+
+The role supports the providers mapped in `roles/acme/vars/main.yml`;
+credentials map generically by provider (`vault_acme_dns_api_key` is the
+token/API key and `vault_acme_dns_api_secret` the paired secret when the
+provider needs one). It signs each enabled certificate through DNS-01, imports
+it into the trust store and attaches the captive portal restart automation only
+to the certificate selected by `captiveportal.zones.zone[].certificate`. A
+wildcard certificate (`name: "*.example.com"`) can be shared by the captive
+portal, ntopng HTTPS, and the operator-owned WebGUI certificate.
+
+Captive Portal binding is explicit through the certificate `name`:
+
+```yaml
+captiveportal:
+  zones:
+    zone:
+      - certificate: portal.example.com
+        servername: portal.example.com
+```
+
+`captiveportal.zones.zone[].certificate` selects the ACME certificate `name`;
+`servername` is optional (when empty it derives from the selected certificate's
+primary domain) but when set must match the certificate primary domain or one
+of its `altNames`. The role looks up the selected ACME certificate's Trust
+Store `certRefId` and writes it to OPNsense's internal
+`captiveportal.zones.zone[].certificate` field. Missing/unissued certificates
+or hostname mismatches fail before the zone is updated. The certificate must
+be publicly trusted for iOS/Android captive portal API checks. The portal
+domain must resolve to an address reachable by the guest before authentication
+(add an `unbound.hosts.host` override or internal A record when required).
+
+When the portal has a certificate, the `captiveportal` role patches OPNsense's
+upstream `lighttpd-zone.conf` template (backup saved as `.orig`) so HTTP
+clients that do not use the RFC 8910/8908 API still get the portal over HTTP
+on port 9000+zoneid, while the HTTPS portal/API on 8000+zoneid keeps the
+certificate. This gives older devices automatic HTTP fallback; the patched
+template fails loudly if an OPNsense upgrade changes the expected blocks.
+
+## Captive portal — built-in (voucher authentication)
+
+openNDS is Linux-only and unavailable. The `captiveportal` role creates a built-in
+Captive Portal zone on the `guest` VLAN and configures its voucher
+authenticator:
+
+- `captiveportal.voucher` creates a `Voucher` authentication server
+  (`name`, default `Vouchers`, `refid: vouchers`, `type: voucher`) in
+  `System → Access → Servers` using the legacy `system.authserver` config
+  (the REST API has no auth-server endpoint), with `simplePasswords: true`, an
+  8-character voucher code (`usernameLength: 8`) and `passwordLength: 0` for
+  passwordless single-code vouchers. Set `passwordLength` to a positive value to generate
+  username+password pairs instead (use the built-in two-field template or a
+  two-field custom template in that case);
+- the `Guest` zone authenticates with that server (`authservers: Vouchers`),
+  so the portal is no longer splash-only and guests must enter a voucher;
+- the managed `Voucher` template (`captiveportal.zones.zone[].template: Voucher`) is a
+  self-contained shadcn-style page with a system light/dark palette, an
+  explicit English/中文 selector, a terms dialog, and Account / Access code
+  tabs (the Account tab posts `user/password`, the Access code tab posts
+  `user=<code>, password=""`); after authentication it shows the shadcn
+  connected view with Online status, Start browsing, the 3-second countdown
+  and Disconnect, then navigates to the validated `redirurl`. When the portal
+  is opened directly with no `redirurl` (iOS does this when the Dnsmasq DHCP option 114
+  advertises the RFC 8908 Captive Portal API), the page falls back to a normal
+  platform landing page (`https://www.apple.com/` on Apple,
+  `https://www.google.com/` on Android, `https://www.microsoft.com/` on
+  Windows, `https://www.mozilla.org/` otherwise). It intentionally never
+  navigates to a captive-probe URL such as `captive.apple.com/hotspot-detect.html`:
+  that address is itself the literal “Success” page, so redirecting to it makes
+  the Success page pop up after login. The full navigation from Start browsing
+  or the countdown makes iOS re-query the RFC 8908 API (`captive:false`), close
+  the Captive Network Assistant and continue to a normal page. The voucher is saved in
+  `/conf/vouchers_vouchers.db` with hashed passwords only;
+- `captiveportal.local_auth.enabled` adds OPNsense's built-in `Local Database`
+  authentication server to the zone, so the Account tab works with local
+  username/password. It shares `config.xml` local users with the firewall GUI,
+  so create dedicated unprivileged users rather than reusing administrator
+  accounts. `captiveportal.local_auth.authEnforceGroup` restricts logins to one local
+  group; the group must already exist (the role fails when missing and never
+  creates or edits it). OPNsense's Voucher connector always returns
+  `groupAllowed=false`, so that option can only be combined with vouchers
+  disabled (validated before a run);
+- `concurrentlogins: true` allows the same voucher on multiple devices;
+  `roaming: true` and `captiveportal.hostwatch.general.enabled: true` keep IPv6/multi-IP clients
+  working;
+- `hardtimeout: 1440` minutes and `idletimeout: 60` minutes bound each
+  session; the voucher `validity` starts on first login and the optional
+  `expirytime` stops the voucher even while unused;
 - pre-auth allowed addresses (the walled garden) from
-  `portal.walled_garden.addresses` plus `portal.zone.allowed_addresses`;
-- allowed MACs for fixed devices;
-- roaming enabled (IPv6 roaming is covered by the same roaming switch) and
-  the zone rules generated by the portal (`disableRules: false`);
-- hostwatch is not required for a splash-only zone; use it only with an
-  authentication/voucher flow that needs per-host session tracking;
+  `captiveportal.walled_garden.addresses` plus
+  `captiveportal.zones.zone[].allowedAddresses`; allowed MACs in
+  `allowedMACAddresses`; and the portal's automatic firewall rules
+  (`disableRules: false`);
 - optional guest bandwidth through the `shaper` guest pipes.
 
-The zone is applied through the documented `captiveportal/settings/add_zone`
-/ `set_zone` endpoint because the collection has no portal module. The role
-reads the existing zone, compares the interface/timeouts/enabled state, and
-only then writes.
+The zone is applied through `captiveportal/settings/add_zone` / `set_zone`.
+The Hostwatch setting is managed through `hostdiscovery/settings` and its
+service through `hostdiscovery/service`. The auth server is written via the
+SSH PHP helper because the REST API does not expose it; the role reads back
+its idempotent `changed`/`unchanged` result and never rewrites an existing
+refid (the refid names the voucher SQLite database).
+
+Create vouchers in **Services → Captive Portal → Vouchers** after the server
+is configured: choose Validity (for example `1 day`), Expires in (`never` or
+a cutoff), Number of vouchers and a Groupname, then click Generate. With
+`password_length: 0` the Voucher column is the single code the guest types on
+the portal; the CSV download is the only plaintext record (for
+`password_length > 0` it also carries the paired password). Keep it offline
+and hand out one code per guest. Vouchers generated before switching to
+`password_length: 0` keep their old username+password hash and must be
+regenerated in a new group. Remove group/expired vouchers from the same
+page. The built-in template is generic (username + password) and its
+password input has the HTML `required` attribute, so a browser blocks an
+empty submit even though the voucher backend accepts an empty password; the
+managed `Voucher` template is the matching single-code form. A publicly trusted
+certificate plus `captiveportal.zones.zone[].servername`, Dnsmasq DHCP option 114 and an RFC
+8908/8910 capable client are only needed for the modern portal API; forced
+HTTP/HTTPS redirection works without them.
 
 **Differences from openNDS:** FAS (forward authentication service),
 themespec, BinAuth and the openNDS voucher database are not available. The
-OPNsense portal is pf-based and integrated; its own voucher manager can be
-used instead. The openNDS 2050/2080 rules are mapped to the portal ports
-(8000/8001); the FAS rule is disabled.
+OPNsense portal is pf-based and integrated; its own voucher manager replaces
+the openNDS voucher flow. The openNDS portal port maps to the built-in portal
+ports (8000/8001); there is no FAS rule.
 
 ## IDS — Suricata
 
-OPNsense's IDS/IPS engine is **Suricata**, not Snort 3. The `ids` role:
+OPNsense's IDS/IPS engine is **Suricata**, not Snort 3. The `suricata` role:
 
 - installs the selected ruleset plugins
   (`os-intrusion-detection-content-et-open`, optionally
-  `os-intrusion-detection-content-snort-vrt` and
-  `os-intrusion-detection-content-et-pro`);
-- runs Suricata in **IDS (pcap)** mode first; IPS (`netmap`/`divert`) is a
-  deliberate later step after the false-positive policy is proven;
-- inspects the physical trunk NIC, not the WAN (NAT hides the internal host),
-  with promiscuous mode for VLAN traffic;
+  `os-intrusion-detection-content-snort-vrt`,
+  `os-intrusion-detection-content-et-pro`, and `os-etpro-telemetry` when
+  `suricata.rulesets.etpro_telemetry.enabled` is true); commercial ET Pro
+  (`suricata.rulesets.et_pro.enabled: true`) is exclusive with both
+  `suricata.rulesets.et_open.enabled` and
+  `suricata.rulesets.etpro_telemetry.enabled`, while ET Open and ET Pro Telemetry
+  may run together (the ET Open plugin is the official complementary subset)
+  and Snort VRT is an independent optional source;
+- gives every ruleset source an `enabled` flag and a `disabled_rulesets` list
+  of rule filenames to exclude (`et_open.*`, `snort_vrt.*`, `et_pro.*`, and
+  the bare filenames under `ET telemetry/`); the role converges each source’s
+  metadata rows to the desired per-file state, enabling only the listed files
+  not disabled and disabling previously enabled files that are now excluded;
+- selects the mode with `suricata.general.mode`: `pcap` (alert-only IDS), `divert`
+  (inline IPS through `ipdivert`, the default and the mode run on this
+  router), or `netmap`. Divert sets `suricata.general.divert_listeners` (4 on the 4-core N100)
+  and receives traffic from firewall `divert-to 8000` rules. Netmap uses the
+  netmap driver rings but breaks the `igc` trunk path on this router, so it is
+  not used here;
+- attaches `divert-to 8000` to the client-facing internet rules: the IPv4
+  floating `XPROXY-Policy-Route`, each IPv6 `XPROXY-Policy-Route-v6-<VLAN>`,
+  and the guest direct rule `GUEST-to-WAN-TCP-UDP`. Management/self rules,
+  local inter-VLAN rules and the xproxy egress leg stay outside the divert
+  path, so a Suricata restart cannot lock out SSH/GUI and proxied flows are
+  not inspected twice;
+- leaves `suricata.policies` empty by default, so alert rules do not block; the
+  built-in `drop` rules (including the OPNsense EICAR test rule) still block
+  inline, and a drop policy can be added once the false-positive policy is
+  proven;
 - enables ET Open by default; Snort VRT and ET Pro stay off until an oinkcode
-  is stored, so their rulesets are expected to remain “not installed”;
-- stores a Snort VRT or ET Pro oinkcode through the documented
-  `ids/settings/set_rulesetproperties` endpoint (the vault value is never
-  logged);
-- disables the noisy signatures listed in `ids.disabled_sids` and applies
-  `ids.policies`;
+  is stored, so their rulesets are expected to remain “not installed”; the ET
+  Open plugin is **not redundant** with ET Pro Telemetry: it supplies the
+  complementary ET Open categories that telemetry does not populate (for
+  example the telemetry `drop.rules`/`compromised.rules`/`botcc.rules` files
+  are empty stubs while `et_open.*` has the rules). Selecting the same category
+  in both sources emits duplicate-rule warnings; exclude one side with
+  `disabled_rulesets` if needed;
+- stores a Snort VRT oinkcode, commercial ET Pro oinkcode, and ET Pro
+  Telemetry token through the documented `ids/settings/set_rulesetproperties`
+  endpoint (the vault values are never logged); the free ET telemetry ruleset
+  categories are enabled only once `vault_suricata_etpro_telemetry_token` is set;
+  the telemetry token comes from the OPNsense shop and is distinct from a
+  commercial ET Pro oinkcode;
+- enables Snort VRT and ET Pro categories only after their vault oinkcode is
+  present, and ET telemetry categories only after
+  `vault_suricata_etpro_telemetry_token` is present; `disabled_rulesets` works
+  for all four sources (for example `emerging-info.rules` for ET telemetry or
+  `snort_vrt.web-attacks.rules` for Snort VRT); the default empty list enables
+  all available categories of an active source;
+- sets `suricata.general.LogPayload` (default `false`) for Suricata's `LogPayload`
+  option; enable it only for packet-level troubleshooting because capturing
+  alert payloads increases log volume and stores sensitive data;
+- sets `suricata.general.syslog_eve` (default `false`; `true` on the reference host) for
+  Suricata's EVE-over-syslog output; `syslog.destinations.destination[]` forwards the EVE stream as a second
+  destination to the OpenSearch Fluent Bit receiver while `syslog` keeps the general
+  syslog stream for Alloy/Loki;
+- disables the noisy signatures listed in `suricata.disabled_sids` and applies
+  `suricata.policies`;
 - uses OPNsense's built-in `ids rule updates` cron job for ruleset refreshes.
 
 The Download tab's “Download & Update Rules” action updates every enabled,
@@ -156,47 +476,144 @@ The Snort VRT plugin downloads **Snort 2.9** `.rules` files; Suricata loads
 them through its Snort-compatibility parser. OPNsense does not convert them.
 Snort 3 rules and SO rules are not used, and unsupported rules are skipped.
 
-Output: the EVE/alert log is forwarded through the `logs` slice (remote
-syslog) to the existing Fluent Bit/OpenSearch pipeline. Suricata statistics
-are exposed by the IDS plugin; the Snort3-specific `engine-metrics.py` is not
-copied.
+Output: the EVE log is forwarded through the second
+`syslog.destinations.destination[]` entry (OpenSearch Fluent Bit receiver)
+to Fluent Bit UDP 5515 and indexed as `suricata-*`; the legacy alert syslog
+stays on the first `syslog.destinations.destination[]` entry to Alloy/Loki. Fluent Bit strips the
+RFC3164 wrapper, parses the JSON EVE payload, enriches it with DB-IP GeoIP and
+writes the daily `suricata-*` index. Suricata statistics are exposed by the
+IDS plugin; the Snort3-specific `engine-metrics.py` is not copied.
 
 ## Flow accounting — NetFlow, Insight, vnstat
 
 The `flow` role:
 
-- enables **Reporting → NetFlow** and exports to
-  `flow.netflow.targets` (default `logs_host:2055`) with version `v9`;
+- enables **Reporting → NetFlow** on the physical LAN trunk
+  (`flow.netflow.capture.interfaces: [lan]`, resolved to the trunk NIC) with version
+  `v9`. `flow.netflow.capture.targets` defaults to `[]`, so the only destination is the
+  local `127.0.0.1:2056` Insight collector; set explicit targets only when an
+  external NetFlow collector exists. OPNsense's netgraph NetFlow implementation
+  cannot capture PPPoE `wan` (`pppoe0`), so the trunk is the capture point that
+  sees all VLAN-tagged client traffic;
 - enables local collection so **Reporting → Insight** provides the
   per-host/protocol view that nlbwmon provided on OpenWrt;
 - sets active/inactive timeouts and reconfigures the service after a change;
-- installs `os-vnstat` and starts it for the WAN monthly totals.
+- installs `os-vnstat` and configures the plugin through its MVC API
+  (`vnstat/general/get|set`) with the enabled flag, the tracked interfaces and
+  the month rotation day (`flow.vnstat.month_rotate`), then regenerates the
+  template and starts the daemon. The plugin's WebUI (`Services → VnStat`)
+  shows the hourly, daily, monthly and yearly totals. `flow.vnstat.interface`
+  defaults to `[wan]` (`wan` resolves to `pppoe0`). The selected interface list
+  controls the daemon's `Interface` lines in `vnstat.conf` (the combined
+  `Services → VnStat` statistics); it does not filter the Lobby `Vnstat
+  Traffic` widget, which independently lists interfaces from the vnstat
+  database via `/api/vnstat/service/interface_list` (`vnstat --dbiflist 1`).
+  Because OPNsense stores all interfaces in one `vnstat.db`, interfaces from
+  an earlier wider selection stay in that list with stale data until the
+  database is reset.
+- `flow.vnstat.widget: true` (the default) adds the **Vnstat Traffic** widget
+  to every managed operator account whose `webgui.login` is true (`iac` and
+  the admin account when both are enabled; if several are true, all are
+  written). Set it to `false` to remove only that widget. Access it from
+  **Lobby → Edit Dashboard → Add Widget → Vnstat Traffic** or directly on the
+  dashboard; it displays the tracked interfaces and its period selector.
 
-nlbwmon does not exist on OPNsense. Insight/NetFlow sees **routed** traffic;
-it does not see same-VLAN switched traffic (the same limitation as the
-previous softflowd setup).
+### Dashboard layout
+
+OPNsense stores each user's dashboard layout as a base64-encoded JSON value in
+`<system><user><dashboard>` inside `config.xml`. It contains the widget
+instances (`id`/`type`, `x`, `y`, `w`, optional `h` and per-widget options),
+dashboard `options` and responsive `layouts`. An empty value means "use the
+built-in default layout".
+
+The project manages it declaratively for every managed account with
+`webgui.login: true` through `system.webgui.dashboard.widgets`. Each entry
+accepts `id`/`type`, `x`, `y`, `w`, optional `h`, `minW`, `sizeToContent`, and
+a `widget` mapping for component-specific options. The default template in
+`inventory/group_vars/all/system.yml` and the committed example mirror the
+current 12-column layout: system/memory/disk/interface statistics/firewall on
+the top row, CPU/gateways/interfaces/traffic and vnstat below, then services,
+firewall states, announcements, certificates, the lease widget, live log, memory
+buffers, monit, swap, ET telemetry and thermal sensors. Populated per-host
+options (the selected gateway list and thermal sensor name) live in
+`inventory/host_vars/<host>/main.yml`.
+
+Existing per-widget options such as the vnstat refresh interval and the live
+log source/severity are preserved across layout updates. The `vnstat` entry is
+included only while `flow.vnstat.enabled` and `flow.vnstat.widget` are both
+true; `etpro_telemetry` follows `suricata.rulesets.etpro_telemetry.enabled`. Set
+`dashboard.widgets: []` to leave the user layout unmanaged and keep the
+built-in OPNsense default. The layout is applied by the `system` role; the
+`flow` role also ensures the vnstat widget is present on every matching GUI
+account when it runs alone.
+
+nlbwmon does not exist on OPNsense. Insight/NetFlow sees **routed** client
+traffic captured on the physical LAN trunk; it does not see same-VLAN switched
+traffic or traffic originated by the router itself.
 
 ## ntopng — optional
 
-`ntopng.enabled: false` by default. When enabled, the role installs
+`ntopng.general.enabled: false` by default. When enabled, the role installs
 `os-ntopng` + `os-redis` and starts both services. The UI is restricted to the
-management VLAN by the disabled-by-default `LAN-Allow-ntopng` rule; enable it
-only after setting HTTPS, a non-default port and a realistic retention/memory
-budget. The pinned collection has no ntopng settings module, so the
-`ntopng.*` UI/retention/memory knobs are validated and documented here and
-applied once in Services → ntopng; the role owns the package, the services
-and the firewall gate. The N100 shares RAM with Suricata, Unbound and the
-shaper; if the shared mirror/VM ntopng is preferred, leave this disabled.
+management VLAN by the `LAN-Allow-ntopng` rule; enable it only after setting
+HTTPS, a non-default port and an alert retention window. The pinned collection
+has no ntopng settings module, so the role drives the plugin's own REST API for
+the raw `ntopng.general.interface`, `httpport`, `httpsport`, `cert` and
+`dnsmode` fields, and the ntopng HTTP API for the
+admin password, `ntopng.retention_days` (alert retention via the preferences
+API), the `ntfy` webhook endpoint and its alert recipient. Alert delivery is
+enabled with `ntopng.alerts.enabled` and posts to the configured ntfy topic
+using `vault_ntfy_admin_password`; `min_severity` filters the recipient. The
+role downloads `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` directly on the
+router into `/usr/local/share/ntopng/httpdocs/geoip/` and reconfigures ntopng
+when they are missing, too small, older than 30 days or the source in
+`ntopng.geoip` changes. The field is set to the P3TERX project URL
+(`https://github.com/P3TERX/GeoLite.mmdb`), which the role resolves to
+`https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download/` plus
+`GeoLite2-City.mmdb` or `GeoLite2-ASN.mmdb`; there is no automatic mirror
+fallback. If direct access to `raw.githubusercontent.com` is unstable, set
+`ntopng.geoip` explicitly to a proxy-prefixed base URL (with `<filename>`
+appended) or a `{filename}`/`{file}` template, for example
+`https://gh-proxy.com/https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download/`.
+If it points to `download.maxmind.com`, the role automatically builds the
+official City/ASN tar.gz URLs with `vault_maxmind_license_key`. The role
+records a source/key fingerprint and the control node does not fetch or copy
+the databases. The OPNsense `os-ntopng` plugin ships no downloader and exposes
+no GeoIP URL setting; the installed `ntopng` package includes
+`/usr/local/bin/ntopng-geoip2update.sh`, which reads `LicenseKey` from
+`/usr/local/etc/GeoIP.conf` and only fetches the official MaxMind City/ASN
+archives, so the role keeps its own downloader for configurable `ntopng.geoip`
+URLs. The role also patches ntopng's external-link confirmation modal
+so its `Redirect` button navigates instead of being swallowed by Bootstrap's
+`data-bs-dismiss`
+handler, and fills the About page's unresolved `%{maxmind_url}` placeholder so
+the MaxMind link opens `https://www.maxmind.com` instead of an internal 404.
+`unbound.hosts.host` contains the local `ntopng.<domain>` A record (for example
+`ntopng.example.com -> 192.0.2.1`) so the GUI is reachable as
+`https://ntopng.<domain>:<ntopng.general.httpsport>` with the shared wildcard
+certificate. The N100 shares RAM with Suricata, Unbound and the shaper and
+ntopng has no memory-cap setting, so leave it disabled unless the memory
+budget is monitored.
 
 ## Monitoring and logs
 
-- `monitoring` installs `os-node_exporter` and starts the service; Prometheus
-  scrapes the management address on 9100. The plugin has no listen-port
-  module in the pinned collection, so `monitoring.node_exporter.listen_port`
-  documents and validates the default 9100; the firewall rules gate the
-  scrape sources. The OpenWrt Lua collectors are not portable; the exporter
-  equivalents are used.
-- `logs` forwards firewall, DHCP, Unbound and Suricata logs over UDP to the
-  central syslog receiver (`logs_host`), matching the existing receiver.
+- `node_exporter` installs `os-node_exporter` and starts the service;
+  Prometheus scrapes the management address on 9100. The operator keys mirror
+  the raw `OPNsense/NodeExporter` fields (`enabled`, `listenaddress`,
+  `listenport`, `cpu`…`zfs`); the firewall rules gate the scrape sources. The
+  OpenWrt Lua collectors are not portable; the exporter equivalents are used.
+- `monit.general` enables OPNsense Monit with the system/filesystem checks plus
+  process checks for `configd`, `syslog_ng`, `unbound`, `dnsmasq`,
+  `suricata`, `radvd`, `captiveportal`, `ntopng`, `redis`, `node_exporter`,
+  `vnstat`, `webgui` and the WAN link, gated on the owning slice being
+  enabled. Missing processes notify via the `monit_alerts` ntfy topic and
+  restart with a bounded 5-in-5 limit; thresholds and ntfy target are under
+  `monit`.
+- `syslog` forwards firewall, Dnsmasq, Unbound and Suricata logs over UDP to the
+  central syslog receiver (`syslog.destinations.destination[].hostname`/`.port`),
+  matching the existing receiver. `unbound.advanced.logqueries` applies
+  Unbound's query logging; `syslog.general.maxpreserve` applies OPNsense's
+  local syslog preservation, while the central receiver keeps its own
+  retention policy.
 - The existing Grafana alerts (IDS health, engine metrics) keep working when
   the receiver keeps the same index names; see [monitoring.md](monitoring.md).

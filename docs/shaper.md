@@ -9,8 +9,15 @@ on dummynet/ipfw. This project uses **FQ-CoDel**, the closest available AQM.
 
 ## Rates
 
-`shaper_download_mbps` and `shaper_upload_mbps` are derived from the
-configured line rate and the shaping factor:
+The operator keys mirror the raw `OPNsense/TrafficShaper` XML tree:
+`shaper.enabled` is the project gate, and `shaper.pipes.pipe` / `shaper.rules.rule`
+(or `queues.queue`) declare the pipes and rules with the raw fields
+`description`, `enabled`, `bandwidth`, `bandwidthMetric`, `mask`, `scheduler`,
+`codel_*`, `fqcodel_*`, and the rule fields `sequence`, `interface`, `proto`,
+`source`, `source_not`, `src_port`, `destination`, `destination_not`, `dst_port`,
+`direction` and `target` (the target pipe/queue description).
+
+The reference host keeps 95% of the 300/60 Mbps line rate in the pipe values:
 
 | Direction | Line | Factor | Pipe |
 | --- | --- | --- | --- |
@@ -25,8 +32,8 @@ configured line rate and the shaping factor:
 - `WAN_DOWN` rule — interface `wan`, direction `in`, protocol `ip`, source and
   destination any.
 - `WAN_UP` rule — interface `wan`, direction `out`, the same match.
-- optional `GUEST_DOWN`/`GUEST_UP` pipes and rules when `shaper.guest.enabled`
-  is true (the guest portal cap).
+- additional guest pipes/rules can be added to `shaper.pipes.pipe` and
+  `shaper.rules.rule` (for example `GUEST_DOWN`/`GUEST_UP`).
 
 The `mask` creates a dynamic pipe/queue per address, which is the nearest
 dummynet analogue to CAKE's per-host fairness. It is **not** the same thing:
@@ -34,14 +41,15 @@ CAKE's `dual-src/dsthost` isolation and its ACK filter are not reproduced.
 
 ## PPPoE, MTU and overhead
 
-- PPPoE MTU is 1492; the TCP MSS is 1452.
-- The 44-byte PPPoE/VLAN overhead is documented in
-  `shaper.wan.overhead_bytes` (48 including the VLAN tag).
-- dummynet has no per-packet overhead parameter. The pipe rate already
-  accounts for the 95% factor; if the ISP path needs a lower effective rate,
-  lower `download_mbps`/`upload_mbps` rather than editing the pipe directly.
-- OPNsense's stateful engine clamps MSS for PPPoE; verify with a client and
-  `ping -M do -s 1464` (1452 + 8 ICMP + 20 IP).
+- The PPPoE MTU and MSS clamp belong to the `network` role:
+  `network.wan.mtu: 1492` and `network.wan.mss: 1452`.
+- The 44-byte PPPoE/VLAN overhead (48 bytes including the VLAN tag) is a link
+  property; dummynet has no per-packet overhead parameter. The pipe rate
+  already accounts for the 95% factor; if the ISP path needs a lower effective
+  rate, lower the raw `bandwidth` values in `shaper.pipes.pipe` instead.
+- OPNsense's stateful engine clamps MSS for PPPoE via the `wan` interface
+  setting; verify with a client and `ping -M do -s 1464` (1452 + 8 ICMP + 20
+  IP).
 
 ## What is lost from CAKE
 
@@ -70,7 +78,7 @@ From a client:
 - a bufferbloat test should show a lower loaded latency than without the
   shaper;
 - `iperf3` download should saturate near 285 Mbps and upload near 57 Mbps;
-- a guest client (when `shaper.guest.enabled`) should be capped separately.
+- a guest client should be capped separately when guest pipes/rules are declared.
 
 ## Rollback
 

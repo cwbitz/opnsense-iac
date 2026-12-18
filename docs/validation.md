@@ -18,10 +18,14 @@ make test
 - `yamllint` with the project configuration.
 - `validate-knobs` when `inventory/hosts.yml` exists:
   - the top-level knob contract (`inventory/knob_schema.yml`);
-  - the deep `validate_plan` filter: types, CIDR/port/MAC/enum formats, VLAN
-    uniqueness, pool containment, reservation containment, alias/port
+  - the deep `validate_plan` filter: raw XML field names/hierarchy (for
+    example `dnsmasq.dhcp.domain`, `unbound.hosts.host[].rr`/`.server`,
+    `syslog.destinations.destination[]`), types, CIDR/port/MAC/enum formats,
+    VLAN uniqueness, pool containment, reservation containment, alias/port
     references, unique rule descriptions, expected rule count and named
-    exceptions.
+    exceptions. Boolean fields follow the native YAML convention (`true`/
+    `false`); the validator also accepts `0`/`1` as XML-style booleans when a
+    host uses them.
 - `scripts/audit_example_knobs.py` — example/schema coverage.
 - `scripts/check_host_keys.py` — no `vault_*` reference or plaintext secret
   in a real host_vars file.
@@ -37,10 +41,11 @@ make test
   Ansible (group_vars and filters included) and asserts:
   - the example plan is valid;
   - the rule count matches `expected_rule_count`;
-  - duplicate descriptions, unknown aliases, out-of-subnet pools, a wrong
-    count and a missing required description are rejected;
-  - the addressing helpers (`to_network`, `ip_address`, `ipv6_pool`,
-    `find_device_by_mac`, `interface_plan_errors`) behave.
+  - duplicate descriptions, unknown aliases, out-of-subnet Dnsmasq ranges,
+    mismatched reservation domains, a wrong count and a missing required
+    description are rejected;
+  - the addressing helpers (`to_network`, `reverse_zone`, `ip_address`,
+    `ipv6_pool`, `find_device_by_mac`, `interface_plan_errors`) behave.
 - The test is stdlib-only (`unittest`); it needs `ansible-playbook` on the
   path, which `make install` provides.
 
@@ -54,8 +59,8 @@ Read-only API checks:
 
 - firmware line matches `opnsense_version`;
 - the interface overview is readable;
-- the IDS, resolver, portal, syslog, vnstat and node-exporter service states
-  are reported.
+- the IDS, resolver, portal, syslog, vnstat, node-exporter and Monit service
+  states are reported.
 
 Console-side, run `scripts/console_preflight.sh` as root:
 
@@ -63,7 +68,7 @@ Console-side, run `scripts/console_preflight.sh` as root:
 - `unbound-checkconf /var/unbound/unbound.conf` — resolver syntax;
 - `suricata -T -c /usr/local/etc/suricata/suricata.yaml` — IDS syntax;
 - `pluginctl -c` where applicable;
-- service status for Unbound, Kea, Suricata and the portal.
+- service status for Unbound, Dnsmasq, Suricata and the portal.
 
 ## Acceptance tests
 
@@ -75,7 +80,7 @@ The full checklist is in [RUNBOOK.md](RUNBOOK.md). The minimum gate:
 - guest portal redirects, grants access and times out;
 - IDS test signature alerts and EVE reaches Fluent Bit/OpenSearch;
 - NetFlow reaches the collector and Insight shows local traffic;
-- `os-vnstat` shows WAN totals; ntopng (if enabled) shows hosts/VLANs;
+- `Services → VnStat` shows WAN totals; ntopng (if enabled) shows hosts/VLANs;
 - Prometheus scrapes the exporter and Grafana alerts fire;
 - a second full run is idempotent;
 - a configuration backup/restore is verified on the lab VM.
