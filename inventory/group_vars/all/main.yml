@@ -13,8 +13,6 @@ opnsense_api_retries: 3
 
 # Shared service endpoints. Public keys, URLs and addresses are not secrets;
 # credentials are kept in the vault.
-logs_host: "192.0.2.31"
-internal_zone: "example.com"
 
 # Test hosts are skipped by an unqualified deploy; HOST=<name> still targets
 # one deliberately.

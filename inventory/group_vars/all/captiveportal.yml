@@ -1,0 +1,64 @@
+---
+# Built-in Captive Portal on the guest VLAN. openNDS is Linux-only and cannot
+# run on OPNsense; FAS, themespec and BinAuth have no equivalent. zone keys
+# mirror OPNsense/captiveportal zones.zone; authserver voucher keys mirror
+# system/authserver.
+
+captiveportal_defaults:
+  zones:
+    zone:
+      - enabled: true
+        description: Guest
+        interfaces:
+          - guest
+        idletimeout: 60
+        hardtimeout: 1440
+        concurrentlogins: true
+        roaming: true
+        disableRules: false
+        servername: ""
+        certificate: ""
+        template: Voucher
+        allowedAddresses: []
+        allowedMACAddresses: []
+  voucher:
+    enabled: true
+    refid: vouchers
+    type: voucher
+    name: Vouchers
+    simplePasswords: true
+    usernameLength: 8
+    passwordLength: 0
+  local_auth:
+    enabled: false
+    authEnforceGroup: ""
+  hostwatch:
+    general:
+      enabled: true
+  walled_garden:
+    addresses: []
+
+captiveportal_cfg: "{{ captiveportal_defaults | combine(captiveportal | default({}, true), recursive=True) }}"
+captiveportal_zone: "{{ (captiveportal_cfg.zones.zone | default([]) | first) | default({}) }}"
+captiveportal_enabled: "{{ captiveportal_zone.enabled | default(false) | bool }}"
+captiveportal_voucher: "{{ captiveportal_cfg.voucher }}"
+captiveportal_voucher_enabled: "{{ captiveportal_voucher.enabled | bool }}"
+captiveportal_voucher_server: "{{ captiveportal_voucher.name }}"
+captiveportal_local_auth: "{{ captiveportal_cfg.local_auth }}"
+captiveportal_local_auth_enabled: "{{ captiveportal_local_auth.enabled | bool }}"
+captiveportal_local_auth_group: "{{ captiveportal_local_auth.authEnforceGroup | default('', true) }}"
+captiveportal_authservers: >-
+  {{ ((['Local Database'] if captiveportal_local_auth_enabled else []) +
+      ([captiveportal_voucher_server] if captiveportal_voucher_enabled else [])) | sort | join(',') }}
+captiveportal_voucher_template_name: Voucher
+captiveportal_hostwatch: "{{ captiveportal_cfg.hostwatch.general }}"
+captiveportal_walled_garden: "{{ captiveportal_cfg.walled_garden }}"
+
+captiveportal_captive_api_url: >-
+  {{ ('https://' ~ captiveportal_zone.servername ~ ':8000/api/captiveportal/access/api')
+     if (captiveportal_enabled | bool and (captiveportal_zone.servername | default('') | length > 0)) else '' }}
+
+captiveportal_interface_name: "{{ (captiveportal_zone.interfaces | default([]) | first) | default('') }}"
+captiveportal_interface_id: >-
+  {{ (network_interfaces | dict2items | selectattr('key', 'eq', captiveportal_interface_name) | first).value.interface_id
+     if captiveportal_interface_name in network_interfaces else captiveportal_interface_name }}

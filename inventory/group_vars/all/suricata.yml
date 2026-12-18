@@ -1,0 +1,84 @@
+---
+# Suricata IDS/IPS. Keys mirror OPNsense/IDS general; rulesets, disabled_sids
+# and policies are role-level selectors over the IDS ruleset/policy API.
+
+suricata_defaults:
+  general:
+    enabled: true
+    mode: divert
+    divert_listeners: 4
+    promisc: true
+    homenet: []
+    defaultPacketSize: 0
+    MPMAlgo: hs
+    detect:
+      Profile: medium
+      toclient_groups: ""
+      toserver_groups: ""
+    syslog: true
+    syslog_eve: false
+    LogPayload: false
+    verbosity: v
+    AlertSaveLogs: 30
+    AlertLogrotate: D0
+    UpdateCron: "ids rule updates"
+  rulesets:
+    et_open:
+      enabled: true
+      disabled_rulesets: []
+    snort_vrt:
+      enabled: false
+      disabled_rulesets: []
+    et_pro:
+      enabled: false
+      disabled_rulesets: []
+    etpro_telemetry:
+      enabled: false
+      disabled_rulesets: []
+  disabled_sids: []
+  policies: []
+
+suricata_cfg: "{{ suricata_defaults | combine(suricata | default({}, true), recursive=True) }}"
+suricata_enabled: "{{ suricata_cfg.general.enabled | bool }}"
+suricata_mode: "{{ suricata_cfg.general.mode }}"
+suricata_divert_enabled: "{{ suricata_enabled | bool and suricata_mode == 'divert' }}"
+suricata_divert_to: "8000"
+suricata_homenetworks: >-
+  {{ suricata_cfg.general.homenet if suricata_cfg.general.homenet | length > 0
+     else (network_vlan_networks.values() | map('string') | list) }}
+suricata_rulesets: "{{ suricata_cfg.rulesets }}"
+suricata_etpro_telemetry_cfg: "{{ suricata_rulesets.etpro_telemetry }}"
+suricata_etpro_telemetry_enabled: "{{ suricata_etpro_telemetry_cfg.enabled | default(false) | bool }}"
+suricata_disabled_sids: "{{ suricata_cfg.disabled_sids }}"
+suricata_policies: "{{ suricata_cfg.policies }}"
+suricata_packet_size: "{{ suricata_cfg.general.defaultPacketSize | int }}"
+suricata_log_level_map:
+  v: info
+  vv: perf
+  vvv: config
+  vvvv: debug
+suricata_log_level: "{{ suricata_log_level_map.get(suricata_cfg.general.verbosity, 'info') }}"
+suricata_log_rotate_map:
+  D0: daily
+  W0D23: weekly
+suricata_log_rotate: "{{ suricata_log_rotate_map.get(suricata_cfg.general.AlertLogrotate, 'daily') }}"
+suricata_ruleset_schedule_enabled: "{{ (suricata_cfg.general.UpdateCron | default('', true) | length) > 0 }}"
+suricata_packages: >-
+  {{ (['os-intrusion-detection-content-et-open'] if suricata_rulesets.et_open.enabled | bool else [])
+     + (['os-intrusion-detection-content-snort-vrt'] if suricata_rulesets.snort_vrt.enabled | bool else [])
+     + (['os-intrusion-detection-content-et-pro'] if suricata_rulesets.et_pro.enabled | bool else [])
+     + (['os-etpro-telemetry'] if suricata_rulesets.etpro_telemetry.enabled | bool else []) }}
+suricata_enabled_ruleset_names: >-
+  {%- set ns = namespace(names=[]) -%}
+  {%- for name, cfg in suricata_rulesets.items() -%}
+  {%-   if cfg.enabled | default(false) | bool -%}
+  {%-     set ns.names = ns.names + [name] -%}
+  {%-   endif -%}
+  {%- endfor -%}
+  {{ ns.names }}
+suricata_disabled_ruleset_count: >-
+  {%- set ns = namespace(count=0) -%}
+  {%- for cfg in suricata_rulesets.values() -%}
+  {%-   set ns.count = ns.count + (cfg.disabled_rulesets | default([]) | length) -%}
+  {%- endfor -%}
+  {{ ns.count }}

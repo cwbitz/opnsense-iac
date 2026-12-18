@@ -9,16 +9,21 @@
         dest: "{{ playbook_dir }}/.plan.json"
         content: >-
           {{ {'network': network_cfg,
-              'dhcp': dhcp_cfg,
+              'theme': theme,
+              'dnsmasq': dnsmasq_cfg,
+              'dnsmasq_forward_zones': dnsmasq_forward_zones,
               'firewall': firewall_cfg,
               'firewall_rules_rendered': firewall_rules_rendered,
               'shaper': shaper_cfg,
-              'dns': dns_cfg,
-              'portal': portal_cfg,
-              'ids': ids_cfg,
+              'unbound': unbound_cfg,
+              'mdns_repeater': mdns_repeater_cfg,
+              'captiveportal': captiveportal_cfg,
+              'acme': acme_cfg,
+              'suricata': suricata_cfg,
               'flow': flow_cfg,
               'ntopng': ntopng_cfg,
-              'monitoring': monitoring_cfg,
-              'logs': logs_cfg,
+              'node_exporter': node_exporter_cfg,
+              'monit': monit_cfg,
+              'syslog': syslog_cfg,
               'system': system_cfg} | to_nice_json }}
         mode: "0600"

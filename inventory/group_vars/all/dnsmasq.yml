@@ -1,0 +1,60 @@
+---
+# Dnsmasq DHCP and local DHCP DNS. Unbound stays the recursive resolver;
+# it forwards the internal domain and reverse zones to Dnsmasq on the
+# loopback connector port. Keys mirror the OPNsense Dnsmasq XML model.
+
+dnsmasq_defaults:
+  enable: true
+  port: 53053
+  strictbind: false
+  dnssec: false
+  no_hosts: false
+  log_queries: false
+  strict_order: false
+  domain_needed: false
+  no_resolv: true
+  no_private_reverse: true
+  add_mac: ""
+  add_subnet: false
+  strip_subnet: false
+  dhcp:
+    fqdn: true
+    domain: "{{ system_cfg.domain }}"
+    local: true
+    authoritative: true
+    default_fw_rules: false
+    enable_ra: false
+    host_ping: false
+  dhcp_ranges: []
+  hosts: []
+
+dnsmasq_cfg: "{{ dnsmasq_defaults | combine(dnsmasq | default({}, true), recursive=True) }}"
+dnsmasq_enabled: "{{ dnsmasq_cfg.enable | bool }}"
+dnsmasq_port: "{{ dnsmasq_cfg.port | int }}"
+dnsmasq_dhcp_domain: "{{ dnsmasq_cfg.dhcp.domain }}"
+dnsmasq_ranges: "{{ dnsmasq_cfg.dhcp_ranges }}"
+dnsmasq_hosts: "{{ dnsmasq_cfg.hosts }}"
+dnsmasq_interfaces: "{{ dnsmasq_ranges | map(attribute='interface') | unique | list }}"
+dnsmasq_range_descriptions: "{{ dnsmasq_ranges | map(attribute='description') | list }}"
+dnsmasq_host_descriptions: "{{ dnsmasq_hosts | map(attribute='descr') | list }}"
+
+dnsmasq_forward_zones: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- if dnsmasq_dhcp_domain | default('', true) | length > 0 -%}
+  {%-   set ns.items = ns.items + [dnsmasq_dhcp_domain] -%}
+  {%- endif -%}
+  {%- for range in dnsmasq_ranges -%}
+  {%-   set matched = namespace(name='') -%}
+  {%-   for name, vlan in network_vlans.items() -%}
+  {%-     if vlan.interface_id | default('') == range.interface -%}
+  {%-       set matched.name = name -%}
+  {%-     endif -%}
+  {%-   endfor -%}
+  {%-   if matched.name in network_vlan_networks -%}
+  {%-     set zone = network_vlan_networks[matched.name] | reverse_zone -%}
+  {%-     if zone not in ns.items -%}
+  {%-       set ns.items = ns.items + [zone] -%}
+  {%-     endif -%}
+  {%-   endif -%}
+  {%- endfor -%}
+  {{ ns.items }}

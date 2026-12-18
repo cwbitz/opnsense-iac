@@ -1,0 +1,99 @@
+---
+# Unbound resolver and DNSBL. AdGuard Home has no official OPNsense plugin;
+# the blocklist policy is the supported replacement. Keys mirror the
+# OPNsense unboundplus XML model (general/advanced/acls/dnsbl/hosts/dots).
+
+unbound_defaults:
+  general:
+    enabled: true
+    port: 53
+    stats: true
+    active_interface:
+      - lan
+    dnssec: true
+    dns64: false
+    regdhcp: false
+    regdhcpdomain: "{{ dnsmasq_cfg.dhcp.domain }}"
+    regdhcpstatic: false
+    noreglladdr6: true
+    noregrecords: true
+    cacheflush: true
+    local_zone_type: transparent
+    outgoing_interface: []
+    enable_wpad: false
+  advanced:
+    logqueries: false
+  acls:
+    default_action: allow
+    acl:
+      - enabled: true
+        name: allow-local
+        action: allow
+        networks: []
+        description: Local VLANs only; WAN DNS is blocked by the firewall
+  dnsbl:
+    blocklist: []
+  hosts:
+    host: []
+  dots:
+    dot:
+      - enabled: true
+        type: forward
+        domain: ""
+        server: ""
+        port: 53535
+        verify: ""
+        forward_tcp_upstream: false
+        forward_first: false
+        description: Proxy-side DNS resolver
+  cron:
+    enabled: true
+    description: Update Unbound DNSBLs
+    command: unbound dnsbl
+    minutes: "17"
+    hours: "4"
+    restart:
+      enabled: true
+      description: Reload Unbound after DNSBL update
+      command: unbound restart
+      minutes: "20"
+
+unbound_cfg: "{{ unbound_defaults | combine(unbound | default({}, true), recursive=True) }}"
+unbound_enabled: "{{ unbound_cfg.general.enabled | bool }}"
+unbound_general: "{{ unbound_cfg.general }}"
+unbound_advanced: "{{ unbound_cfg.advanced }}"
+unbound_hosts: "{{ unbound_cfg.hosts.host }}"
+unbound_blocklists: "{{ unbound_cfg.dnsbl }}"
+unbound_blocklist_entries: "{{ unbound_cfg.dnsbl.blocklist }}"
+unbound_acl_entries: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- set fallback_networks = network_vlan_networks.values() | map('string') | list -%}
+  {%- for acl in unbound_cfg.acls.acl -%}
+  {%-   set networks = acl.networks if (acl.networks | default([]) | length > 0) else fallback_networks -%}
+  {%-   set ns.items = ns.items + [acl | combine({'networks': networks})] -%}
+  {%- endfor -%}
+  {{ ns.items }}
+unbound_cron: "{{ unbound_cfg.cron }}"
+unbound_cron_restart: "{{ unbound_cfg.cron.restart }}"
+unbound_cron_hours: "{{ unbound_cfg.cron.hours }}"
+unbound_logqueries: "{{ unbound_cfg.advanced.logqueries | bool }}"
+
+unbound_forward_dot: >-
+  {%- set ns = namespace(item={}) -%}
+  {%- for dot in unbound_cfg.dots.dot -%}
+  {%-   if (dot.domain | default('')) == '' and (dot.type | default('forward')) == 'forward' and ns.item | length == 0 -%}
+  {%-     set ns.item = dot -%}
+  {%-   endif -%}
+  {%- endfor -%}
+  {{ ns.item }}
+unbound_forward_enabled: >-
+  {{ (unbound_forward_dot.enabled | default(false) | bool)
+     and (network_xproxy.enabled | bool) }}
+unbound_forward_target: >-
+  {{ unbound_forward_dot.server | default('', true)
+     if (unbound_forward_dot.server | default('', true)) | length > 0
+     else network_xproxy.transit.peer_address }}
+unbound_forward_port: "{{ unbound_forward_dot.port | default(53535) | int }}"
+
+unbound_local_forward_zones: "{{ dnsmasq_forward_zones if dnsmasq_enabled | bool else [] }}"
+unbound_local_forward_port: "{{ dnsmasq_port | int }}"

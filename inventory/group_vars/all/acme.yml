@@ -1,0 +1,35 @@
+---
+acme_defaults:
+  settings:
+    enabled: false
+    autoRenewal: true
+    logLevel: normal
+  accounts:
+    account:
+      - enabled: true
+        name: opnsense-iac
+        email: ""
+        ca: letsencrypt
+  validations:
+    validation:
+      - enabled: true
+        name: acme-dns01
+        method: dns01
+        http_service: opnsense
+        tlsalpn_service: acme
+        dns_service: dns_cf
+        dns_sleep: 0
+  certificates:
+    certificate: []
+
+acme_cfg: "{{ acme_defaults | combine(acme | default({}, true), recursive=True) }}"
+acme_enabled: "{{ acme_cfg.settings.enabled | bool }}"
+acme_account: "{{ (acme_cfg.accounts.account | default([]) | first) | default({}) }}"
+acme_validation: "{{ (acme_cfg.validations.validation | default([]) | first) | default({}) }}"
+acme_certificates: "{{ acme_cfg.certificates.certificate | default([]) }}"
+acme_certificates_by_name: >-
+  {%- set ns = namespace(items={}) -%}
+  {%- for cert in acme_certificates -%}
+  {%-   set ns.items = ns.items | combine({cert.name: cert}) -%}
+  {%- endfor -%}
+  {{ ns.items }}

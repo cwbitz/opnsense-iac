@@ -19,9 +19,15 @@ ALLOWED_NETWORKS = [
     ipaddress.ip_network("198.18.0.0/15"),
     ipaddress.ip_network("127.0.0.0/8"),
     ipaddress.ip_network("0.0.0.0/32"),
+    ipaddress.ip_network("224.0.0.0/4"),
     ipaddress.ip_network("255.255.255.255/32"),
     ipaddress.ip_network("2001:db8::/32"),
     ipaddress.ip_network("fe80::/10"),
+    ipaddress.ip_network("1.1.1.1/32"),
+    ipaddress.ip_network("1.0.0.1/32"),
+    ipaddress.ip_network("8.8.8.8/32"),
+    ipaddress.ip_network("8.8.4.4/32"),
+    ipaddress.ip_network("9.9.9.9/32"),
 ]
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 DENIED_DOMAINS = re.compile(r"\b(?:lan\.de5\.net|de5\.net)\b", re.IGNORECASE)

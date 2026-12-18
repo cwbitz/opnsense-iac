@@ -11,47 +11,64 @@ operator_knob_schema:
     (opnsense_version is string and opnsense_version is match('^[0-9]+\.[0-9]+\.[0-9]+$'))
   opnsense_api_port: "opnsense_api_port is not defined or (opnsense_api_port is integer and 1 <= opnsense_api_port <= 65535)"
   opnsense_api_ssl_verify: "opnsense_api_ssl_verify is not defined or opnsense_api_ssl_verify is boolean"
-  logs_host: "logs_host is not defined or (logs_host is string and (logs_host is match('^[0-9a-fA-F:.]+$') or logs_host is match('^[a-z0-9.-]+$')))"
-  internal_zone: "internal_zone is not defined or (internal_zone is string and internal_zone is match('^[a-z0-9.-]+$'))"
-  create_admin_user: "create_admin_user is not defined or create_admin_user is boolean"
-  admin_username: "admin_username is not defined or (admin_username is string and admin_username is match('^[a-z_][a-z0-9_-]*$'))"
-  ssh_keys: >-
-    ssh_keys is mapping and
-    (['root', 'admin', 'iac'] | difference(ssh_keys.keys() | list) | length == 0)
+  theme: "theme is not defined or theme in ['opnsense', 'opnsense-dark', 'opnsense-auto']"
+  users: >-
+    users is mapping and
+    (['root', 'iac', 'admin'] | difference(users.keys() | list) | length == 0) and
+    (users.root.name is not defined) and
+    (users.iac.name is not defined) and
+    (users.admin.name is defined) and
+    (users.admin.create is boolean) and
+    (users.root.ssh.public_key is defined) and
+    (users.iac.ssh.private_key is defined)
   system: >-
     system is mapping and
-    (['hostname', 'domain', 'timezone', 'ntp_servers', 'dns_servers', 'ssh',
-      'users', 'webgui', 'backup', 'ssh_guard'] | difference(system.keys() | list) | length == 0)
+    (['hostname', 'domain', 'timezone', 'language', 'timeservers', 'dnsserver', 'ssh',
+      'webgui', 'pkg', 'firmware'] | difference(system.keys() | list) | length == 0)
   network: >-
     network is mapping and
-    (['wan', 'devices', 'interfaces', 'ipv6', 'external_proxy', 'checks'] | difference(network.keys() | list) | length == 0)
-  dhcp: >-
-    dhcp is mapping and
-    (['enabled', 'backend', 'domain', 'vlans', 'pools', 'reservations', 'ipv6'] | difference(dhcp.keys() | list) | length == 0)
+    (['wan', 'devices', 'interfaces', 'ipv6', 'xproxy', 'checks'] | difference(network.keys() | list) | length == 0)
+  dnsmasq: >-
+    dnsmasq is mapping and
+    (['enable', 'port', 'strictbind', 'dnssec', 'no_hosts', 'log_queries',
+      'strict_order', 'domain_needed', 'no_resolv', 'no_private_reverse',
+      'add_mac', 'add_subnet', 'strip_subnet', 'dhcp', 'dhcp_ranges', 'hosts']
+      | difference(dnsmasq.keys() | list) | length == 0)
   firewall: >-
     firewall is mapping and
-    (['hosts', 'port_aliases', 'rules', 'nat', 'policy_routing', 'checks'] | difference(firewall.keys() | list) | length == 0)
+    (['geoip', 'hosts', 'port_aliases', 'rules', 'nat', 'policy_routing', 'checks'] | difference(firewall.keys() | list) | length == 0)
   shaper: >-
     shaper is mapping and
-    (['enabled', 'wan'] | difference(shaper.keys() | list) | length == 0)
-  dns: >-
-    dns is mapping and
-    (['unbound', 'local_zone', 'hosts', 'blocklists', 'acl', 'cron'] | difference(dns.keys() | list) | length == 0)
-  portal: >-
-    portal is mapping and
-    (['enabled', 'zone', 'walled_garden'] | difference(portal.keys() | list) | length == 0)
-  ids: >-
-    ids is mapping and
-    (['enabled', 'mode', 'interfaces', 'rulesets', 'disabled_sids', 'policies'] | difference(ids.keys() | list) | length == 0)
+    (['enabled', 'pipes', 'queues', 'rules'] | difference(shaper.keys() | list) | length == 0)
+  unbound: >-
+    unbound is mapping and
+    (['general', 'advanced', 'acls', 'dnsbl', 'hosts', 'dots', 'cron']
+      | difference(unbound.keys() | list) | length == 0)
+  mdns_repeater: >-
+    mdns_repeater is mapping and
+    (['enabled', 'interfaces', 'blocklist'] | difference(mdns_repeater.keys() | list) | length == 0)
+  acme: >-
+    acme is mapping and
+    (['settings', 'accounts', 'validations', 'certificates']
+      | difference(acme.keys() | list) | length == 0)
+  captiveportal: >-
+    captiveportal is mapping and
+    (['zones', 'voucher', 'local_auth', 'hostwatch', 'walled_garden'] | difference(captiveportal.keys() | list) | length == 0)
+  suricata: >-
+    suricata is mapping and
+    (['general', 'rulesets', 'disabled_sids', 'policies'] | difference(suricata.keys() | list) | length == 0)
   flow: >-
     flow is mapping and
-    (['enabled', 'netflow', 'insight', 'vnstat'] | difference(flow.keys() | list) | length == 0)
+    (['enabled', 'netflow', 'vnstat'] | difference(flow.keys() | list) | length == 0)
   ntopng: >-
     ntopng is mapping and
-    (['enabled', 'interfaces', 'listen_port'] | difference(ntopng.keys() | list) | length == 0)
-  monitoring: >-
-    monitoring is mapping and
-    (['enabled', 'node_exporter', 'scrape_networks'] | difference(monitoring.keys() | list) | length == 0)
-  logs: >-
-    logs is mapping and
-    (['enabled', 'syslog', 'retention_days', 'query_logging'] | difference(logs.keys() | list) | length == 0)
+    (['general', 'geoip'] | difference(ntopng.keys() | list) | length == 0)
+  node_exporter: >-
+    node_exporter is mapping and
+    (['enabled'] | difference(node_exporter.keys() | list) | length == 0)
+  monit: >-
+    monit is mapping and
+    (['general'] | difference(monit.keys() | list) | length == 0)
+  syslog: >-
+    syslog is mapping and
+    (['general', 'destinations'] | difference(syslog.keys() | list) | length == 0)

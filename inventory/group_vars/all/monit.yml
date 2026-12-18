@@ -1,0 +1,205 @@
+---
+monit_defaults:
+  general:
+    enabled: true
+    interval: 60
+    startdelay: 15
+  thresholds:
+    cpu_percent: 85
+    memory_percent: 85
+    space_percent: 85
+    load1: 8
+    load5: 6
+    load15: 4
+  restart_limit:
+    restarts: 5
+    cycles: 5
+  ntfy:
+    enabled: true
+    url: "https://ntfy.example.com"
+    topic: "monit_alerts"
+    username: "admin"
+
+monit_cfg: "{{ monit_defaults | combine(monit | default({}, true), recursive=True) }}"
+monit_enabled: "{{ monit_cfg.general.enabled | bool }}"
+monit_thresholds: "{{ monit_cfg.thresholds }}"
+monit_restart_limit: "{{ monit_cfg.restart_limit }}"
+monit_ntfy: "{{ monit_cfg.ntfy }}"
+monit_ntfy_enabled: "{{ monit_ntfy.enabled | bool }}"
+monit_ntfy_url: >-
+  {{ (monit_ntfy.url | regex_replace('/+$', '')) ~ '/' ~ monit_ntfy.topic }}
+monit_notify_path: /usr/local/etc/monit-ntfy.sh
+monit_env_path: /usr/local/etc/monit-ntfy.env
+
+monit_services_always:
+  - name: configd
+    description: OPNsense configd
+    type: process
+    pidfile: /var/run/configd.pid
+    start: /usr/local/etc/rc.d/configd start
+    stop: /usr/local/etc/rc.d/configd stop
+  - name: syslog_ng
+    description: Syslog-ng logging
+    type: process
+    pidfile: /var/run/syslog-ng.pid
+    start: /usr/local/etc/rc.d/syslog-ng start
+    stop: /usr/local/etc/rc.d/syslog-ng stop
+  - name: webgui
+    description: OPNsense WebGUI
+    type: process
+    pidfile: /var/run/lighty-webConfigurator.pid
+    restart: false
+  - name: wan_link
+    description: WAN link
+    type: network
+    interface: wan
+    restart: false
+    tests: [NetworkLink]
+
+monit_service_unbound:
+  name: unbound
+  description: Unbound DNS resolver
+  type: process
+  pidfile: /var/run/unbound.pid
+  start: /usr/local/sbin/pluginctl -c unbound_start
+  stop: /usr/local/sbin/pluginctl -c unbound_stop
+
+monit_service_dnsmasq:
+  name: dnsmasq
+  description: Dnsmasq DHCP and DNS server
+  type: process
+  pidfile: /var/run/dnsmasq.pid
+  start: /usr/local/etc/rc.d/dnsmasq start
+  stop: /usr/local/etc/rc.d/dnsmasq stop
+
+monit_service_suricata:
+  name: suricata
+  description: Suricata IDS
+  type: process
+  pidfile: /var/run/suricata.pid
+  start: /usr/local/etc/rc.d/suricata start
+  stop: /usr/local/etc/rc.d/suricata stop
+
+monit_service_radvd:
+  name: radvd
+  description: Router Advertisement daemon
+  type: process
+  pidfile: /var/run/radvd.pid
+  start: /usr/local/sbin/pluginctl -s radvd start
+  stop: /usr/local/sbin/pluginctl -s radvd stop
+
+monit_service_captiveportal:
+  name: captiveportal
+  description: Captive portal background process
+  type: process
+  pidfile: /var/run/captiveportal.db.pid
+  start: /usr/local/etc/rc.d/captiveportal start
+  stop: /usr/local/etc/rc.d/captiveportal onestop
+
+monit_service_ntopng:
+  name: ntopng
+  description: ntopng traffic analysis
+  type: process
+  pidfile: /var/run/ntopng/ntopng.pid
+  start: /usr/local/etc/rc.d/ntopng start
+  stop: /usr/local/etc/rc.d/ntopng stop
+
+monit_service_redis:
+  name: redis
+  description: Redis database
+  type: process
+  pidfile: /var/run/redis/redis.pid
+  start: /usr/local/etc/rc.d/redis start
+  stop: /usr/local/etc/rc.d/redis stop
+
+monit_service_node_exporter:
+  name: node_exporter
+  description: Prometheus node exporter
+  type: process
+  pidfile: /var/run/node_exporter.pid
+  start: /usr/local/etc/rc.d/node_exporter start
+  stop: /usr/local/etc/rc.d/node_exporter stop
+
+monit_service_vnstat:
+  name: vnstat
+  description: vnStat WAN accounting
+  type: process
+  pidfile: /var/run/vnstat/vnstat.pid
+  start: /usr/local/etc/rc.d/vnstat start
+  stop: /usr/local/etc/rc.d/vnstat stop
+
+monit_system_services:
+  - name: "$HOST"
+    description: System resources
+    type: system
+    tests: [CPUUsage, MemoryUsage, LoadAvg1, LoadAvg5, LoadAvg15]
+  - name: RootFs
+    description: Root filesystem
+    type: filesystem
+    path: /
+    tests: [SpaceUsage]
+
+monit_services: >-
+  {{ monit_system_services
+     + monit_services_always
+     + ([monit_service_unbound] if unbound_cfg.general.enabled | default(true) | bool else [])
+     + ([monit_service_dnsmasq] if dnsmasq_cfg.enable | default(false) | bool else [])
+     + ([monit_service_suricata] if suricata_cfg.general.enabled | default(false) | bool else [])
+     + ([monit_service_radvd]
+        if (network_cfg.ipv6.enabled | default(false) | bool and network_cfg.ipv6.ra | default(false) | bool) else [])
+     + ([monit_service_captiveportal] if captiveportal_enabled | default(false) | bool else [])
+     + ([monit_service_ntopng, monit_service_redis] if ntopng_cfg.general.enabled | default(false) | bool else [])
+     + ([monit_service_node_exporter] if node_exporter_cfg.enabled | default(false) | bool else [])
+     + ([monit_service_vnstat] if flow_vnstat.enabled | default(false) | bool else []) }}
+
+monit_tests:
+  - name: CPUUsage
+    type: SystemResource
+    condition: "cpu usage is greater than {{ monit_thresholds.cpu_percent }}%"
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: MemoryUsage
+    type: SystemResource
+    condition: "memory usage is greater than {{ monit_thresholds.memory_percent }}%"
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: LoadAvg1
+    type: SystemResource
+    condition: "loadavg (1min) is greater than {{ monit_thresholds.load1 }}"
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: LoadAvg5
+    type: SystemResource
+    condition: "loadavg (5min) is greater than {{ monit_thresholds.load5 }}"
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: LoadAvg15
+    type: SystemResource
+    condition: "loadavg (15min) is greater than {{ monit_thresholds.load15 }}"
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: SpaceUsage
+    type: SpaceUsage
+    condition: "space usage is greater than {{ monit_thresholds.space_percent }}%"
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: NetworkLink
+    type: NetworkInterface
+    condition: link down
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: ServiceDown
+    type: Custom
+    condition: does not exist
+    action: restart
+  - name: ServiceDownNotify
+    type: Custom
+    condition: does not exist
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: RestartLimit
+    type: Custom
+    condition: >-
+      {{ monit_restart_limit.restarts }} restarts within
+      {{ monit_restart_limit.cycles }} cycles
+    action: unmonitor

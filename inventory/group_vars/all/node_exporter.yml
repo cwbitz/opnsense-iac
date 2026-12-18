@@ -1,0 +1,38 @@
+---
+node_exporter_defaults:
+  enabled: true
+  listenaddress: 0.0.0.0
+  listenport: 9100
+  cpu: true
+  exec: true
+  filesystem: true
+  loadavg: true
+  meminfo: true
+  netdev: true
+  time: true
+  devstat: true
+  interrupts: true
+  ntp: true
+  zfs: true
+
+node_exporter_cfg: "{{ node_exporter_defaults | combine(node_exporter | default({}, true), recursive=True) }}"
+node_exporter_enabled: "{{ node_exporter_cfg.enabled | bool }}"
+node_exporter_port: "{{ node_exporter_cfg.listenport | int }}"
+node_exporter_package: os-node_exporter
+node_exporter_desired: >-
+  {{ {
+    'enabled': '1' if node_exporter_cfg.enabled | bool else '0',
+    'listenaddress': node_exporter_cfg.listenaddress,
+    'listenport': node_exporter_port | string,
+    'cpu': '1' if node_exporter_cfg.cpu | bool else '0',
+    'exec': '1' if node_exporter_cfg.exec | bool else '0',
+    'filesystem': '1' if node_exporter_cfg.filesystem | bool else '0',
+    'loadavg': '1' if node_exporter_cfg.loadavg | bool else '0',
+    'meminfo': '1' if node_exporter_cfg.meminfo | bool else '0',
+    'netdev': '1' if node_exporter_cfg.netdev | bool else '0',
+    'time': '1' if node_exporter_cfg.time | bool else '0',
+    'devstat': '1' if node_exporter_cfg.devstat | bool else '0',
+    'interrupts': '1' if node_exporter_cfg.interrupts | bool else '0',
+    'ntp': '1' if node_exporter_cfg.ntp | bool else '0',
+    'zfs': '1' if node_exporter_cfg.zfs | bool else '0'
+  } }}

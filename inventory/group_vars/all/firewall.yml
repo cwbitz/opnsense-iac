@@ -7,12 +7,12 @@
 
 firewall_defaults:
   enabled: true
-  aliases: []
+  geoip:
+    url: ""
   hosts: {}
   port_aliases: {}
   rules: []
   nat:
-    mode: hybrid
     outbound: []
     port_forwards: []
   policy_routing:
@@ -23,13 +23,40 @@ firewall_defaults:
 
 firewall_cfg: "{{ firewall_defaults | combine(firewall | default({}, true), recursive=True) }}"
 firewall_enabled: "{{ firewall_cfg.enabled | bool }}"
-firewall_custom_aliases: "{{ firewall_cfg.aliases }}"
 firewall_hosts: "{{ firewall_cfg.hosts }}"
 firewall_port_aliases_cfg: "{{ firewall_cfg.port_aliases }}"
+firewall_geoip_url_raw: "{{ (firewall_cfg.geoip | default({}, true)).get('url', '') | string | trim }}"
+firewall_geoip_uses_maxmind: "{{ 'download.maxmind.com' in firewall_geoip_url_raw }}"
+firewall_geoip_url: >-
+  {{ firewall_geoip_url_raw
+     | maxmind_url(vault_maxmind_license_key | default('', true),
+                   'GeoLite2-Country-CSV', 'zip') }}
 firewall_rules: "{{ firewall_cfg.rules }}"
 firewall_nat: "{{ firewall_cfg.nat }}"
 firewall_policy_routing: "{{ firewall_cfg.policy_routing }}"
 firewall_checks: "{{ firewall_cfg.checks }}"
+
+# Policy-routed VLANs that hold IPv6 but have no xproxy IPv6 path: their
+# only next-hop would be the ISP, so the internet-bound IPv6 is rejected instead
+# of leaking around the policy route.
+firewall_ipv6_reject_vlans: >-
+  {{ network_xproxy.policy_routing.sources
+     | vlans_without_ipv6_path(
+         network_xproxy.policy_routing.sources6,
+         network_ipv6_subnets_effective | default({}, true)) }}
+
+# LOCAL_v6nets nests OPNsense's interface-tracking aliases (__<interface>_network,
+# both families, refreshed from the live interfaces every minute) with the static
+# scoped IPv6 networks, so the rule surface needs no delegated-prefix literals.
+# The alias API rejects the __ names in the collection validator, so the role
+# writes this one alias through the API directly.
+firewall_local_v6_alias: LOCAL_v6nets
+firewall_local_v6_networks: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for name, cfg in network_interfaces.items() -%}
+  {%-   set ns.items = ns.items + ['__' ~ cfg.interface_id ~ '_network'] -%}
+  {%- endfor -%}
+  {{ ns.items + ['LOCAL_SCOPE_v6nets'] }}
 
 firewall_network_aliases: >-
   {%- set ns = namespace(items=[]) -%}
@@ -43,50 +70,49 @@ firewall_network_aliases: >-
   {%- endfor -%}
   {{ ns.items }}
 
-firewall_network_aliases6: >-
-  {%- set ns = namespace(items=[]) -%}
-  {%- for name, net in (network_ipv6_subnets_effective | default({}, true)).items() -%}
-  {%- set ns.items = ns.items + [{
-        'name': (name | upper) ~ '_v6net',
-        'type': 'network',
-        'content': [net],
-        'description': 'VLAN ' ~ name ~ ' IPv6 network'
-      }] -%}
-  {%- endfor -%}
-  {{ ns.items }}
-
 firewall_group_aliases: >-
   {%- set ns = namespace(items=[]) -%}
-  {%- set all_nets = network_vlan_networks.keys() | list -%}
+  {%- set all_nets = namespace(items=[]) -%}
+  {%- for name in network_vlan_networks.keys() -%}
+  {%- set all_nets.items = all_nets.items + [(name | upper) ~ '_net'] -%}
+  {%- endfor -%}
   {%- set ns.items = ns.items + [{
         'name': 'LOCAL_nets',
         'type': 'networkgroup',
-        'content': (all_nets | map('upper') | map('regex_replace', '$', '_net') | list),
-        'description': 'Every local VLAN and the external_proxy transit network'
+        'content': all_nets.items,
+        'description': 'Every local VLAN and the xproxy transit network'
       }] -%}
-  {%- set ns.items = ns.items + [{
-        'name': 'EXTERNAL_PROXY_SRC_nets',
-        'type': 'networkgroup',
-        'content': (network_external_proxy.policy_routing.sources | map('upper') | map('regex_replace', '$', '_net') | list),
-        'description': 'Source VLANs policy-routed to the external_proxy gateway'
-      }] -%}
-  {%- set ns.items = ns.items + [{
-        'name': 'EXTERNAL_PROXY_EXCLUDE_nets',
-        'type': 'networkgroup',
-        'content': (network_external_proxy.policy_routing.exclude_networks | map('upper') | map('regex_replace', '$', '_net') | list),
-        'description': 'Destinations never policy-routed to external_proxy'
-      }] -%}
-  {%- set ns_v6 = namespace(items=[]) -%}
-  {%- for name in network_external_proxy.policy_routing.exclude_networks -%}
-  {%-   if name in (network_ipv6_subnets_effective | default({}, true)) -%}
-  {%-     set ns_v6.items = ns_v6.items + [(name | upper) ~ '_v6net'] -%}
-  {%-   endif -%}
+  {%- set src_nets = namespace(items=[]) -%}
+  {%- for name in network_xproxy.policy_routing.sources -%}
+  {%- set src_nets.items = src_nets.items + [(name | upper) ~ '_net'] -%}
   {%- endfor -%}
   {%- set ns.items = ns.items + [{
-        'name': 'EXTERNAL_PROXY_EXCLUDE_v6nets',
+        'name': 'XPROXY_SRC_nets',
         'type': 'networkgroup',
-        'content': ns_v6.items,
-        'description': 'IPv6 destinations never policy-routed to external_proxy'
+        'content': src_nets.items,
+        'description': 'Source VLANs policy-routed to the xproxy gateway'
+      }] -%}
+  {%- set excl_nets = namespace(items=[]) -%}
+  {%- for name in network_xproxy.policy_routing.exclude_networks -%}
+  {%- set excl_nets.items = excl_nets.items + [(name | upper) ~ '_net'] -%}
+  {%- endfor -%}
+  {%- set ns.items = ns.items + [{
+        'name': 'LOCAL_SCOPE_v4nets',
+        'type': 'network',
+        'content': ['224.0.0.0/4', '255.255.255.255/32'],
+        'description': 'IPv4 multicast and limited broadcast scopes'
+      }] -%}
+  {%- set ns.items = ns.items + [{
+        'name': 'XPROXY_EXCLUDE_nets',
+        'type': 'networkgroup',
+        'content': excl_nets.items + ['LOCAL_SCOPE_v4nets'],
+        'description': 'Destinations never policy-routed to xproxy'
+      }] -%}
+  {%- set ns.items = ns.items + [{
+        'name': 'LOCAL_SCOPE_v6nets',
+        'type': 'network',
+        'content': ['fe80::/10', 'ff00::/8', 'fc00::/7'],
+        'description': 'IPv6 link-local, multicast and ULA scopes'
       }] -%}
   {{ ns.items }}
 
@@ -101,9 +127,7 @@ firewall_host_aliases: >-
       }] -%}
   {%- endfor -%}
   {%- set ns.items = ns.items + [
-        {'name': 'LOGS', 'type': 'host', 'content': [logs_host], 'description': 'Log and metrics receiver'},
-        {'name': 'ROUTER_LAN', 'type': 'host', 'content': [network_router_addresses.lan], 'description': 'Router management address'},
-        {'name': 'EXTERNAL_PROXY', 'type': 'host', 'content': [network_external_proxy.transit.peer_address], 'description': 'External_proxy transit peer'}
+        {'name': 'ROUTER_LAN', 'type': 'host', 'content': [network_router_addresses.lan], 'description': 'Router management address'}
       ] -%}
   {{ ns.items }}
 
@@ -128,11 +152,9 @@ firewall_port_aliases: >-
 
 firewall_aliases: >-
   {{ firewall_network_aliases
-     + firewall_network_aliases6
      + firewall_group_aliases
      + firewall_host_aliases
-     + firewall_port_aliases
-     + firewall_custom_aliases }}
+     + firewall_port_aliases }}
 
 firewall_rules_sequenced: >-
   {%- set ns = namespace(items=[]) -%}
@@ -141,8 +163,17 @@ firewall_rules_sequenced: >-
   {%- endfor -%}
   {{ ns.items }}
 
+firewall_raw_to_module_keys:
+  ipprotocol: ip_protocol
+  icmptype: icmp_type
+  icmp6type: icmpv6_type
+  destination_not: destination_invert
+  source_not: source_invert
+  divert-to: divert_to
+
 firewall_rules_rendered: >-
   {%- set ns = namespace(items=[]) -%}
+  {%- set keymap = firewall_raw_to_module_keys -%}
   {%- for rule in firewall_rules_sequenced -%}
   {%- set ni = namespace(items=[]) -%}
   {%- for name in rule.interface -%}
@@ -152,25 +183,36 @@ firewall_rules_rendered: >-
   {%-     set ni.items = ni.items + [network_interfaces[name].interface_id] -%}
   {%-   endif -%}
   {%- endfor -%}
-  {%- set rendered = rule | combine({'interface': ni.items}) -%}
+  {%- set translated = namespace(items={}) -%}
+  {%- for entry in rule | dict2items -%}
+  {%-   if entry.key not in ('sequence_offset',) -%}
+  {%-     set target = keymap[entry.key] if entry.key in keymap else entry.key -%}
+  {%-     set translated.items = translated.items | combine({target: entry.value}) -%}
+  {%-   endif -%}
+  {%- endfor -%}
+  {%- set rendered = translated.items | combine({'interface': ni.items}) -%}
   {%- if (rule.destination_port | default('')) is string and (rule.destination_port | default('')) in firewall_port_alias_names -%}
   {%-   set rendered = rendered | combine({'destination_port': firewall_port_alias_names[rule.destination_port]}) -%}
   {%- endif -%}
   {%- if (rule.source_port | default('')) is string and (rule.source_port | default('')) in firewall_port_alias_names -%}
   {%-   set rendered = rendered | combine({'source_port': firewall_port_alias_names[rule.source_port]}) -%}
   {%- endif -%}
+  {%- if suricata_divert_enabled | bool and (rule.action | default('pass')) == 'pass' and rule.destination_not | default(false) | bool -%}
+  {%-   set rendered = rendered | combine({'divert_to': suricata_divert_to}) -%}
+  {%- endif -%}
   {%- set ns.items = ns.items + [rendered] -%}
   {%- endfor -%}
   {{ ns.items }}
 
 firewall_rule_count: "{{ firewall_rules | length }}"
-firewall_rule_descriptions: "{{ firewall_rules | map(attribute='description') | list }}"
 firewall_outbound_nat: "{{ firewall_nat.outbound }}"
 firewall_port_forwards: >-
   {%- set ns = namespace(items=[]) -%}
   {%- for forward in firewall_nat.port_forwards -%}
-  {%- set port = forward.destination_port | default('') -%}
-  {%- set rendered = forward | combine({'destination_port': (firewall_port_alias_names[port] if port in firewall_port_alias_names else port)}) -%}
+  {%- set destination = forward.destination | default({}) -%}
+  {%- set port = destination.port | default('') -%}
+  {%- set rendered_destination = destination | combine({'port': (firewall_port_alias_names[port] if port in firewall_port_alias_names else port)}) -%}
+  {%- set rendered = forward | combine({'destination': rendered_destination}) -%}
   {%- set ns.items = ns.items + [rendered] -%}
   {%- endfor -%}
   {{ ns.items }}
