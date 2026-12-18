@@ -154,7 +154,6 @@ change.
 | `dev_to_prod_smb` | `DEV-to-PROD-SMB` | enabled |
 | `lan_to_prod_nfs` | `LAN-to-PROD-NFS` | enabled |
 | `lan_to_prod_smb` | `LAN-to-PROD-SMB` | enabled |
-| `lan_to_prod_pve` | `LAN-to-PROD-PVE` | enabled |
 | `dev_to_lan_ssh` | `DEV-to-LAN-SSH` | enabled |
 | `iot_to_lan_ha` | `IOT-to-LAN-HA` | enabled |
 | `iot_to_lan_mqtt` | `IOT-to-LAN-MQTT` | enabled |
