@@ -64,14 +64,22 @@ prep: vault-init ## Scaffold a host: HOST=<name> IP=<address>
 
 edit: vault-init ## Edit a host vault: HOST=<name> (single host is implicit)
 	@test -n "$(VAULT_HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
-	@test -f inventory/host_vars/$(VAULT_HOST)/vault.yml || { echo "ERROR: no vault for $(VAULT_HOST)"; exit 2; }
-	ansible-vault edit inventory/host_vars/$(VAULT_HOST)/vault.yml
-	python3 scripts/sort_vault.py --encrypted inventory/host_vars/$(VAULT_HOST)/vault.yml
+	@f="inventory/host_vars/$(VAULT_HOST)/vault.yml"; \
+	if [ ! -f "$$f" ]; then echo "ERROR: no vault for $(VAULT_HOST)"; exit 2; fi; \
+	if grep -q 'ANSIBLE_VAULT' "$$f"; then :; else \
+		echo "Encrypting plaintext $$f before editing..." >&2; \
+		ansible-vault encrypt "$$f" >/dev/null; \
+	fi; \
+	python3 $(CURDIR)/scripts/edit_vault.py "$$f"
 
 view: vault-init ## Print a host vault: HOST=<name> (single host is implicit)
 	@test -n "$(VAULT_HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
-	@test -f inventory/host_vars/$(VAULT_HOST)/vault.yml || { echo "ERROR: no vault for $(VAULT_HOST)"; exit 2; }
-	ansible-vault view inventory/host_vars/$(VAULT_HOST)/vault.yml
+	@f="inventory/host_vars/$(VAULT_HOST)/vault.yml"; \
+	if [ ! -f "$$f" ]; then echo "ERROR: no vault for $(VAULT_HOST)"; exit 2; fi; \
+	printf '\n\033[1m== %s ==\033[0m\n' "$$f"; \
+	if grep -q 'ANSIBLE_VAULT' "$$f"; then \
+		ansible-vault view "$$f" 2>/dev/null; \
+	else cat "$$f"; fi
 
 interfaces: vault-init ## Show NIC devices, MACs, assignments and addresses; HOST=<hosts>
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
