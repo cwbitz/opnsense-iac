@@ -7,7 +7,6 @@ ANS_PLAY := ansible-playbook
 INV      := inventory/hosts.yml
 HOST     ?=
 IP       ?=
-CONFIRM  ?=
 
 VAULT_HOSTS := $(filter-out example,$(notdir $(wildcard inventory/host_vars/*)))
 VAULT_HOST  = $(if $(HOST),$(HOST),$(if $(filter 1,$(words $(VAULT_HOSTS))),$(VAULT_HOSTS),))
@@ -97,12 +96,8 @@ dry-run: vault-init validate-knobs ## Preview the deploy with --check --diff; HO
 	@test -n "$(DEPLOY_HOSTS)" || { echo "ERROR: every host is is_test_host: true; pass HOST=<name> deliberately."; exit 2; }
 	$(ANS_PLAY) -i $(INV) playbooks/site.yml $(DEPLOY_ARG) $(TAGS_ARG) --check --diff
 
-deploy: vault-init validate-knobs ## Configure the live router; HOST=<hosts>, TAGS=<tags>, CONFIRM=1
+deploy: vault-init validate-knobs ## Configure the live router; HOST=<hosts>, TAGS=<tags>
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
-	@test "$(CONFIRM)" = "1" || { \
-		echo "ERROR: deploy changes the live router."; \
-		echo "Review 'make dry-run' first, confirm console access and a rollback plan,"; \
-		echo "then re-run with CONFIRM=1."; exit 2; }
 	@test -n "$(DEPLOY_HOSTS)" || { echo "ERROR: every host is is_test_host: true; pass HOST=<name> deliberately."; exit 2; }
 	$(ANS_PLAY) -i $(INV) playbooks/site.yml $(DEPLOY_ARG) $(TAGS_ARG)
 

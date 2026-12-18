@@ -7,5 +7,5 @@ description = "Playbook syntax check + ansible-lint + yamllint (make lint)"
 run = "make lint"
 
 [tasks.deploy]
-description = "Configure the OPNsense router (requires CONFIRM=1)"
-run = "make deploy CONFIRM=${CONFIRM:-}"
+description = "Configure the OPNsense router"
+run = "make deploy"
