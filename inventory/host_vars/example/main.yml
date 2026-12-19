@@ -384,7 +384,7 @@ firewall:
         - guest
       ipprotocol: inet
       protocol: UDP
-      destination_net: (self)
+      destination_net: any
       destination_port: dhcp
     - description: GUEST-Allow-DNS
       interface:

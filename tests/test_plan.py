@@ -188,6 +188,12 @@ class PlanTest(unittest.TestCase):
         plan["system"]["prefer_ipv4"] = "yes"
         self.assertTrue(any("system.prefer_ipv4" in error for error in self.validate(plan)))
 
+    def test_dhcp_allow_rules_must_not_target_self(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        rule = next(r for r in plan["firewall"]["rules"] if r["description"] == "GUEST-Allow-DHCP")
+        rule["destination_net"] = "(self)"
+        self.assertTrue(any("GUEST-Allow-DHCP must be any" in error for error in self.validate(plan)))
+
     def test_guest_ipv6_block_must_reject(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["firewall"]["rules"].append(

@@ -742,6 +742,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             if description == "GUEST-Block-IPv6":
                 _append(errors, rule.get("action", "pass") == "reject", f"firewall.rules[{index}].action: {description} must be reject so denied traffic fails immediately")
                 _append(errors, rule.get("source_net", "any") == "any", f"firewall.rules[{index}].source_net: {description} must be any to cover the guest interface")
+            if isinstance(description, str) and description.endswith("-Allow-DHCP"):
+                _append(errors, rule.get("destination_net", "any") == "any", f"firewall.rules[{index}].destination_net: {description} must be any so broadcast DHCP requests reach the server")
             _append(errors, str(rule.get("protocol", "any")).lower() in PROTOCOLS, f"firewall.rules[{index}].protocol: unsupported protocol")
             _append(errors, rule.get("ipprotocol", "inet46") in IP_PROTOCOLS, f"firewall.rules[{index}].ipprotocol: one of {sorted(IP_PROTOCOLS)}")
             for field in ("source_net", "destination_net"):
