@@ -23,8 +23,8 @@ operator_knob_schema:
     (users.iac.ssh.private_key is defined)
   system: >-
     system is mapping and
-    (['hostname', 'domain', 'timezone', 'language', 'timeservers', 'dnsserver', 'ssh',
-      'webgui', 'pkg', 'firmware'] | difference(system.keys() | list) | length == 0)
+    (['hostname', 'domain', 'timezone', 'language', 'timeservers', 'dnsserver',
+      'prefer_ipv4', 'ssh', 'webgui', 'pkg', 'firmware'] | difference(system.keys() | list) | length == 0)
   network: >-
     network is mapping and
     (['wan', 'devices', 'interfaces', 'ipv6', 'xproxy', 'checks'] | difference(network.keys() | list) | length == 0)

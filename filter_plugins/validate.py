@@ -290,6 +290,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         if isinstance(dns_servers, list):
             for server in dns_servers:
                 _append(errors, _ip(server) is not None, "system.dnsserver: entries must be IP addresses")
+        _append(errors, _is_bool(system.get("prefer_ipv4", False)), "system.prefer_ipv4: must be a boolean")
         ssh = system.get("ssh", {})
         _append(errors, isinstance(ssh, Mapping), "system.ssh: must be a mapping")
         if isinstance(ssh, Mapping):

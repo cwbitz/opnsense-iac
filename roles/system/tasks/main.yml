@@ -313,6 +313,7 @@
         'timezone': system_timezone,
         'ntp_servers': system_ntp_servers,
         'dns_servers': system_dns_servers,
+        'prefer_ipv4': system_cfg.prefer_ipv4 | default(false) | bool,
         'sshd_port': system_ssh.port | int,
         'permit_root_login': system_ssh.permitrootlogin,
         'password_authentication': system_ssh.passwordauth | bool,
@@ -343,10 +344,12 @@
   changed_when: true
   delegate_to: localhost
 
-- name: Reload the system resolver after a DNS server change
+- name: Reload the system resolver after a DNS server or IPv4 preference change
   ansible.builtin.command:
     argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'dns', 'reload'] }}"
-  when: system_settings_changes.dns | default(false)
+  when: >-
+    (system_settings_changes.dns | default(false) | bool) or
+    (system_settings_changes.prefer_ipv4 | default(false) | bool)
   changed_when: true
   delegate_to: localhost
 
@@ -369,6 +372,7 @@
         passwordauth={{ system_ssh.passwordauth }}
         kbdinteractive={{ system_ssh.kbdinteractive }}
       - >-
-        hostname={{ system_hostname }} domain={{ system_domain }} webgui
+        hostname={{ system_hostname }} domain={{ system_domain }}
+        prefer_ipv4={{ system_cfg.prefer_ipv4 | default(false) | bool }} webgui
         theme={{ system_theme }} language={{ system_language }}
         session_timeout={{ system_webgui.session_timeout }}m (applied over SSH)

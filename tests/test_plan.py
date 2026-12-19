@@ -92,6 +92,7 @@ class PlanTest(unittest.TestCase):
         plan["node_exporter"]["enabled"] = 0
         plan["monit"]["general"]["enabled"] = 1
         plan["syslog"]["general"]["enabled"] = 1
+        plan["system"]["prefer_ipv4"] = 1
         plan["captiveportal"]["zones"]["zone"][0]["enabled"] = 0
         plan["acme"]["settings"]["enabled"] = 0
         self.assertEqual(self.validate(plan), [])
@@ -181,6 +182,11 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(any("must be reject" in error for error in self.validate(plan)))
         plan["firewall"]["rules"][-1]["action"] = "reject"
         self.assertEqual(self.validate(plan), [])
+
+    def test_invalid_system_prefer_ipv4_is_rejected(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["system"]["prefer_ipv4"] = "yes"
+        self.assertTrue(any("system.prefer_ipv4" in error for error in self.validate(plan)))
 
     def test_guest_ipv6_block_must_reject(self) -> None:
         plan = copy.deepcopy(self.plan)

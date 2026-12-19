@@ -1,6 +1,7 @@
 <?php
 
 require_once("config.inc");
+require_once("util.inc");
 
 $payload = json_decode(base64_decode($argv[1] ?? ""), true);
 if (!is_array($payload)) {
@@ -12,6 +13,7 @@ $changed = [
     "timezone" => false,
     "ntp" => false,
     "dns" => false,
+    "prefer_ipv4" => false,
     "ssh_config" => false,
     "sshd_dropin" => false,
 ];
@@ -43,6 +45,20 @@ $current_dns = array_values(array_map("strval", array_filter($current_dns, funct
 if ($current_dns !== $want_dns) {
     $config["system"]["dnsserver"] = $want_dns;
     $changed["dns"] = true;
+    $config_changed = true;
+}
+
+$want_prefer_ipv4 = !empty($payload["prefer_ipv4"]);
+$has_prefer_ipv4 = array_key_exists("prefer_ipv4", $config["system"] ?? []);
+if ($want_prefer_ipv4) {
+    if (!$has_prefer_ipv4 || (string)$config["system"]["prefer_ipv4"] !== "1") {
+        $config["system"]["prefer_ipv4"] = "1";
+        $changed["prefer_ipv4"] = true;
+        $config_changed = true;
+    }
+} elseif ($has_prefer_ipv4) {
+    unset($config["system"]["prefer_ipv4"]);
+    $changed["prefer_ipv4"] = true;
     $config_changed = true;
 }
 

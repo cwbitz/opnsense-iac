@@ -139,28 +139,22 @@ a dual-stack client connects over IPv6 first: a path that only loses packets
 mid-handshake keeps the TCP connection alive while TLS retransmits for seconds,
 so the browser waits instead of falling back to the healthy IPv4 path.
 
-### IPv4 preference for package and blocklist downloads
+### IPv4 preference for package, blocklist and firmware-feed downloads
 
-`ip6addrctl` is FreeBSD's RFC 6724 address-selection policy tool. It is not
-an OpenWrt `uci` command and has no single Linux/OpenWrt equivalent; the
-closest Linux concepts are `ip -6 addrlabel` and glibc `gai.conf`. It changes
-which address family `getaddrinfo()` prefers, not the routing table.
+OPNsense's raw `<system><prefer_ipv4>` field makes
+`system_resolvconf_generate()` run `/etc/rc.d/ip6addrctl prefer_ipv4` instead
+of `prefer_ipv6`, changing FreeBSD's RFC 6724 address-selection policy so
+`getaddrinfo()` prefers IPv4. The `system` role manages the raw field through
+`system.prefer_ipv4` (default `false`) over SSH and reloads the system
+resolver (`configctl dns reload`) when it changes.
 
-It is a workaround, not the default design. Prefer fixing the IPv6 path, and
-use per-application controls (`/usr/local/etc/pkg.conf` `IP_VERSION: 4`) where
-they exist. If a global IPv4 preference is really needed, persist only the
-minimal one-line policy from the console:
-
-```sh
-printf 'add ::ffff:0.0.0.0/96 100 4\n' > /etc/ip6addrctl.conf
-ip6addrctl install /etc/ip6addrctl.conf
-```
-
-If this workaround is adopted, expose one boolean operator knob (for example
-`network.ipv6.prefer_ipv4`), not a full operator-owned policy file: the table
-is global and security-sensitive, and a full file invites drift. The REST API
-cannot write this file, so it remains a console bootstrap step rather than an
-API-managed setting.
+Use it when this router's IPv6 path stalls or loses packets to a destination:
+`firmware feed` runs FreeBSD `fetch`, which otherwise selects the AAAA answer
+first and can exceed the Lobby Announcements widget's 5-second AJAX timeout.
+`system.pkg.ip_version: 4` remains the per-application control for `pkg`.
+Prefer fixing the IPv6 path when possible; the global preference changes
+address selection for every router-originated connection, not routing or
+forwarding for clients.
 
 ## xproxy transit
 

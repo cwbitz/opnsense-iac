@@ -28,7 +28,7 @@ settings over SSH, and verify before the first API run:
 - [ ] Hostname and domain are applied by the `system` role over SSH
       (`system.hostname`/`system.domain`); the same role applies timezone, NTP
       servers, resolver order (`system.timezone`, `system.timeservers`,
-      `system.dnsserver`), ssh port/root-login/password settings
+      `system.dnsserver`, `system.prefer_ipv4`), ssh port/root-login/password settings
       (`system.ssh`) and the GUI language, top-level `theme` and 15-minute idle
       session timeout over SSH by editing `config.xml` (and the managed sshd drop-in).
       Verify `date`, `ntpq -p`, `/etc/resolv.conf` and `sshd -T` after the
@@ -263,7 +263,7 @@ on the console:
 | IDS no alerts | wrong mode or divert rules | confirm Suricata runs in the configured `pcap` or `divert` mode and client rules carry `divert-to 8000`; do not use Netmap on the `igc` trunk |
 | IDS change cuts management | drop policy or over-broad divert rule | console/SSH rollback: set `suricata.general.mode: pcap` and redeploy `TAGS=suricata,firewall`; keep management/self rules out of divert |
 | NetFlow empty | target/interface | check the collector; confirm `flow.netflow.capture.interfaces` is the physical trunk (`lan`), not PPPoE `wan`; check `flowctl_stats.py` and `/var/log/flowd.log` |
-| Announcements widget empty | upstream feed slow or configd timeout | run `/usr/local/sbin/configctl firmware feed`; verify the dashboard product-feed endpoint returns JSON, then reload the dashboard |
+| Announcements widget fails to load | `firmware feed` exceeds the widget's 5s AJAX timeout when the router selects a stalled IPv6 path to the forum feed | set `system.prefer_ipv4: true` and redeploy `TAGS=system`; verify `configctl firmware feed` returns within 5s and `/api/core/dashboard/product_info_feed` returns JSON |
 
 Rollback is always a console operation; the project never automates a
 configuration restore. If the management path is lost, stop and restore from

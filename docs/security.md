@@ -44,7 +44,10 @@ The `os` role also owns the OS-level knobs the API cannot reach:
 `system.firmware.auto_update` runs `opnsense-update -bkp` when the pinned
 release line has a pending base/kernel/package update. A reboot is only issued
 when `system.firmware.reboot` is explicitly enabled; otherwise the update is
-installed and the pending reboot is left to the operator.
+installed and the pending reboot is left to the operator. The `system` role
+manages `system.prefer_ipv4`, writing the raw `<system><prefer_ipv4>` field in
+`config.xml` and reloading the system resolver so router-originated `fetch`
+calls prefer IPv4 when the IPv6 path stalls.
 
 Creating the `iac` API key is a one-time GUI action; the key and secret are
 stored in the host vault and never in `host_vars`, task names or logs.

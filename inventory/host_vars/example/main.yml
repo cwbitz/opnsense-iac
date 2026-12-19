@@ -32,6 +32,7 @@ system:
   timeservers: 192.0.2.123
   dnsserver:
     - 127.0.0.1
+  prefer_ipv4: false
   ssh:
     port: 22
     permitrootlogin: false
