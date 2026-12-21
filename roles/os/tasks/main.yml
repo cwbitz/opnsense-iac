@@ -44,10 +44,10 @@
 - name: Derive the managed PAM accounts
   ansible.builtin.set_fact:
     os_pam_accounts: >-
-      {{ [{'user': 'root', 'password': vault_root_pam_password}] +
-         ([{'user': users.admin.name, 'password': vault_admin_pam_password}]
+      {{ [{'user': 'root', 'password': vault_user_root_pam_password}] +
+         ([{'user': users.admin.name, 'password': vault_user_admin_pam_password}]
           if users.admin.create | default(false) | bool else []) +
-         [{'user': 'iac', 'password': vault_iac_pam_password}] }}
+         [{'user': 'iac', 'password': vault_user_iac_pam_password}] }}
 
 - name: Set the OS/PAM passwords
   ansible.builtin.include_tasks: pam_account.yml

@@ -57,10 +57,10 @@
 - name: Require the bootstrap password when root SSH is needed
   ansible.builtin.assert:
     that:
-      - vault_root_pam_password | default('') | length > 0
+      - vault_user_root_pam_password | default('') | length > 0
     fail_msg: >-
       The iac SSH account is unreachable; bootstrapping it over root SSH needs
-      vault_root_pam_password (the console/root password set on the fresh
+      vault_user_root_pam_password (the console/root password set on the fresh
       install).
     quiet: true
   when: bootstrap_iac_probe.rc != 0
@@ -89,7 +89,7 @@
         {{ (vault_api_key | default('') | length == 0)
            or (vault_api_secret | default('') | length == 0) }}
   environment:
-    SSHPASS: "{{ vault_root_pam_password }}"
+    SSHPASS: "{{ vault_user_root_pam_password }}"
   register: bootstrap_result
   changed_when: ((bootstrap_result.stdout | default('{}', true)) | from_json).changed | default(false) | bool
   when: bootstrap_iac_probe.rc != 0
@@ -106,7 +106,7 @@
   ansible.builtin.command:
     argv: "{{ bootstrap_ssh_prefix + ['/usr/local/sbin/configctl', 'auth', 'sync', 'user', 'iac'] }}"
   environment:
-    SSHPASS: "{{ vault_root_pam_password }}"
+    SSHPASS: "{{ vault_user_root_pam_password }}"
   changed_when: false
   when: bootstrap_iac_probe.rc != 0
   no_log: true
@@ -124,7 +124,7 @@
       chmod 0440 /usr/local/etc/sudoers.d/90-opnsense-iac;
       /usr/local/sbin/visudo -cf /usr/local/etc/sudoers.d/90-opnsense-iac"
   environment:
-    SSHPASS: "{{ vault_root_pam_password }}"
+    SSHPASS: "{{ vault_user_root_pam_password }}"
   changed_when: true
   when: bootstrap_iac_probe.rc != 0
   no_log: true

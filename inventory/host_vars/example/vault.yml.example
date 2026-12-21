@@ -20,14 +20,14 @@ vault_pppoe_password: ""
 # Root OS/PAM password used by the console and su. SSH password
 # authentication stays disabled; the console bootstrap needs shell access
 # before the first deploy.
-vault_root_pam_password: ""
+vault_user_root_pam_password: ""
 
 # --- Managed identities ------------------------------------------------------
 # GUI and PAM are separate stores: the GUI password is the OPNsense login, the
 # PAM password is the OS account used by su/sudo.
-vault_admin_gui_password: ""
-vault_admin_pam_password: ""
-vault_iac_pam_password: ""
+vault_user_admin_gui_password: ""
+vault_user_admin_pam_password: ""
+vault_user_iac_pam_password: ""
 
 # --- ACME DNS-01 credentials (optional) --------------------------------------
 # Used when acme.enabled is true. The acme role maps these generic fields onto

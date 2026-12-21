@@ -16,11 +16,11 @@
     that:
       - >-
         (users.admin.ssh.public_key | default('') | string | length > 0)
-        or (vault_admin_pam_password | default('') | length > 0)
-        or (vault_admin_gui_password | default('') | length > 0)
+        or (vault_user_admin_pam_password | default('') | length > 0)
+        or (vault_user_admin_gui_password | default('') | length > 0)
     fail_msg: >-
       users.admin.create is true but users.admin.ssh.public_key,
-      vault_admin_pam_password and vault_admin_gui_password are all empty.
+      vault_user_admin_pam_password and vault_user_admin_gui_password are all empty.
     quiet: true
   when: users.admin.create | default(false) | bool
 
@@ -66,9 +66,9 @@
     description: "{{ 'Automation API user' if item.key == 'iac' else 'Operator account' }}"
     shell: "{{ item.value.shell }}"
     password: >-
-      {{ vault_admin_gui_password
+      {{ vault_user_admin_gui_password
          if (item.value.gui_login | default(false) | bool
-             and vault_admin_gui_password | default('') | length > 0)
+             and vault_user_admin_gui_password | default('') | length > 0)
          else omit }}
     scrambled_password: "{{ not (item.value.gui_login | default(false) | bool) }}"
     update_password: on_create
