@@ -1,0 +1,60 @@
+---
+- name: Read the NetFlow configuration for cleanup
+  oxlorg.opnsense.raw:
+    module: diagnostics
+    controller: netflow
+    command: getconfig
+    action: get
+  register: flow_netflow_disable_current
+  changed_when: false
+
+- name: Decide whether NetFlow still has active capture or collectors
+  ansible.builtin.set_fact:
+    flow_netflow_disable_active: >-
+      {{
+        ((flow_netflow_disable_current.response.netflow.capture.interfaces | default({}, true) | dict2items
+          | selectattr('value.selected', 'equalto', 1) | list | length) > 0) or
+        ((flow_netflow_disable_current.response.netflow.capture.targets | default({}, true) | dict2items
+          | selectattr('value.selected', 'equalto', 1) | list | length) > 0) or
+        ((flow_netflow_disable_current.response.netflow.collect.enable | default('0') | string) == '1')
+      }}
+
+- name: Disable the NetFlow capture and local collector
+  oxlorg.opnsense.raw:
+    module: diagnostics
+    controller: netflow
+    command: setconfig
+    action: post
+    data:
+      netflow:
+        capture:
+          interfaces: ""
+          targets: ""
+          version: "{{ flow_netflow.capture.version }}"
+        collect:
+          enable: "0"
+        activeTimeout: "{{ flow_netflow.activeTimeout | int }}"
+        inactiveTimeout: "{{ flow_netflow.inactiveTimeout | int }}"
+  when: flow_netflow_disable_active | bool
+  changed_when: true
+  register: flow_netflow_disable_set
+
+- name: Read the NetFlow service status before stopping it
+  oxlorg.opnsense.raw:
+    module: diagnostics
+    controller: netflow
+    command: status
+    action: get
+  register: flow_netflow_disable_status
+  changed_when: false
+
+- name: Stop the disabled NetFlow service
+  oxlorg.opnsense.raw:
+    module: diagnostics
+    controller: netflow
+    command: reconfigure
+    action: post
+  when: >-
+    (flow_netflow_disable_set.changed | default(false)) or
+    ((flow_netflow_disable_status.response.status | default('')) != 'inactive')
+  changed_when: true

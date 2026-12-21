@@ -1,0 +1,66 @@
+---
+- name: Ensure the TrafficShaper pipes
+  oxlorg.opnsense.shaper_pipe:
+    description: "{{ item.description }}"
+    bandwidth: "{{ item.bandwidth }}"
+    bandwidth_metric: "{{ item.bandwidthMetric | default('Mbit') }}"
+    queue: "{{ item.queue | default(omit) }}"
+    mask: "{{ item.mask | default('none') }}"
+    buckets: "{{ item.buckets | default(omit) }}"
+    scheduler: "{{ item.scheduler | default('fq_codel') }}"
+    codel_enable: "{{ item.codel_enable | default(false) }}"
+    codel_ecn_enable: "{{ item.codel_ecn_enable | default(false) }}"
+    codel_target: "{{ item.codel_target | default(omit) }}"
+    codel_interval: "{{ item.codel_interval | default(omit) }}"
+    fqcodel_quantum: "{{ item.fqcodel_quantum | default(omit) }}"
+    fqcodel_limit: "{{ item.fqcodel_limit | default(omit) }}"
+    fqcodel_flows: "{{ item.fqcodel_flows | default(omit) }}"
+    pie_enable: "{{ item.pie_enable | default(false) }}"
+    delay: "{{ item.delay | default(omit) }}"
+    reload: false
+  loop: "{{ shaper_pipes }}"
+  loop_control:
+    label: "{{ item.description }}"
+  when: item.enabled | default(true) | bool
+  register: shaper_pipe_results
+
+- name: Ensure the TrafficShaper rules
+  oxlorg.opnsense.shaper_rule:
+    description: "{{ item.description }}"
+    target_pipe: "{{ item.target }}"
+    sequence: "{{ item.sequence }}"
+    interface: "{{ item.interface }}"
+    interface2: "{{ item.interface2 | default(omit) }}"
+    protocol: "{{ item.proto | default('ip') }}"
+    max_packet_length: "{{ item.iplen | default(omit) }}"
+    source_invert: "{{ item.source_not | default(false) }}"
+    source_net: "{{ ([item.source] if item.source is string else item.source) | default(['any']) }}"
+    source_port: "{{ item.src_port | default('any') }}"
+    destination_invert: "{{ item.destination_not | default(false) }}"
+    destination_net: "{{ ([item.destination] if item.destination is string else item.destination) | default(['any']) }}"
+    destination_port: "{{ item.dst_port | default('any') }}"
+    dscp: "{{ item.dscp | default(omit) }}"
+    direction: "{{ item.direction | default(omit) }}"
+    reload: false
+  loop: "{{ shaper_rules }}"
+  loop_control:
+    label: "{{ item.description }}"
+  when: item.enabled | default(true) | bool
+  register: shaper_rule_results
+
+- name: Apply the shaper changes once
+  oxlorg.opnsense.reload:
+    target: shaper
+  when: >-
+    (shaper_pipe_results.results | default([])
+     | selectattr('changed') | list | length > 0) or
+    (shaper_rule_results.results | default([])
+     | selectattr('changed') | list | length > 0)
+
+- name: Report the shaper and PPPoE overhead
+  ansible.builtin.debug:
+    msg:
+      - "pipes: {{ shaper_pipes | map(attribute='description') | list | join(', ') }}"
+      - "rules: {{ shaper_rules | map(attribute='description') | list | join(', ') }}"
+      - "PPPoE MTU/MSS: {{ network_wan.mtu }}/{{ network_wan.mss }}"
+      - "CAKE per-host isolation, ACK filter and Diffserv tins are not reproduced; see docs/shaper.md"

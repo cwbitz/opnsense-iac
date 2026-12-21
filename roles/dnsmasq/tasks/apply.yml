@@ -1,0 +1,253 @@
+---
+- name: Read the Kea DHCPv4 state
+  oxlorg.opnsense.raw:
+    module: kea
+    controller: dhcpv4
+    command: get
+    action: get
+  register: dnsmasq_kea_state
+  changed_when: false
+
+- name: Disable Kea DHCPv4 so Dnsmasq is the sole DHCP server
+  oxlorg.opnsense.raw:
+    module: kea
+    controller: dhcpv4
+    command: set
+    action: post
+    data:
+      dhcpv4:
+        general:
+          enabled: "0"
+  when: >-
+    (dnsmasq_kea_state.response.dhcpv4.general.enabled | default('0') | string) != '0'
+  register: dnsmasq_kea_disabled
+
+- name: Read the Kea DDNS agent state
+  oxlorg.opnsense.raw:
+    module: kea
+    controller: ddns
+    command: get
+    action: get
+  register: dnsmasq_kea_ddns_state
+  changed_when: false
+
+- name: Disable the Kea DDNS agent
+  oxlorg.opnsense.raw:
+    module: kea
+    controller: ddns
+    command: set
+    action: post
+    data:
+      ddns:
+        general:
+          enabled: "0"
+  when: >-
+    (dnsmasq_kea_ddns_state.response.ddns.general.enabled | default('0') | string) != '0'
+  register: dnsmasq_kea_ddns_disabled
+
+- name: Reload Kea after disabling the competing DHCP and DDNS services
+  oxlorg.opnsense.reload:
+    target: kea
+  when: >-
+    (dnsmasq_kea_disabled | default({'changed': false})).changed or
+    (dnsmasq_kea_ddns_disabled | default({'changed': false})).changed
+
+- name: Read the interface overview for Dnsmasq listen names
+  oxlorg.opnsense.raw:
+    module: interfaces
+    controller: overview
+    command: interfaces_info
+    action: get
+  register: dnsmasq_interface_info
+  changed_when: false
+
+- name: Derive Dnsmasq interface display names
+  ansible.builtin.set_fact:
+    dnsmasq_interface_names: >-
+      {%- set ns = namespace(items={}) -%}
+      {%- for iface in dnsmasq_interfaces -%}
+      {%-   set entry = dnsmasq_interface_info.response | interface_entry(iface) -%}
+      {%-   set ns.items = ns.items | combine({iface: (entry.description | default(iface))}) -%}
+      {%- endfor -%}
+      {{ ns.items }}
+
+- name: Configure Dnsmasq
+  oxlorg.opnsense.dnsmasq_general:
+    enabled: true
+    interfaces: "{{ dnsmasq_interface_names.values() | list }}"
+    strictbind: "{{ dnsmasq_cfg.strictbind }}"
+    port: "{{ dnsmasq_port }}"
+    dnssec: "{{ dnsmasq_cfg.dnssec }}"
+    resolve_etc_hosts: "{{ not (dnsmasq_cfg.no_hosts | bool) }}"
+    log_queries: "{{ dnsmasq_cfg.log_queries }}"
+    strict_order: "{{ dnsmasq_cfg.strict_order }}"
+    domain_needed: "{{ dnsmasq_cfg.domain_needed }}"
+    resolv_system: "{{ not (dnsmasq_cfg.no_resolv | bool) }}"
+    forward_private_reverse: "{{ not (dnsmasq_cfg.no_private_reverse | bool) }}"
+    add_mac: "{{ dnsmasq_cfg.add_mac }}"
+    add_subnet: "{{ dnsmasq_cfg.add_subnet }}"
+    strip_subnet: "{{ dnsmasq_cfg.strip_subnet }}"
+    dhcp_fqdn: "{{ dnsmasq_cfg.dhcp.fqdn }}"
+    dhcp_domain: "{{ dnsmasq_cfg.dhcp.domain }}"
+    dhcp_local: "{{ dnsmasq_cfg.dhcp.local }}"
+    dhcp_authoritative: "{{ dnsmasq_cfg.dhcp.authoritative }}"
+    dhcp_default_fw_rules: "{{ dnsmasq_cfg.dhcp.default_fw_rules }}"
+    dhcp_enable_ra: "{{ dnsmasq_cfg.dhcp.enable_ra }}"
+    dhcp_hasync: true
+    regdhcp: false
+    regdhcpstatic: false
+    reload: false
+  register: dnsmasq_general_result
+
+- name: Read the Dnsmasq settings
+  oxlorg.opnsense.raw:
+    module: dnsmasq
+    controller: settings
+    command: get
+    action: get
+  register: dnsmasq_settings_state
+  changed_when: false
+
+- name: Set the Dnsmasq DHCP host ping setting
+  oxlorg.opnsense.raw:
+    module: dnsmasq
+    controller: settings
+    command: set
+    action: post
+    data:
+      dnsmasq:
+        dhcp:
+          host_ping: "{{ '1' if dnsmasq_cfg.dhcp.host_ping | bool else '0' }}"
+  when: >-
+    (dnsmasq_settings_state.response.dnsmasq.dhcp.host_ping | default('1') | string)
+    != ('1' if dnsmasq_cfg.dhcp.host_ping | bool else '0')
+  register: dnsmasq_host_ping_result
+
+- name: Read the live Dnsmasq DHCP ranges
+  oxlorg.opnsense.list:
+    target: dnsmasq_range
+  register: dnsmasq_live_ranges
+  changed_when: false
+
+- name: Remove Dnsmasq DHCP ranges not declared in the plan
+  oxlorg.opnsense.dnsmasq_range:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ dnsmasq_live_ranges.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  when: item.description not in dnsmasq_range_descriptions
+  register: dnsmasq_range_removed
+
+- name: Configure Dnsmasq DHCP ranges
+  oxlorg.opnsense.dnsmasq_range:
+    description: "{{ item.description }}"
+    interface: "{{ dnsmasq_interface_names[item.interface] }}"
+    set_tag: "{{ item.set_tag | default(omit) }}"
+    start_addr: "{{ item.start_addr }}"
+    end_addr: "{{ item.end_addr }}"
+    subnet_mask: "{{ item.subnet_mask | default(omit) }}"
+    constructor: "{{ item.constructor | default(omit) }}"
+    mode: "{{ item.mode | default(omit) }}"
+    prefix_len: "{{ item.prefix_len | default(omit) }}"
+    lease_time: "{{ item.lease_time }}"
+    domain_type: "{{ item.domain_type }}"
+    domain: "{{ item.domain }}"
+    sync: "{{ not (item.nosync | default(false) | bool) }}"
+    ra_mode: "{{ item.ra_mode | default(omit) }}"
+    ra_priority: "{{ item.ra_priority | default(omit) }}"
+    ra_mtu: "{{ item.ra_mtu | default(omit) }}"
+    ra_interval: "{{ item.ra_interval | default(omit) }}"
+    ra_router_lifetime: "{{ item.ra_router_lifetime | default(omit) }}"
+    reload: false
+  loop: "{{ dnsmasq_ranges }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: dnsmasq_range_result
+
+- name: Read the live Dnsmasq DHCP host reservations
+  oxlorg.opnsense.list:
+    target: dnsmasq_host
+  register: dnsmasq_live_hosts
+  changed_when: false
+
+- name: Remove Dnsmasq DHCP host reservations not declared in the plan
+  oxlorg.opnsense.dnsmasq_host:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ dnsmasq_live_hosts.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  when: item.description not in dnsmasq_host_descriptions
+  register: dnsmasq_host_removed
+
+- name: Configure Dnsmasq DHCP host reservations
+  oxlorg.opnsense.dnsmasq_host:
+    description: "{{ item.descr }}"
+    host: "{{ item.host }}"
+    domain: "{{ item.domain }}"
+    local: "{{ item.local | default(false) }}"
+    ip: "{{ item.ip }}"
+    aliases: "{{ item.aliases | default(omit) }}"
+    cnames: "{{ item.cnames | default(omit) }}"
+    client_id: "{{ item.client_id | default(omit) }}"
+    hardware_addr: "{{ item.hwaddr }}"
+    lease_time: "{{ item.lease_time | default(omit) }}"
+    ignore: "{{ item.ignore | default(omit) }}"
+    set_tag: "{{ item.set_tag | default(omit) }}"
+    comments: "{{ item.comments | default(omit) }}"
+    reload: false
+  loop: "{{ dnsmasq_hosts }}"
+  loop_control:
+    label: "{{ item.host }}"
+  register: dnsmasq_host_result
+
+- name: Check the captive portal API DHCP option condition
+  ansible.builtin.set_fact:
+    dnsmasq_portal_option_enabled: >-
+      {{ (captiveportal_enabled | default(false) | bool)
+         and (captiveportal_captive_api_url | default('') | length > 0) }}
+
+- name: Assert Dnsmasq has a range for the captive portal interface
+  ansible.builtin.assert:
+    that:
+      - captiveportal_interface_id in dnsmasq_interface_names
+    fail_msg: >-
+      dnsmasq.dhcp_ranges has no range for captive portal interface
+      '{{ captiveportal_interface_id }}'.
+    quiet: true
+  when: dnsmasq_portal_option_enabled | bool
+
+- name: Configure the captive portal API DHCP option
+  oxlorg.opnsense.dnsmasq_option:
+    description: Captive Portal API
+    type: set
+    option: 114
+    interface: "{{ dnsmasq_interface_names[captiveportal_interface_id] }}"
+    value: "{{ captiveportal_captive_api_url }}"
+    force: false
+    reload: false
+  when: dnsmasq_portal_option_enabled | bool
+  register: dnsmasq_portal_option_result
+
+- name: Apply the Dnsmasq changes once
+  oxlorg.opnsense.reload:
+    target: dnsmasq
+  when: >-
+    (dnsmasq_general_result | default({'changed': false})).changed or
+    (dnsmasq_host_ping_result | default({'changed': false})).changed or
+    (dnsmasq_range_result | default({'changed': false})).changed or
+    (dnsmasq_range_removed | default({'changed': false})).changed or
+    (dnsmasq_host_result | default({'changed': false})).changed or
+    (dnsmasq_host_removed | default({'changed': false})).changed or
+    (dnsmasq_portal_option_result | default({'changed': false})).changed
+
+- name: Report the Dnsmasq surface
+  ansible.builtin.debug:
+    msg:
+      - "Dnsmasq: port {{ dnsmasq_port }}, DHCP domain {{ dnsmasq_dhcp_domain }}"
+      - "ranges: {{ dnsmasq_ranges | length }}"
+      - "reservations: {{ dnsmasq_hosts | length }}"
+      - "Unbound local forward zones: {{ dnsmasq_forward_zones | join(', ') }}"

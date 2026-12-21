@@ -46,7 +46,7 @@ flow_vnstat_desired: >-
     'interface': flow_vnstat_interface_ids,
     'month_rotate': flow_vnstat.month_rotate | int | string
   } }}
-flow_vnstat_widget_enabled: "{{ flow_vnstat.enabled | bool and flow_vnstat.widget | bool }}"
+flow_vnstat_widget_enabled: "{{ flow_enabled | bool and flow_vnstat.enabled | bool and flow_vnstat.widget | bool }}"
 flow_netflow_targets: "{{ flow_netflow.capture.targets | join(',') }}"
 flow_netflow_targets_expected: >-
   {{ (flow_netflow.capture.targets + (['127.0.0.1:2056'] if flow_netflow.collect.enable | bool else [])) | unique | join(',') }}

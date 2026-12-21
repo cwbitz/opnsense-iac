@@ -33,6 +33,22 @@ function acme_fail(string $message, int $code = 2): void
     exit($code);
 }
 
+function acme_clear_array($container, bool &$changed): void
+{
+    $uuids = [];
+    foreach ($container->iterateItems() as $item) {
+        $uuid = (string)$item->getAttribute("uuid");
+        if ($uuid !== "") {
+            $uuids[] = $uuid;
+        }
+    }
+    foreach ($uuids as $uuid) {
+        if ($container->del($uuid)) {
+            $changed = true;
+        }
+    }
+}
+
 function acme_certificate_status($certificate): array
 {
     if ($certificate === null) {
@@ -59,6 +75,31 @@ if (!class_exists('\OPNsense\AcmeClient\AcmeClient')) {
 }
 
 $mode = (string)($payload["mode"] ?? "");
+if ($mode === "cleanup") {
+    $config = Config::getInstance();
+    $config->lock();
+    try {
+        $mdl = new AcmeClient();
+        $changed = false;
+        acme_set_field($mdl->settings, "enabled", "0", $changed);
+        acme_set_field($mdl->settings, "autoRenewal", "0", $changed);
+        acme_clear_array($mdl->certificates->certificate, $changed);
+        acme_clear_array($mdl->actions->action, $changed);
+        acme_clear_array($mdl->validations->validation, $changed);
+        acme_clear_array($mdl->accounts->account, $changed);
+        if ($changed) {
+            $mdl->serializeToConfig(false, true);
+            $config->save();
+        }
+        $config->unlock();
+        echo json_encode(["changed" => $changed]) . "\n";
+        exit(0);
+    } catch (Throwable $error) {
+        $config->unlock();
+        acme_fail($error->getMessage(), 4);
+    }
+}
+
 if ($mode === "status") {
     $certificate_name = (string)($payload["certificate_name"] ?? "");
     if ($certificate_name === "") {

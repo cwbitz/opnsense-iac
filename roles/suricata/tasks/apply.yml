@@ -1,0 +1,190 @@
+---
+- name: Resolve the trunk device for IDS
+  ansible.builtin.set_fact:
+    suricata_trunk_device: >-
+      {{ network_trunk_device_resolved | default(network_devices.trunk_device | default('')) }}
+
+- name: Assert the IDS capture device is known
+  ansible.builtin.assert:
+    that:
+      - suricata_trunk_device | length > 0
+    fail_msg: >-
+      Set network.devices.trunk_device (or run the network slice first) so
+      Suricata captures the physical trunk NIC.
+    quiet: true
+
+- name: Derive the physical trunk interface for Suricata
+  ansible.builtin.set_fact:
+    suricata_capture_interfaces: >-
+      {{ [((network_interfaces | dict2items
+          | selectattr('value.native', 'defined')
+          | selectattr('value.native')
+          | map(attribute='value.interface_id') | list | first) | default('lan'))] }}
+
+- name: Install the selected ruleset plugins
+  oxlorg.opnsense.package:
+    name: "{{ suricata_packages }}"
+    action: install
+  when: suricata_packages | length > 0
+
+- name: Read the installed ruleset properties
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: get_rulesetproperties
+    action: get
+  register: suricata_properties
+  changed_when: false
+
+- name: Store the Snort VRT oinkcode and rules file name
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: set_rulesetproperties
+    action: post
+    data:
+      properties:
+        'snort_vrt.oinkcode': "{{ vault_suricata_snort_vrt_oinkcode }}"
+        'snort_vrt.rulesfile': "{{ suricata_properties.response.properties['snort_vrt.rulesfile'] }}"
+  when:
+    - suricata_rulesets.snort_vrt.enabled | bool
+    - vault_suricata_snort_vrt_oinkcode | default('') | length > 0
+    - suricata_properties.response.properties['snort_vrt.rulesfile'] | default('') | length > 0
+    - (suricata_properties.response.properties['snort_vrt.oinkcode'] | default('')) != vault_suricata_snort_vrt_oinkcode
+  no_log: true
+  register: suricata_snort_vrt_result
+
+- name: Store the ET Pro oinkcode
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: set_rulesetproperties
+    action: post
+    data:
+      properties:
+        'etpro.oinkcode': "{{ vault_suricata_etpro_oinkcode | default('', true) }}"
+  when:
+    - suricata_rulesets.et_pro.enabled | bool
+    - vault_suricata_etpro_oinkcode | default('') | length > 0
+    - (suricata_properties.response.properties['etpro.oinkcode'] | default('')) != vault_suricata_etpro_oinkcode
+  no_log: true
+  register: suricata_etpro_result
+
+- name: Store the ET Pro Telemetry token
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: set_rulesetproperties
+    action: post
+    data:
+      properties:
+        'et_telemetry.token': "{{ vault_suricata_etpro_telemetry_token }}"
+  when:
+    - suricata_etpro_telemetry_enabled | bool
+    - vault_suricata_etpro_telemetry_token | default('') | length > 0
+    - (suricata_properties.response.properties['et_telemetry.token'] | default('')) != vault_suricata_etpro_telemetry_token
+  no_log: true
+  register: suricata_telemetry_token_result
+
+- name: Configure the Suricata engine
+  oxlorg.opnsense.ids_general:
+    enabled: true
+    interfaces: "{{ suricata_capture_interfaces }}"
+    mode: "{{ suricata_mode }}"
+    divert_listeners: "{{ suricata_cfg.general.divert_listeners | default(1) | int }}"
+    promiscuous: "{{ suricata_cfg.general.promisc }}"
+    default_packet_size: "{{ suricata_packet_size if suricata_packet_size | int >= 82 else omit }}"
+    local_networks: "{{ suricata_homenetworks }}"
+    pattern_matcher: "{{ suricata_cfg.general.MPMAlgo }}"
+    profile: "{{ suricata_cfg.general.detect.Profile }}"
+    syslog_alerts: "{{ suricata_cfg.general.syslog }}"
+    syslog_output: "{{ suricata_cfg.general.syslog_eve | default(false) | bool }}"
+    log_payload: "{{ suricata_cfg.general.LogPayload }}"
+    log_level: "{{ suricata_log_level }}"
+    log_retention: "{{ suricata_cfg.general.AlertSaveLogs }}"
+    log_rotate: "{{ suricata_log_rotate }}"
+    schedule: "{{ suricata_cfg.general.UpdateCron if suricata_ruleset_schedule_enabled | bool else omit }}"
+    reload: false
+  register: suricata_general_result
+
+- name: Read the available Suricata rulesets
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: list_rulesets
+    action: get
+  register: suricata_available_rulesets
+  changed_when: false
+
+- name: Derive the desired Suricata ruleset states
+  ansible.builtin.set_fact:
+    suricata_ruleset_changes: >-
+      {{ suricata_available_rulesets.response.rows | default([])
+         | ids_ruleset_plan(
+             suricata_rulesets,
+             vault_suricata_snort_vrt_oinkcode | default('') | length > 0,
+             vault_suricata_etpro_oinkcode | default('') | length > 0,
+             vault_suricata_etpro_telemetry_token | default('') | length > 0
+           ) }}
+
+- name: Converge the selected Suricata rulesets
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: toggle_ruleset
+    action: post
+    parameters:
+      - "{{ item.filename }}"
+      - "{{ item.enabled }}"
+  loop: "{{ suricata_ruleset_changes }}"
+  loop_control:
+    label: "{{ item.source }}:{{ item.filename }}={{ item.enabled }}"
+  register: suricata_ruleset_result
+
+- name: Disable the noisy signatures
+  oxlorg.opnsense.ids_rule:
+    sid: "{{ item }}"
+    enabled: false
+    reload: false
+  loop: "{{ suricata_disabled_sids }}"
+  when: suricata_disabled_sids | length > 0
+  register: suricata_rule_result
+
+- name: Apply the IDS policy
+  oxlorg.opnsense.ids_policy:
+    name: "{{ item.name }}"
+    priority: "{{ item.priority | default(0) }}"
+    rulesets: "{{ ([item.rulesets] if item.rulesets is string else item.rulesets) if item.rulesets is defined else omit }}"
+    action: "{{ ([item.action] if item.action is string else item.action) if item.action is defined else omit }}"
+    new_action: "{{ item.new_action | default('alert') }}"
+    rules: "{{ item.rules | default(omit) }}"
+    enabled: "{{ item.enabled | default(true) }}"
+    reload: false
+  loop: "{{ suricata_policies }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: suricata_policies | length > 0
+  register: suricata_policy_result
+
+- name: Apply the IDS changes once
+  oxlorg.opnsense.reload:
+    target: ids
+  when: >-
+    (suricata_general_result | default({'changed': false})).changed or
+    (suricata_ruleset_result | default({'changed': false})).changed or
+    (suricata_snort_vrt_result | default({'changed': false})).changed or
+    (suricata_etpro_result | default({'changed': false})).changed or
+    (suricata_telemetry_token_result | default({'changed': false})).changed or
+    (suricata_rule_result | default({'changed': false})).changed or
+    (suricata_policy_result | default({'changed': false})).changed
+
+- name: Report the IDS surface
+  ansible.builtin.debug:
+    msg:
+      - "engine: Suricata {{ suricata_mode }} on {{ suricata_trunk_device }} (interface {{ suricata_capture_interfaces | join(',') }})"
+      - "rulesets: {{ suricata_enabled_ruleset_names | join(', ') }}"
+      - "log payload: {{ suricata_cfg.general.LogPayload | bool }}"
+      - "EVE syslog: {{ suricata_cfg.general.syslog_eve | default(false) | bool }}"
+      - "disabled ruleset entries: {{ suricata_disabled_ruleset_count }}"
+      - "disabled SIDs: {{ suricata_disabled_sids | length }}"
+      - "Snort 3 and SO rules are not used; see docs/service-map.md"

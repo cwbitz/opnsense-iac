@@ -1,16 +1,10 @@
 ---
-- name: Skip ACME unless enabled
-  ansible.builtin.debug:
-    msg: "acme.enabled is false; no ACME account or certificate is managed."
-  when: not acme_enabled | bool
-
 - name: Require the iac SSH key for ACME configuration
   ansible.builtin.assert:
     that:
       - users.iac.ssh.private_key | default('') | length > 0
     fail_msg: "ACME configuration runs a config helper over SSH; set users.iac.ssh.private_key."
     quiet: true
-  when: acme_enabled | bool
 
 - name: Build the iac SSH command prefix for ACME configuration
   ansible.builtin.set_fact:
@@ -25,7 +19,86 @@
       - -o
       - UserKnownHostsFile=%d/.ssh/known_hosts
       - "iac@{{ ansible_host }}"
-  when: acme_enabled | bool
+
+- name: Probe the os-acme-client plugin package
+  ansible.builtin.command:
+    argv: "{{ acme_ssh_prefix + ['pkg', 'info', '-e', 'os-acme-client'] }}"
+  register: acme_package_probe
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  when: not acme_enabled | bool
+
+- name: Deploy the ACME cleanup helper
+  ansible.builtin.command:
+    argv: "{{ acme_ssh_prefix + [acme_cleanup_helper_install_remote] }}"
+  vars:
+    acme_cleanup_helper_payload_b64: "{{ lookup('ansible.builtin.file', role_path ~ '/files/acme_configure.php') | b64encode }}"
+    acme_cleanup_helper_install_remote: >-
+      sudo -n sh -c "mkdir -p /usr/local/lib/opnsense-iac;
+      echo '{{ acme_cleanup_helper_payload_b64 }}' | openssl base64 -d -A
+      > {{ acme_helper_path }}.new; chmod 0700 {{ acme_helper_path }}.new;
+      if cmp -s {{ acme_helper_path }}.new {{ acme_helper_path }} 2>/dev/null;
+      then rm -f {{ acme_helper_path }}.new; echo unchanged;
+      else mv {{ acme_helper_path }}.new {{ acme_helper_path }}; echo changed; fi"
+  changed_when: acme_cleanup_helper_install.stdout | trim == 'changed'
+  delegate_to: localhost
+  when:
+    - not acme_enabled | bool
+    - acme_package_probe.rc | default(1) == 0
+    - not (ansible_check_mode | default(false))
+  register: acme_cleanup_helper_install
+
+- name: Clean up the disabled ACME plugin state
+  when:
+    - not acme_enabled | bool
+    - acme_package_probe.rc | default(1) == 0
+  block:
+    - name: Clear ACME accounts, validations, actions and certificates
+      ansible.builtin.command:
+        argv: "{{ acme_ssh_prefix + ['sudo', '-n', '/usr/local/bin/php', acme_helper_path] }}"
+        stdin: '{"mode": "cleanup"}'
+      register: acme_cleanup_result
+      changed_when: (acme_cleanup_result.stdout | from_json).changed | default(false)
+      delegate_to: localhost
+      when: not (ansible_check_mode | default(false))
+      no_log: true
+
+    - name: Read the ACME Client service status
+      oxlorg.opnsense.raw:
+        module: acmeclient
+        controller: service
+        command: status
+        action: get
+      register: acme_cleanup_status
+      changed_when: false
+      failed_when: false
+
+    - name: Stop the disabled ACME Client service
+      oxlorg.opnsense.raw:
+        module: acmeclient
+        controller: service
+        command: reconfigure
+        action: post
+      when: >-
+        ((acme_cleanup_result | default({})).changed | default(false)) or
+        ((acme_cleanup_status.response.status | default('')) != 'disabled')
+      changed_when: true
+
+    - name: Remove the ACME auto-renewal cron job
+      oxlorg.opnsense.raw:
+        module: acmeclient
+        controller: settings
+        command: fetch_cron_integration
+        action: post
+      register: acme_cleanup_cron
+      changed_when: (acme_cleanup_cron.response.result | default('no change')) == 'deleted'
+      when: not (ansible_check_mode | default(false))
+
+- name: Report the disabled ACME surface
+  ansible.builtin.debug:
+    msg: "ACME Client: disabled (os-acme-client retained)"
+  when: not acme_enabled | bool
 
 - name: Assert the ACME account, validation and certificate knobs
   ansible.builtin.assert:

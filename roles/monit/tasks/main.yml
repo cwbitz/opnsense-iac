@@ -3,6 +3,10 @@
   ansible.builtin.include_tasks: monit.yml
   when: monit_enabled | bool
 
+- name: Clean up Monit when disabled
+  ansible.builtin.include_tasks: cleanup.yml
+  when: not monit_enabled | bool
+
 - name: Report the Monit surface
   ansible.builtin.debug:
     msg:

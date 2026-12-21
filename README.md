@@ -43,6 +43,11 @@ tracks the OPNsense release). The GUI is for inspection and break-glass only.
 `docs/service-map.md` is the authoritative OpenWrt-to-OPNsense mapping,
 including what cannot be reproduced (CAKE, openNDS FAS, nlbwmon, Snort 3).
 
+Every optional slice also converges its disabled state: setting its enable knob
+from `true` to `false` stops/disables the service and removes managed runtime
+configuration (including NetBird's interface, gated firewall/NAT, Unbound
+forwarder and xproxy exclusion) while retaining downloaded plugin packages.
+
 ## Quick start
 
 ```sh

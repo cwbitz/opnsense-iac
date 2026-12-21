@@ -1,0 +1,137 @@
+---
+- name: Require the iac SSH key for Monit notification file cleanup
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      Removing the Monit notification files needs SSH access as iac; set
+      users.iac.ssh.private_key.
+    quiet: true
+
+- name: Build the iac SSH command prefix for Monit cleanup
+  ansible.builtin.set_fact:
+    monit_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+
+- name: Read the deployed Monit notification script for cleanup
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'cat', monit_notify_path] }}"
+  register: monit_cleanup_script_current
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+
+- name: Remove the Monit notification script
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'rm', '-f', monit_notify_path] }}"
+  when: (monit_cleanup_script_current.stdout | default('') | length) > 0
+  changed_when: true
+  delegate_to: localhost
+
+- name: Read the deployed Monit notification environment for cleanup
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'cat', monit_env_path] }}"
+  register: monit_cleanup_env_current
+  changed_when: false
+  failed_when: false
+  no_log: true
+  delegate_to: localhost
+
+- name: Remove the Monit notification environment
+  ansible.builtin.command:
+    argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'rm', '-f', monit_env_path] }}"
+  when: (monit_cleanup_env_current.stdout | default('') | length) > 0
+  changed_when: true
+  no_log: true
+  delegate_to: localhost
+
+- name: Read the live Monit tests for cleanup
+  oxlorg.opnsense.list:
+    target: monit_test
+  register: monit_cleanup_live_tests
+  changed_when: false
+
+- name: Remove the Monit tests
+  oxlorg.opnsense.monit_test:
+    name: "{{ item.name }}"
+    state: absent
+    reload: false
+  loop: "{{ monit_cleanup_live_tests.data | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: monit_cleanup_tests
+
+- name: Read the live Monit service checks for cleanup
+  oxlorg.opnsense.list:
+    target: monit_service
+  register: monit_cleanup_live_services
+  changed_when: false
+
+- name: Remove the Monit service checks
+  oxlorg.opnsense.monit_service:
+    name: "{{ item.name }}"
+    state: absent
+    reload: false
+  loop: "{{ monit_cleanup_live_services.data | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: monit_cleanup_services
+
+- name: Read the current Monit general settings for cleanup
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: settings
+    command: get
+    action: get
+  register: monit_cleanup_settings
+  changed_when: false
+
+- name: Disable the Monit general setting
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: settings
+    command: set
+    action: post
+    data:
+      monit:
+        general:
+          enabled: "0"
+  when: (monit_cleanup_settings.response.monit.general.enabled | default('0') | string) != '0'
+  changed_when: true
+  register: monit_cleanup_disabled
+
+- name: Read the Monit service status before stopping it
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: service
+    command: status
+    action: get
+  register: monit_cleanup_status
+  changed_when: false
+  failed_when: false
+
+- name: Stop the disabled Monit service
+  oxlorg.opnsense.raw:
+    module: monit
+    controller: service
+    command: reconfigure
+    action: post
+  when: >-
+    (monit_cleanup_disabled.changed | default(false)) or
+    (monit_cleanup_tests.results | default([]) | selectattr('changed') | list | length > 0) or
+    (monit_cleanup_services.results | default([]) | selectattr('changed') | list | length > 0) or
+    ((monit_cleanup_status.response.status | default('')) != 'disabled')
+  changed_when: true
+
+- name: Report the disabled Monit surface
+  ansible.builtin.debug:
+    msg: "Monit: disabled (monit package retained)"

@@ -1,0 +1,60 @@
+---
+- name: Read the live TrafficShaper rules for cleanup
+  oxlorg.opnsense.list:
+    target: shaper_rule
+  register: shaper_cleanup_live_rules
+  changed_when: false
+
+- name: Remove the TrafficShaper rules
+  oxlorg.opnsense.shaper_rule:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ shaper_cleanup_live_rules.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: shaper_cleanup_rules
+
+- name: Read the live TrafficShaper queues for cleanup
+  oxlorg.opnsense.list:
+    target: shaper_queue
+  register: shaper_cleanup_live_queues
+  changed_when: false
+
+- name: Remove the TrafficShaper queues
+  oxlorg.opnsense.shaper_queue:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ shaper_cleanup_live_queues.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: shaper_cleanup_queues
+
+- name: Read the live TrafficShaper pipes for cleanup
+  oxlorg.opnsense.list:
+    target: shaper_pipe
+  register: shaper_cleanup_live_pipes
+  changed_when: false
+
+- name: Remove the TrafficShaper pipes
+  oxlorg.opnsense.shaper_pipe:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ shaper_cleanup_live_pipes.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: shaper_cleanup_pipes
+
+- name: Apply the shaper cleanup reload
+  oxlorg.opnsense.reload:
+    target: shaper
+  when: >-
+    (shaper_cleanup_rules.results | default([]) | selectattr('changed') | list | length > 0) or
+    (shaper_cleanup_queues.results | default([]) | selectattr('changed') | list | length > 0) or
+    (shaper_cleanup_pipes.results | default([]) | selectattr('changed') | list | length > 0)
+
+- name: Report the disabled shaper surface
+  ansible.builtin.debug:
+    msg: "TrafficShaper: disabled (pipes, queues and rules removed)"

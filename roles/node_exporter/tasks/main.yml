@@ -1,10 +1,85 @@
 ---
-- name: Assert the node exporter is enabled
-  ansible.builtin.assert:
-    that:
-      - node_exporter_enabled
-    fail_msg: "node_exporter.enabled is false; skipping the exporter."
-    quiet: true
+- name: Build the iac SSH command prefix for node exporter cleanup
+  ansible.builtin.set_fact:
+    node_exporter_cleanup_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+  when:
+    - not node_exporter_cfg.enabled | bool
+    - users.iac.ssh.private_key | default('') | length > 0
+
+- name: Probe the os-node_exporter package for disabled cleanup
+  ansible.builtin.command:
+    argv: "{{ node_exporter_cleanup_ssh_prefix + ['pkg', 'info', '-e', 'os-node_exporter'] }}"
+  register: node_exporter_package_probe
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  when:
+    - not node_exporter_cfg.enabled | bool
+    - users.iac.ssh.private_key | default('') | length > 0
+
+- name: Clean up the disabled node exporter plugin state
+  when:
+    - not node_exporter_cfg.enabled | bool
+    - "(node_exporter_package_probe | default({'rc': 1})).rc == 0"
+  block:
+    - name: Read the current node exporter settings for cleanup
+      oxlorg.opnsense.raw:
+        module: node_exporter
+        controller: general
+        command: get
+        action: get
+      register: node_exporter_cleanup_current
+      changed_when: false
+      failed_when: false
+
+    - name: Disable the node exporter plugin settings
+      oxlorg.opnsense.raw:
+        module: node_exporter
+        controller: general
+        command: set
+        action: post
+        data:
+          general: "{{ node_exporter_desired }}"
+      when: >-
+        (node_exporter_cleanup_current.response.general | default({}, true)) != node_exporter_desired
+      changed_when: true
+      register: node_exporter_cleanup_set
+
+    - name: Read the node exporter service status before stopping it
+      oxlorg.opnsense.raw:
+        module: node_exporter
+        controller: service
+        command: status
+        action: get
+      register: node_exporter_cleanup_status
+      changed_when: false
+      failed_when: false
+
+    - name: Stop the disabled node exporter service
+      oxlorg.opnsense.raw:
+        module: node_exporter
+        controller: service
+        command: reconfigure
+        action: post
+      when: >-
+        (node_exporter_cleanup_set.changed | default(false)) or
+        ((node_exporter_cleanup_status.response.status | default('')) != 'disabled')
+      changed_when: true
+
+- name: Report the disabled node exporter surface
+  ansible.builtin.debug:
+    msg: "node exporter: disabled (os-node_exporter retained)"
+  when: not node_exporter_cfg.enabled | bool
 
 - name: Install the OPNsense node exporter
   oxlorg.opnsense.package:
@@ -99,3 +174,4 @@
       - "node exporter: {{ ansible_host }}:{{ node_exporter_port }}"
       - "Suricata statistics: exported by the IDS plugin"
       - "The OpenWrt Lua collectors are not portable; use the OPNsense exporter equivalents."
+  when: node_exporter_cfg.enabled | bool

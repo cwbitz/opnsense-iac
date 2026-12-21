@@ -630,6 +630,44 @@ forwarder that is dropped from `unbound.dots.dot` when NetBird is off. The
 `WAN-Allow-NetBird` filter rule and `NAT-NetBird` outbound-NAT rule carry
 `gate: netbird` and are removed when the slice is disabled.
 
+### Disabled-state cleanup
+
+Flipping any slice's enable knob from true to false converges its runtime state
+off while retaining downloaded plugin packages: the service is stopped and
+disabled, the role's API/managed configuration is cleared, and generated
+firewall/NAT/Unbound/xproxy/interface state is removed. The same pass is
+idempotent, so a disabled slice reports no changes on the next run. Per-role
+behavior:
+
+- `netbird`: disconnects and stops the service, clears `netbird.settings.general.enable`
+  and plugin authentication/runtime state, removes the `wt0`/`opt9` interface
+  assignment, its gated firewall/NAT rules, the `netbird.selfhosted` Unbound
+  forwarder and the NetBird xproxy exclusion; `os-netbird` stays installed.
+- `firewall`: disabled removes the declared rules, outbound NAT, port forwards,
+  xproxy rules/aliases and the `LOCAL_v6nets` alias; `firewall.enabled` remains a
+  project gate, not an OPNsense package.
+- `unbound`: disabled stops the resolver and clears its managed forwarders,
+  DNSBL policies, ACLs, host overrides, DoT entries and cron jobs.
+- `acme`: clears ACME accounts, validations, actions and certificates, removes
+  the auto-renewal cron job and stops the challenge server (`os-acme-client`
+  stays installed).
+- `flow`: disabling `flow` or either sub-slice disables NetFlow capture/collection
+  and the vnstat plugin (retaining `os-vnstat`) and removes the vnstat dashboard
+  widget.
+- `suricata`: disables the engine and rulesets, removes IDS policies and stops
+  the service while retaining the engine and ruleset content packages.
+- `node_exporter`, `mdns_repeater`, `ntopng`/Redis and `syslog`: stop and disable
+  the service, clear the plugin's enable/config state and (for ntopng) remove
+  its alert endpoint/recipient while the daemon is still running; the plugin
+  packages stay installed.
+- `monit`: removes the notification script/environment, managed tests/services
+  and stops/disables Monit.
+- `captiveportal`: removes the guest zone, voucher authentication server and
+  hostwatch configuration.
+- `dnsmasq`: stops/disables the service and removes its ranges, host
+  reservations and options while keeping the base package.
+- `shaper`: removes TrafficShaper rules, queues and pipes.
+
 ## Monitoring and logs
 
 - `node_exporter` installs `os-node_exporter` and starts the service;

@@ -1,0 +1,101 @@
+---
+- name: Read the current Suricata general settings for cleanup
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: get
+    action: get
+  register: suricata_cleanup_settings
+  changed_when: false
+
+- name: Disable the Suricata engine
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: set
+    action: post
+    data:
+      ids:
+        general:
+          enabled: "0"
+  when: (suricata_cleanup_settings.response.ids.general.enabled | default('0') | string) != '0'
+  changed_when: true
+  register: suricata_cleanup_disabled
+
+- name: Read the available Suricata rulesets for cleanup
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: list_rulesets
+    action: get
+  register: suricata_cleanup_rulesets
+  changed_when: false
+
+- name: Select the enabled Suricata rulesets
+  ansible.builtin.set_fact:
+    suricata_cleanup_enabled_rulesets: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for item in (suricata_cleanup_rulesets.response.rows | default([])) -%}
+      {%-   if (item.enabled | default('0') | string) == '1' -%}
+      {%-     set ns.items = ns.items + [item.filename] -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ ns.items }}
+
+- name: Disable the Suricata rulesets
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: toggle_ruleset
+    action: post
+    parameters:
+      - "{{ item }}"
+      - "0"
+  loop: "{{ suricata_cleanup_enabled_rulesets }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: true
+  register: suricata_cleanup_rulesets_disabled
+
+- name: Read the live Suricata policies for cleanup
+  oxlorg.opnsense.list:
+    target: ids_policy
+  register: suricata_cleanup_live_policies
+  changed_when: false
+
+- name: Remove the Suricata policies
+  oxlorg.opnsense.ids_policy:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ suricata_cleanup_live_policies.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: suricata_cleanup_policies_removed
+
+- name: Read the Suricata service status before stopping it
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: service
+    command: status
+    action: get
+  register: suricata_cleanup_status
+  changed_when: false
+  failed_when: false
+
+- name: Stop the disabled Suricata service
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: service
+    command: reconfigure
+    action: post
+  when: >-
+    (suricata_cleanup_disabled.changed | default(false)) or
+    (suricata_cleanup_rulesets_disabled.results | default([]) | selectattr('changed') | list | length > 0) or
+    (suricata_cleanup_policies_removed.results | default([]) | selectattr('changed') | list | length > 0) or
+    ((suricata_cleanup_status.response.status | default('')) != 'disabled')
+  changed_when: true
+
+- name: Report the disabled IDS surface
+  ansible.builtin.debug:
+    msg: "Suricata: disabled (engine and ruleset packages retained)"

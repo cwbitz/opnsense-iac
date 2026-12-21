@@ -6,7 +6,6 @@
     fail_msg: >-
       The voucher authentication server is configured over SSH; set users.iac.ssh.private_key.
     quiet: true
-  when: captiveportal_enabled | bool
 
 - name: Build the iac SSH command prefix for the voucher authentication server
   ansible.builtin.set_fact:
@@ -21,7 +20,6 @@
       - -o
       - UserKnownHostsFile=%d/.ssh/known_hosts
       - "iac@{{ ansible_host }}"
-  when: captiveportal_enabled | bool
 
 - name: Default the captive portal certificate and hostname
   ansible.builtin.set_fact:
@@ -306,6 +304,89 @@
          | selectattr('description', 'eq', captiveportal_zone.description)
          | list | first | default({}) }}
 
+- name: Remove the disabled captive portal zone
+  oxlorg.opnsense.raw:
+    module: captiveportal
+    controller: settings
+    command: "del_zone/{{ captiveportal_zone_existing.uuid }}"
+    action: post
+  when:
+    - not captiveportal_enabled | bool
+    - captiveportal_zone_existing | length > 0
+  changed_when: true
+  register: captiveportal_zone_removed
+
+- name: Remove the disabled captive portal voucher authentication server
+  ansible.builtin.command:
+    argv: "{{ captiveportal_ssh_prefix + [captiveportal_voucher_cleanup_remote] }}"
+  vars:
+    captiveportal_voucher_cleanup_payload:
+      enabled: false
+      name: "{{ captiveportal_voucher_server }}"
+      refid: "{{ captiveportal_voucher.refid }}"
+      type: "{{ captiveportal_voucher.type }}"
+      simple_passwords: "{{ captiveportal_voucher.simplePasswords | bool }}"
+      username_length: "{{ captiveportal_voucher.usernameLength | int }}"
+      password_length: "{{ captiveportal_voucher.passwordLength | int }}"
+    captiveportal_voucher_cleanup_remote: >-
+      sudo -n sh -c "echo '{{ lookup('ansible.builtin.file', role_path ~ '/files/voucher_authserver.php') | b64encode }}'
+      | openssl base64 -d -A | /usr/local/bin/php --
+      '{{ (captiveportal_voucher_cleanup_payload | to_json) | b64encode }}'"
+  register: captiveportal_voucher_authserver_removed
+  changed_when: captiveportal_voucher_authserver_removed.stdout | trim == 'changed'
+  delegate_to: localhost
+  when: not captiveportal_enabled | bool
+
+- name: Read the Hostwatch settings for disabled cleanup
+  oxlorg.opnsense.raw:
+    module: hostdiscovery
+    controller: settings
+    command: get
+    action: get
+  register: captiveportal_hostwatch_cleanup_current
+  changed_when: false
+  when: not captiveportal_enabled | bool
+
+- name: Disable Hostwatch when the captive portal is disabled
+  oxlorg.opnsense.raw:
+    module: hostdiscovery
+    controller: settings
+    command: set
+    action: post
+    data:
+      hostdiscovery:
+        general:
+          enabled: "0"
+  when:
+    - not captiveportal_enabled | bool
+    - (captiveportal_hostwatch_cleanup_current.response.hostdiscovery.general.enabled | default('0') | string) != '0'
+  changed_when: true
+  register: captiveportal_hostwatch_cleanup_set
+
+- name: Read the Hostwatch service status for disabled cleanup
+  oxlorg.opnsense.raw:
+    module: hostdiscovery
+    controller: service
+    command: status
+    action: get
+  register: captiveportal_hostwatch_cleanup_status
+  changed_when: false
+  failed_when: false
+  when: not captiveportal_enabled | bool
+
+- name: Stop Hostwatch when the captive portal is disabled
+  oxlorg.opnsense.raw:
+    module: hostdiscovery
+    controller: service
+    command: reconfigure
+    action: post
+  when:
+    - not captiveportal_enabled | bool
+    - >-
+      (captiveportal_hostwatch_cleanup_set.changed | default(false)) or
+      ((captiveportal_hostwatch_cleanup_status.response.status | default('')) == 'running')
+  changed_when: true
+
 - name: Build the captive portal zone payload
   ansible.builtin.set_fact:
     captiveportal_zone_desired:
@@ -419,6 +500,9 @@
   when: >-
     (captiveportal_zone_add | default({'changed': false})).changed or
     (captiveportal_zone_set | default({'changed': false})).changed or
+    (captiveportal_zone_removed | default({'changed': false})).changed or
+    (captiveportal_voucher_authserver_removed | default({'changed': false})).changed or
+    (captiveportal_hostwatch_cleanup_set | default({'changed': false})).changed or
     (captiveportal_voucher_template_set | default({'changed': false})).changed or
     (captiveportal_http_fallback_template.changed | default(false)) | bool
 

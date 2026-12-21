@@ -1,0 +1,215 @@
+---
+- name: Build the iac SSH command prefix for ntopng cleanup
+  ansible.builtin.set_fact:
+    ntopng_cleanup_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+  when: users.iac.ssh.private_key | default('') | length > 0
+
+- name: Probe the os-ntopng package for disabled cleanup
+  ansible.builtin.command:
+    argv: "{{ ntopng_cleanup_ssh_prefix + ['pkg', 'info', '-e', 'os-ntopng'] }}"
+  register: ntopng_package_probe
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  when: users.iac.ssh.private_key | default('') | length > 0
+
+- name: Probe the os-redis package for disabled cleanup
+  ansible.builtin.command:
+    argv: "{{ ntopng_cleanup_ssh_prefix + ['pkg', 'info', '-e', 'os-redis'] }}"
+  register: ntopng_redis_package_probe
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  when: users.iac.ssh.private_key | default('') | length > 0
+
+- name: Clean up the disabled ntopng plugin state
+  when:
+    - "(ntopng_package_probe | default({'rc': 1})).rc == 0"
+  block:
+    - name: Read the ntopng service status before cleanup
+      oxlorg.opnsense.raw:
+        module: ntopng
+        controller: service
+        command: status
+        action: get
+      register: ntopng_cleanup_service_status
+      changed_when: false
+      failed_when: false
+
+    - name: Remove the ntopng alert endpoint and recipient while running
+      when:
+        - (ntopng_cleanup_service_status.response.status | default('')) == 'running'
+        - vault_ntopng_admin_password | default('') | length > 0
+      block:
+        - name: Read the ntopng notification endpoints for cleanup
+          ansible.builtin.uri:
+            validate_certs: false
+            url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/get_endpoint_configs.lua"
+            url_username: admin
+            url_password: "{{ vault_ntopng_admin_password }}"
+            force_basic_auth: true
+            status_code: 200
+            return_content: true
+          register: ntopng_cleanup_endpoints
+          changed_when: false
+          failed_when: false
+          no_log: true
+
+        - name: Select the ntfy endpoint for cleanup
+          ansible.builtin.set_fact:
+            ntopng_cleanup_endpoint: >-
+              {{ ((ntopng_cleanup_endpoints.json | default([])) | selectattr('endpoint_conf_name', 'equalto', ntopng_ntfy_endpoint_name)
+                 | list | first) | default({}, true) }}
+
+        - name: Remove the ntfy ntopng endpoint
+          ansible.builtin.uri:
+            validate_certs: false
+            url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/edit_endpoint.lua"
+            method: POST
+            body_format: form-urlencoded
+            body:
+              action: remove
+              endpoint_id: "{{ ntopng_cleanup_endpoint.endpoint_id }}"
+            url_username: admin
+            url_password: "{{ vault_ntopng_admin_password }}"
+            force_basic_auth: true
+            status_code: 200
+          when: ntopng_cleanup_endpoint | length > 0
+          changed_when: true
+          no_log: true
+
+        - name: Read the ntopng notification recipients for cleanup
+          ansible.builtin.uri:
+            validate_certs: false
+            url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/get_recipients_endpoint.lua"
+            url_username: admin
+            url_password: "{{ vault_ntopng_admin_password }}"
+            force_basic_auth: true
+            status_code: 200
+            return_content: true
+          register: ntopng_cleanup_recipients
+          changed_when: false
+          failed_when: false
+          no_log: true
+
+        - name: Select the ntfy recipient for cleanup
+          ansible.builtin.set_fact:
+            ntopng_cleanup_recipient: >-
+              {{ ((ntopng_cleanup_recipients.json | default([])) | selectattr('recipient_name', 'equalto', ntopng_ntfy_recipient_name)
+                 | list | first) | default({}, true) }}
+
+        - name: Remove the ntfy ntopng recipient
+          ansible.builtin.uri:
+            validate_certs: false
+            url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/edit_notification_recipient.lua"
+            method: POST
+            body_format: form-urlencoded
+            body:
+              action: remove
+              recipient_id: "{{ ntopng_cleanup_recipient.recipient_id }}"
+            url_username: admin
+            url_password: "{{ vault_ntopng_admin_password }}"
+            force_basic_auth: true
+            status_code: 200
+          when: ntopng_cleanup_recipient | length > 0
+          changed_when: true
+          no_log: true
+
+    - name: Read the current ntopng general settings for cleanup
+      oxlorg.opnsense.raw:
+        module: ntopng
+        controller: general
+        command: get
+        action: get
+      register: ntopng_cleanup_current
+      changed_when: false
+      failed_when: false
+
+    - name: Disable the ntopng plugin settings
+      oxlorg.opnsense.raw:
+        module: ntopng
+        controller: general
+        command: set
+        action: post
+        data:
+          general:
+            enabled: "0"
+      when: (ntopng_cleanup_current.response.general.enabled | default('0') | string) != '0'
+      changed_when: true
+      register: ntopng_cleanup_set
+
+    - name: Stop the disabled ntopng service
+      oxlorg.opnsense.raw:
+        module: ntopng
+        controller: service
+        command: reconfigure
+        action: post
+      when: >-
+        (ntopng_cleanup_set.changed | default(false)) or
+        ((ntopng_cleanup_service_status.response.status | default('')) != 'disabled')
+      changed_when: true
+
+- name: Clean up the disabled Redis plugin state used by ntopng
+  when:
+    - "(ntopng_redis_package_probe | default({'rc': 1})).rc == 0"
+  block:
+    - name: Read the current Redis settings for cleanup
+      oxlorg.opnsense.raw:
+        module: redis
+        controller: settings
+        command: get
+        action: get
+      register: ntopng_redis_cleanup_current
+      changed_when: false
+      failed_when: false
+
+    - name: Disable the Redis plugin settings
+      oxlorg.opnsense.raw:
+        module: redis
+        controller: settings
+        command: set
+        action: post
+        data:
+          redis:
+            general:
+              enabled: "0"
+      when: (ntopng_redis_cleanup_current.response.redis.general.enabled | default('0') | string) != '0'
+      changed_when: true
+      register: ntopng_redis_cleanup_set
+
+    - name: Read the Redis service status before stopping it
+      oxlorg.opnsense.raw:
+        module: redis
+        controller: service
+        command: status
+        action: get
+      register: ntopng_redis_cleanup_status
+      changed_when: false
+      failed_when: false
+
+    - name: Stop the disabled Redis service
+      oxlorg.opnsense.raw:
+        module: redis
+        controller: service
+        command: reconfigure
+        action: post
+      when: >-
+        (ntopng_redis_cleanup_set.changed | default(false)) or
+        ((ntopng_redis_cleanup_status.response.status | default('')) != 'disabled')
+      changed_when: true
+
+- name: Report the disabled ntopng surface
+  ansible.builtin.debug:
+    msg:
+      - "ntopng: disabled (os-ntopng and os-redis retained)"
+      - "alert delivery: removed when the service was still running"
