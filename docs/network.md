@@ -1,12 +1,16 @@
 # Network and VLANs
 
-The `network` role creates the **tagged** VLAN devices, resolves the physical
-NICs by MAC, creates or updates the PPPoE WAN interface from the vault
-credentials over SSH, asserts the console-assigned logical interfaces and
-addresses, and creates the XPROXY transit gateway. VLAN 10 is the native/untagged
-management VLAN, so the physical trunk NIC is assigned directly to `lan`; the
-role does not create a `vlan0.10` device. The management address is on
-VLAN 10.
+The `network` role creates the **tagged** VLAN devices through the API,
+resolves the physical NICs by MAC, assigns the declared logical interfaces
+(`lan`/`opt1`…`opt8`) with their descriptions and static IPv4 addresses,
+creates or updates the PPPoE WAN interface from the vault credentials, and
+applies the declared per-interface IPv6 tracking and static transit address
+over SSH, then asserts the live result and creates the XPROXY transit gateway.
+VLAN 10 is the native/untagged management VLAN, so the physical trunk NIC is
+assigned directly to `lan`; the role does not create a `vlan0.10` device. The
+management address is on VLAN 10. The installer's LAN IPv6/track-WAN choices
+are not trusted: the role writes `idassoc6` tracking on every declared
+IPv6 interface and removes IPv6 from interfaces declared `ipv6: false`.
 
 ## VLAN plan
 
@@ -15,18 +19,20 @@ gitignored `inventory/host_vars/<host>/main.yml`.
 
 | VLAN | Role | Example gateway | IPv6 |
 | --- | --- | --- | --- |
-| 10 | `lan` — management, **native/untagged** | `192.0.2.1/24` | `2001:db8:10::/64` |
-| 20 | `kid` (tagged) | `198.51.100.1/24` | `2001:db8:20::/64` |
+| 10 | `lan` — management, **native/untagged** | `192.0.2.1/24` | `2001:db8:10::/64` (`track6_prefix_id: 0`) |
+| 20 | `kid` (tagged) | `198.51.100.1/24` | `2001:db8:20::/64` (`track6_prefix_id: 1`) |
 | 30 | `guest` — captive portal (tagged) | `203.0.113.1/24` | IPv4 only (portal bypass) |
-| 40 | `prod` — servers (tagged) | `198.18.40.1/24` | `2001:db8:40::/64` |
-| 50 | `dev` (tagged) | `198.18.50.1/24` | `2001:db8:50::/64` |
-| 60 | `iot` (tagged) | `198.18.60.1/24` | `2001:db8:60::/64` |
-| 70 | `dmz` — downloaders (tagged) | `198.18.70.1/24` | `2001:db8:70::/64` |
-| 254 | `xproxy` — transit (tagged) | `198.18.254.1/24` | `2001:db8:254::/64` |
-| 255 | `egress` — proxy VM egress (tagged) | `198.18.255.1/24` | `2001:db8:255::/64` |
+| 40 | `prod` — servers (tagged) | `198.18.40.1/24` | `2001:db8:40::/64` (`track6_prefix_id: 2`) |
+| 50 | `dev` (tagged) | `198.18.50.1/24` | `2001:db8:50::/64` (`track6_prefix_id: 3`) |
+| 60 | `iot` (tagged) | `198.18.60.1/24` | `2001:db8:60::/64` (`track6_prefix_id: 4`) |
+| 70 | `dmz` — downloaders (tagged) | `198.18.70.1/24` | `2001:db8:70::/64` (`track6_prefix_id: 5`) |
+| 254 | `xproxy` — transit (tagged) | `198.18.254.1/24` | `2001:db8:254::/64` static transit |
+| 255 | `egress` — proxy VM egress (tagged) | `198.18.255.1/24` | `2001:db8:255::/64` (`track6_prefix_id: 7`) |
 
-VLAN 1 is never used (switch default). VLAN 999 is reserved for the
-switch-side parking PVID and must not be a business VLAN; the validator
+Every interface with `ipv6: true` must declare a unique integer
+`track6_prefix_id` (0..65535); `guest` and `xproxy` are IPv4/static and carry
+no prefix id. VLAN 1 is never used (switch default). VLAN 999 is reserved for
+the switch-side parking PVID and must not be a business VLAN; the validator
 rejects it.
 
 ## NIC identification
@@ -45,50 +51,52 @@ An explicit `network.devices.wan_device` / `trunk_device` is an escape hatch
 for a NIC with no readable MAC. When neither resolves, the run fails with an
 actionable message.
 
-## Console bootstrap
+## Interface plan
 
 The API can create VLAN devices but cannot assign `lan`/`optN` or set an
-interface address. One-time steps on the console:
+interface address. The `network` role applies the interface plan over SSH by
+comparing and writing `config.xml`, then reconfiguring only the changed
+interfaces and reading the API overview back:
 
-1. `Interfaces → Assignments`: assign the physical trunk NIC to `lan` (VLAN
-   10 is native/untagged), and assign the tagged VLAN devices created by the
-   role to the logical interfaces named by
-   `network.interfaces.<name>.interface_id` (including `opt7` for the
-   xproxy transit and `opt8` for the proxy egress).
-2. `Interfaces → [OPTn] → Description`: set `VLAN<id> <name>` (the text the
-   VLAN device already has, for example `VLAN20 kid`). The identifier stays
-   `optN`; the description is what the rule list, the logs and `pfctl -sr`
-   show next to it.
-3. `Interfaces → [LAN]`: set the static IPv4 address and prefix.
-4. `Interfaces → [WAN]`: the `network` role creates the `pppoe0` entry from
-   the resolved WAN NIC, binds `wan` to it, and applies the vault credentials,
-   MTU and DHCPv6 mode. Leave the physical WAN NIC assigned during bootstrap;
-   the role switches `wan` to `pppoe0` and reconfigures it only when the
-   declaration changes.
-5. Select **Identity Association** (`idassoc6`) on each tracked VLAN and the
-   egress VLAN, with the WAN as the parent and a unique prefix ID per
-   interface (`lan` = 0, `kid` = 1, `prod` = 2, `dev` = 3, `iot` = 4,
-   `dmz` = 5, `egress` = 7 in the example plan). The xproxy transit is
-   `Static IPv6` = the declared transit ULA and uses no prefix tracking.
-6. Keep RA stateless on every tracked interface and stateful DHCPv6 disabled
-   (see below). Because `idassoc6` does not auto-start radvd, the `network`
-   role creates one manual Radvd entry per tracked interface (`mode: stateless`,
-   DNS advertisements enabled).
+1. `lan` (the declared `native` interface) is bound to the resolved physical
+   trunk NIC; each tagged interface is bound to the VLAN device matching its
+   `vlan` tag on the trunk NIC, with identifier
+   `network.interfaces.<name>.interface_id` (for example `opt1`…`opt8`) and
+   description `VLAN<id> <name>`.
+2. Each declared static IPv4 CIDR becomes `ipaddr`/`subnet` on that interface.
+3. Each `ipv6: true` interface gets `ipaddrv6=idassoc6`, `subnetv6=64`,
+   `track6-interface=wan` and its declared `track6-prefix-id`; `ipv6: false`
+   interfaces get IPv6 removed; the xproxy transit gets the static
+   `network.xproxy.transit.ipv6`.
+4. The PPPoE entry is created from the resolved WAN NIC, `wan` is bound to
+   `pppoe0`, and the vault credentials, MTU and DHCPv6 mode are applied.
+5. The plan refuses to reassign a device that is already bound to a different
+   logical interface, so a wrong declaration fails instead of stealing the
+   management path.
 
-The role asserts the result on the next run. During the bootstrap set
-`network.checks.require_addresses: false` to create the VLANs first; turn it
-back to `true` before the firewall slice.
+Keep RA stateless on every tracked interface and stateful DHCPv6 disabled (see
+below). Because `idassoc6` does not auto-start radvd, the `network` role
+creates one manual Radvd entry per tracked interface (`mode: stateless`, DNS
+advertisements enabled). The role asserts the assignments and addresses after
+the reconfigure; the console bootstrap is only the initial root password/SSH
+enablement for deploy's `iac` bootstrap.
 
 ## PPPoE and MTU
 
-- The `network` role writes the `pppoe0` entry and the `wan` binding in
-  `config.xml` over SSH because the REST API has no PPPoE endpoint. It reads
-  `vault_pppoe_username` and `vault_pppoe_password`, compares the stored
-  values, and reconfigures WAN only when something changed.
+- The `network` role writes the PPPoE entry and WAN binding, the logical
+  interface assignments/descriptions/static IPv4, and every declared
+  interface's `idassoc6`/`track6-*` or static IPv6 fields, in `config.xml` over
+  SSH because the REST API has no PPPoE or per-interface address endpoint. It
+  compares the stored values, reconfigures only changed interfaces, and reads
+  the API overview afterward.
 - `network.wan.mtu` sets the PPPoE MTU (1492). `network.wan.mss` sets the TCP
   MSS clamp (1452) on the `wan` interface; OPNsense stores the MTU-equivalent
   value (`mss + 40`) and renders the IPv4/IPv6 scrub clamp. The PPPoE link
   keeps OPNsense's default `tcpmssfix` enabled.
+- `network.wan.pd_len` is the delegated IPv6 prefix length in bits (60 in the
+  example). OPNsense stores the per-interface SLA length as
+  `dhcp6-ia-pd-len = 64 - pd_len` (4 for a `/60`); the role writes the raw
+  value when IPv6 is enabled so the tracked VLANs receive their `/64`s.
 - The 44-byte PPPoE/VLAN overhead is a fixed property of the link; dummynet
   has no per-packet overhead knob, so the shaper does not carry an overhead
   field.
@@ -97,8 +105,9 @@ back to `true` before the firewall slice.
 
 ## IPv6
 
-- DHCPv6-PD with a `/62`, tracked on every VLAN except `guest`, which stays
-  IPv4-only so the captive portal cannot be bypassed over IPv6. Tracked
+- DHCPv6-PD with a `/60` (`network.wan.pd_len: 60`), tracked on every VLAN
+  except `guest`, which stays IPv4-only so the captive portal cannot be
+  bypassed over IPv6. Tracked
   interfaces use OPNsense's modern **Identity Association** (`idassoc6`) mode
   rather than the legacy `track6` mode.
 - Router advertisements and SLAAC are enabled per VLAN; stateful DHCPv6 is
@@ -128,8 +137,8 @@ holds the static `network.xproxy.transit.ipv6` (`2001:db8:254::1/64` in the
 real plan) and the VM the peer `2001:db8:254::2`; the VM's egress NIC takes a global
 address from the RA on the egress VLAN, so proxied traffic leaves through the
 proxy's own egress. `network` asserts the static transit address because a
-tracked prefix would put `2001:db8:254::2` off-link; the per-interface address is
-console bootstrap and the REST API cannot set it.
+tracked prefix would put `2001:db8:254::2` off-link; the role writes the
+per-interface settings over SSH because the REST API has no address endpoint.
 
 When the VM has no IPv6 path, set `policy_routing.sources6: []`. The `firewall`
 role then rejects the internet-bound IPv6 of every policy-routed VLAN
@@ -214,10 +223,10 @@ address:
 
 ## Validation
 
-The `network` role asserts:
+The `network` role applies and then asserts:
 
 - both physical NICs resolve;
-- every enabled logical interface is assigned;
+- every enabled logical interface is assigned with its declared description;
 - every declared IPv4 CIDR is present on the interface;
 - the WAN has IPv4 and (when enabled) an IPv6 address.
 

@@ -51,36 +51,22 @@ OPNsense  ── xproxy (VLAN 254, 198.18.254.1/24, 2001:db8:254::1/64)
 
 ## Step 1 — VLAN and interface
 
-The `network` role creates the VLAN device and the `XPROXY` gateway. The
-console/bootstrap part is:
+The `network` role creates the VLAN devices, applies the interface plan over
+SSH, and creates the `XPROXY` gateway:
 
-1. **Interfaces → Devices → VLAN → Add**
-   - Parent: the trunk NIC (resolved by MAC by the role).
-   - VLAN tag: `254`.
-   - Description: `VLAN 254 xproxy`.
-2. **Interfaces → Assignments**
-   - Assign the new `vlan0.254` device; use the `interface_id` declared under
-     `network.interfaces.xproxy.interface_id` (for example `opt7`).
-   - Enable it.
-3. **Interfaces → [xproxy]**
-   - IPv4: **Static IPv4**, `198.18.254.1/24`.
-   - Gateway: **none** (the transit has no default route).
-   - IPv6: **Static IPv6** (the transit prefix), no gateway; the firewall alias
-     tracks the interface address. The DHCP slice never hands it out because the
-     transit is not a client VLAN.
-   - Clear "Block private networks" and "Block bogon networks" on this
-     interface (the transit is private by design).
+1. **VLAN 254 / VLAN 255 devices**: created through the API on the resolved
+   trunk NIC, descriptions `VLAN254 xproxy` and `VLAN255 egress`.
+2. **Logical interfaces**: bound to
+   `network.interfaces.xproxy.interface_id` (for example `opt7`) and
+   `network.interfaces.egress.interface_id` (for example `opt8`), enabled,
+   with static IPv4 `198.18.254.1/24` and `198.18.255.1/24` and no gateway.
+3. **IPv6**: xproxy gets static `network.xproxy.transit.ipv6` (no gateway; the
+   firewall alias tracks the interface address); egress gets Identity
+   Association (`idassoc6`) with RA stateless so the VM's egress NIC takes an
+   address from the router. The transit is private by design and does not carry
+   the WAN block-private/block-bogon flags.
 
-4. **VLAN 255 egress**
-   - Create `VLAN 255 egress` on the trunk and assign it to
-     `network.interfaces.egress.interface_id` (for example `opt8`).
-   - IPv4: **Static IPv4**, `198.18.255.1/24`, no gateway.
-   - IPv6: **Identity Association** (`idassoc6`) on WAN, RA stateless; the VM's egress
-     NIC gets its address from the router.
-   - Clear "Block private networks" and "Block bogon networks" on this
-     interface.
-
-The `network` role asserts the assignments and addresses on the next run.
+The `network` role asserts the assignments and addresses after the reconfigure.
 
 ## Step 2 — Gateway
 
@@ -215,6 +201,6 @@ outside this repository.
 | Egress WAN access and NAT | `oxlorg.opnsense.rule` / `oxlorg.opnsense.nat_source` |
 | Reload | `oxlorg.opnsense.reload` |
 
-Logical interface assignment and the static IPv4 are console bootstrap: the
-stable collection has no endpoint for them. The `network` role asserts them
-instead of pretending to set them.
+Logical interface assignment, the static IPv4 and the IPv6 settings are
+applied by the `network` role over SSH because the REST API has no endpoints
+for them; the role asserts them after reconfiguring the changed interfaces.
