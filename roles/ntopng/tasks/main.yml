@@ -12,11 +12,9 @@
     quiet: true
   when: ntopng_https_enabled | bool
 
-- name: Install ntopng and Redis
+- name: Install Redis
   oxlorg.opnsense.package:
-    name:
-      - os-ntopng
-      - "{{ ntopng_redis_package }}"
+    name: "{{ ntopng_redis_package }}"
     action: install
   when: ntopng_enabled | bool
 
@@ -28,6 +26,9 @@
     action: get
   register: ntopng_redis_current
   changed_when: false
+  until: ntopng_redis_current is succeeded
+  retries: 12
+  delay: 5
   when: ntopng_enabled | bool
 
 - name: Enable the Redis plugin
@@ -65,6 +66,12 @@
   when: ntopng_enabled | bool
   changed_when: false
 
+- name: Install ntopng
+  oxlorg.opnsense.package:
+    name: os-ntopng
+    action: install
+  when: ntopng_enabled | bool
+
 - name: Read the current ntopng settings
   oxlorg.opnsense.raw:
     module: ntopng
@@ -73,6 +80,9 @@
     action: get
   register: ntopng_general
   changed_when: false
+  until: ntopng_general is succeeded
+  retries: 30
+  delay: 5
   when: ntopng_enabled | bool
 
 - name: Derive the current ntopng state
@@ -101,6 +111,50 @@
       } }}
   when: ntopng_enabled | bool
 
+- name: Read the available TLS certificates
+  oxlorg.opnsense.raw:
+    module: trust
+    controller: cert
+    command: search
+    action: get
+  register: ntopng_certificates
+  changed_when: false
+  no_log: true
+  when:
+    - ntopng_enabled | bool
+    - ntopng_https_enabled | bool
+    - ntopng_cert | default('') | length > 0
+
+- name: Resolve the ntopng TLS certificate reference
+  ansible.builtin.set_fact:
+    ntopng_cert_resolved: >-
+      {%- set wanted = ntopng_cert | string -%}
+      {%- set ns = namespace(refid='') -%}
+      {%- for row in (ntopng_certificates.response.rows | default([])) -%}
+      {%-   if (row.refid | default('') | string) == wanted or
+               (row.descr | default('') | string) in [wanted, wanted ~ ' (ACME Client)'] -%}
+      {%-     set ns.refid = row.refid | default('') | string -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ ns.refid }}
+  when:
+    - ntopng_enabled | bool
+    - ntopng_https_enabled | bool
+    - ntopng_cert | default('') | length > 0
+
+- name: Assert the ntopng TLS certificate reference exists
+  ansible.builtin.assert:
+    that:
+      - ntopng_cert_resolved | default('') | length > 0
+    fail_msg: >-
+      ntopng.general.cert '{{ ntopng_cert }}' did not match an ACME certificate
+      name or a Trust certificate reference.
+    quiet: true
+  when:
+    - ntopng_enabled | bool
+    - ntopng_https_enabled | bool
+    - ntopng_cert | default('') | length > 0
+
 - name: Configure ntopng
   oxlorg.opnsense.raw:
     module: ntopng
@@ -113,6 +167,74 @@
     - ntopng_enabled | bool
     - (ntopng_current_state | default({})) != ntopng_desired_payload
   register: ntopng_set
+
+- name: Build the ntopng SSH prefix
+  ansible.builtin.set_fact:
+    ntopng_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+  when: ntopng_enabled | bool
+
+- name: Read the ntopng config template
+  ansible.builtin.command:
+    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'cat', '/usr/local/opnsense/service/templates/OPNsense/Ntopng/ntopng.conf'] }}"
+  register: ntopng_template
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  when: ntopng_enabled | bool
+
+- name: Ensure the ntopng offline flag matches the knob
+  ansible.builtin.command:
+    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'python3', '-', ('true' if ntopng_cfg.offline | bool else 'false')] }}"
+    stdin: "{{ ntopng_offline_script }}"
+  vars:
+    ntopng_offline_script: |
+      import pathlib, sys
+      want = sys.argv[1] == 'true'
+      p = pathlib.Path('/usr/local/opnsense/service/templates/OPNsense/Ntopng/ntopng.conf')
+      s = p.read_text()
+      end = chr(123) + '% endif %' + chr(125)
+      body, sep, tail = s.rpartition(end)
+      if not sep:
+          raise SystemExit(2)
+      lines = [line for line in body.splitlines() if line.strip() != '--offline']
+      if want:
+          lines.append('--offline')
+      p.write_text('\n'.join(lines) + '\n' + sep + tail)
+  register: ntopng_offline_patch
+  changed_when: true
+  delegate_to: localhost
+  when:
+    - ntopng_enabled | bool
+    - ntopng_template.rc | default(1) == 0
+    - (('--offline' in ntopng_template.stdout | default('')) != (ntopng_cfg.offline | bool))
+
+- name: Reload and restart ntopng after changing the offline flag
+  ansible.builtin.command:
+    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'configctl', 'template', 'reload', 'OPNsense/Ntopng'] }}"
+  changed_when: true
+  delegate_to: localhost
+  when:
+    - ntopng_enabled | bool
+    - ntopng_offline_patch.changed | default(false)
+
+- name: Restart ntopng to apply the offline flag
+  ansible.builtin.command:
+    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'configctl', 'ntopng', 'restart'] }}"
+  changed_when: true
+  delegate_to: localhost
+  when:
+    - ntopng_enabled | bool
+    - ntopng_offline_patch.changed | default(false)
 
 - name: Reconfigure ntopng when its configuration changed
   oxlorg.opnsense.raw:
@@ -142,7 +264,7 @@
     timeout: 10
   register: ntopng_ready
   until: ntopng_ready.status | default(-1) in [200, 302]
-  retries: 30
+  retries: 60
   delay: 5
   changed_when: false
   when: ntopng_enabled | bool
@@ -204,7 +326,83 @@
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
     - ntopng_default_auth.json.rc | default(1) == 0
+  register: ntopng_admin_password_set
   no_log: true
+
+- name: Log in to ntopng with the default admin password
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/authorize.html"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      user: admin
+      password: admin
+      referer: /
+    status_code: [200, 302]
+    follow_redirects: none
+    timeout: 10
+  register: ntopng_default_form_login
+  failed_when: false
+  no_log: true
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+    - ntopng_vault_auth.json.rc | default(1) != 0
+    - ntopng_default_auth.json.rc | default(1) != 0
+
+- name: Capture the ntopng default-login session cookie
+  ansible.builtin.set_fact:
+    ntopng_session_cookie: >-
+      {%- set name = ntopng_default_form_login.cookies | list | first -%}
+      {{ name ~ '=' ~ ntopng_default_form_login.cookies[name] }}
+  no_log: true
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+    - ntopng_vault_auth.json.rc | default(1) != 0
+    - ntopng_default_auth.json.rc | default(1) != 0
+    - ntopng_default_form_login.cookies | default({}) | length > 0
+
+- name: Read the ntopng change-password form
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/change_password.lua"
+    method: GET
+    headers:
+      Cookie: "{{ ntopng_session_cookie }}"
+    status_code: 200
+    return_content: true
+    timeout: 10
+  register: ntopng_change_password_form
+  no_log: true
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+    - ntopng_session_cookie | default('') | length > 0
+
+- name: Set the ntopng admin password through the first-login form
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/lua/change_password.lua"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      new_password: "{{ vault_ntopng_admin_password }}"
+      confirm_password: "{{ vault_ntopng_admin_password }}"
+      csrf: "{{ ntopng_change_password_form.content | regex_findall('name=\"csrf\" value=\"([^\"]+)\"') | first | default('') }}"
+    headers:
+      Cookie: "{{ ntopng_session_cookie }}"
+    status_code: [200, 302]
+    follow_redirects: none
+    timeout: 10
+  register: ntopng_password_change
+  changed_when: ntopng_password_change.status | default(0) == 302
+  no_log: true
+  when:
+    - ntopng_enabled | bool
+    - vault_ntopng_admin_password | default('') | length > 0
+    - ntopng_session_cookie | default('') | length > 0
 
 - name: Fail when neither the vault nor the default ntopng password works
   ansible.builtin.fail:
@@ -217,6 +415,8 @@
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
     - ntopng_default_auth.json.rc | default(1) != 0
+    - not (ntopng_admin_password_set.changed | default(false))
+    - (ntopng_password_change.status | default(0)) not in [200, 302]
 
 - name: Verify the ntopng admin password
   ansible.builtin.uri:
@@ -281,7 +481,7 @@
     timeout: 10
   register: ntopng_probe
   until: ntopng_probe.status | default(-1) in [200, 302]
-  retries: 30
+  retries: 60
   delay: 5
   changed_when: false
   when: ntopng_enabled | bool
@@ -289,73 +489,6 @@
 - name: Configure alert delivery
   ansible.builtin.include_tasks: alerts.yml
   when: ntopng_enabled | bool
-
-- name: Build the ntopng SSH prefix
-  ansible.builtin.set_fact:
-    ntopng_ssh_prefix:
-      - ssh
-      - -i
-      - "{{ users.iac.ssh.private_key }}"
-      - -o
-      - BatchMode=yes
-      - -o
-      - StrictHostKeyChecking=accept-new
-      - -o
-      - UserKnownHostsFile=%d/.ssh/known_hosts
-      - "iac@{{ ansible_host }}"
-  when: ntopng_enabled | bool
-
-- name: Read the ntopng config template
-  ansible.builtin.command:
-    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'cat', '/usr/local/opnsense/service/templates/OPNsense/Ntopng/ntopng.conf'] }}"
-  register: ntopng_template
-  changed_when: false
-  failed_when: false
-  delegate_to: localhost
-  when: ntopng_enabled | bool
-
-- name: Ensure the ntopng offline flag matches the knob
-  ansible.builtin.command:
-    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'python3', '-c', ntopng_offline_script, ('true' if ntopng_cfg.offline | bool else 'false')] }}"
-  vars:
-    ntopng_offline_script: |
-      import pathlib, sys
-      want = sys.argv[1] == 'true'
-      p = pathlib.Path('/usr/local/opnsense/service/templates/OPNsense/Ntopng/ntopng.conf')
-      s = p.read_text()
-      end = chr(123) + '% endif %' + chr(125)
-      body, sep, tail = s.rpartition(end)
-      if not sep:
-          raise SystemExit(2)
-      lines = [line for line in body.splitlines() if line.strip() != '--offline']
-      if want:
-          lines.append('--offline')
-      p.write_text('\n'.join(lines) + '\n' + sep + tail)
-  register: ntopng_offline_patch
-  changed_when: true
-  delegate_to: localhost
-  when:
-    - ntopng_enabled | bool
-    - ntopng_template.rc | default(1) == 0
-    - (('--offline' in ntopng_template.stdout | default('')) != (ntopng_cfg.offline | bool))
-
-- name: Reload and restart ntopng after changing the offline flag
-  ansible.builtin.command:
-    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'configctl', 'template', 'reload', 'OPNsense/Ntopng'] }}"
-  changed_when: true
-  delegate_to: localhost
-  when:
-    - ntopng_enabled | bool
-    - ntopng_offline_patch.changed | default(false)
-
-- name: Restart ntopng to apply the offline flag
-  ansible.builtin.command:
-    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'configctl', 'ntopng', 'restart'] }}"
-  changed_when: true
-  delegate_to: localhost
-  when:
-    - ntopng_enabled | bool
-    - ntopng_offline_patch.changed | default(false)
 
 - name: Patch the ntopng external-link redirect confirmation
   ansible.builtin.command:

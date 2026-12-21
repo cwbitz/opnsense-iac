@@ -46,7 +46,7 @@ ntopng_desired_payload: >-
     'httpport': ntopng_listen_port | string,
     'dnsmode': ntopng_cfg.general.dnsmode | string
   } | combine(
-    {'httpsport': ntopng_https_port | string, 'cert': ntopng_cert}
+    {'httpsport': ntopng_https_port | string, 'cert': ntopng_cert_resolved | default(ntopng_cert)}
     if ntopng_https_enabled | bool else {'httpsport': '', 'cert': ''}
   ) }}
 

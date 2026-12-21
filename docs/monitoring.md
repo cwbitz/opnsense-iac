@@ -106,7 +106,8 @@ write the plugin's MVC API (`ntopng/general/get|set`) with the raw
 `lan`/`prod`). The service template is regenerated and the UI is verified
 over HTTP. The UI is restricted to the management VLAN with the
 `LAN-Allow-ntopng` rule. HTTPS is opt-in: set `ntopng.general.httpsport` and
-`ntopng.general.cert` to an existing certificate reference.
+`ntopng.general.cert` to an ACME certificate `name` (resolved to its current
+Trust `refid`) or to an existing certificate reference.
 The N100 shares RAM with Suricata, Unbound and the shaper; if the shared
 mirror/VM ntopng is preferred, leave it disabled.
 
@@ -115,8 +116,9 @@ pull Redis in automatically, so `os-redis` is installed explicitly.
 
 The OPNsense plugin has no user-management API, but ntopng exposes its own
 HTTP Basic API. If `vault_ntopng_admin_password` is non-empty, the role uses
-the first-login `admin/admin` credential once to set the admin password from
-the vault; later runs authenticate with the vault password and skip the write.
+the first-login `admin/admin` credential once (through the login/change-password
+form when ntopng requires it) to set the admin password from the vault; later
+runs authenticate with the vault password and skip the write.
 If it is empty, the role leaves the ntopng default `admin/admin` in place. The
 ntopng UI login is therefore `admin` plus the vault password when configured,
 otherwise `admin`. `ntopng.retention_days` is applied to the ntopng alert
