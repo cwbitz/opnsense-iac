@@ -57,22 +57,25 @@ BooleanFields as `0`/`1` (and `../openwrt-iac` serializes UCI options as
 
 ## Slice model
 
-`playbooks/site.yml` runs three phases:
+`playbooks/site.yml` runs four phases:
 
 1. **Validate** (`validate_knobs.yml`) — the top-level knob contract and the
    deep `validate_plan` filter: types, CIDR/port/MAC/enum formats, VLAN
-   uniqueness, pool containment, alias references, rule count and the named
-   exceptions.
-2. **Preflight** (`preflight.yml`) — read-only firmware, interface and service
-   checks against the API.
-3. **Converge** — one role per subsystem, tagged for staged cutover:
-   `system` → `network` → `dnsmasq` → `unbound` → `mdns_repeater` → `firewall` →
-   `shaper` → `acme` → `captiveportal` → `suricata` → `flow` →
+   uniqueness, prefix-id uniqueness, pool containment, alias references, rule
+   count and the named exceptions.
+2. **Firmware** — check/apply pinned updates over SSH.
+3. **Transport** — apply SSH/webgui/identity settings over SSH
+   before the API preflight so an installer left on HTTP or without SSH policy
+   is normalized first.
+4. **Preflight and converge** — read-only firmware/interface/service checks
+   against the API, then one role per subsystem, tagged for staged cutover:
+   `system` → `network` → `dnsmasq` → `unbound` → `mdns_repeater` → `suricata` →
+   `firewall` → `shaper` → `acme` → `captiveportal` → `flow` →
    `node_exporter` → `monit` → `syslog` → `ntopng`.
 
 Each role owns one subsystem and uses the `reload` module once after its
 changes. A second run must be `changed=0`; the only exception is the documented
-one-shot console bootstrap (the API cannot set it) and the initial API key.
+one-shot console SSH bootstrap and the initial API key.
 
 ## Data flow
 
@@ -105,29 +108,46 @@ host_vars/<host>/main.yml
 The OPNsense REST API deliberately does not expose:
 
 - hostname, domain, timezone, NTP servers, resolver order;
-- sshd settings (root login, password/keyboard-interactive authentication, listen port);
+- SSH server enablement, sshd settings (root login, password/keyboard-interactive authentication, listen port);
+- OS/PAM account passwords (`pw usermod`);
+- the Web GUI protocol/redirect (`system.webgui.protocol`/`disablehttpredirect`);
 - logical interface assignment (`lan`, `opt1`, …);
-- per-interface addresses, DHCPv6-PD tracking and RA;
-- the outbound NAT mode (automatic/hybrid/manual);
+- per-interface IPv4 addresses, IPv6 tracking (`ipaddrv6=idassoc6`,
+  `track6-interface`, `track6-prefix-id`) and RA;
 - the GUI language (`system/language`), theme (top-level `config.xml` `theme` value) and
   idle session timeout (`system/webgui/session_timeout`).
 
 The project does not fake these. It:
 
-- edits `config.xml` over SSH for hostname/domain, timezone, NTP servers,
-  resolver order, sshd settings, and GUI language/theme/session timeout, then
-  reloads the affected service;
+- runs a one-time bootstrap inside `deploy` over root SSH when the vault lacks
+  the `iac` API pair, creating/updating the `iac` account, key, OS account,
+  initial sudoers and API pair (persisting the generated pair in the vault);
+- runs a transport play over SSH before the API preflight to edit `config.xml`
+  for hostname/domain, timezone, NTP servers, resolver order, SSH enablement
+  and sshd settings, GUI language/theme/session timeout and HTTPS
+  protocol/redirect, then restarts only the changed services;
 - creates the tagged VLAN devices through the API (VLAN 10 is native/untagged);
 - resolves the physical NICs by MAC from `interfaces/overview`;
-- asserts the logical assignments and addresses before any other slice;
-- prints the console checklist for the remaining console-only bootstrap;
+- writes the logical interface assignments/descriptions/static IPv4, the
+  PPPoE WAN and the declared per-interface IPv6 tracking/static transit
+  settings into `config.xml` over SSH, then reconfigures changed interfaces;
+- applies the OS/PAM passwords and sudoers through the `os` role over SSH;
+- asserts the logical assignments and IPv4 addresses before any other slice;
+- prints the console checklist for the remaining console-only bootstrap
+  (root password/SSH root login for the initial deploy bootstrap);
 - documents the one-time steps in [RUNBOOK.md](RUNBOOK.md).
 
-A fresh install therefore needs the console bootstrap once; later runs are
-API-first and idempotent, with SSH used only for settings the REST API does
-not expose: the hostname/domain and the GUI language, theme and session timeout
-in the `system` role, the PPPoE WAN entry/binding and the host-side ntopng
-template in the `network`/`ntopng` roles.
+A fresh install therefore needs the console bootstrap once (set root password,
+enable SSH root/password login); deploy auto-bootstraps `iac` and its API pair,
+the first transport run then converges HTTPS, SSH policy and GUI settings, the
+`os` role sets the root/operator PAM passwords, and the network role converges
+the interface assignments, IPv4 and IPv6 tracking. Later runs are API-first
+and idempotent, with SSH used only for settings the REST API does not expose:
+the hostname/domain and GUI/SSH/webgui settings in the `system` transport play,
+the interface assignments/IPv4/PPPoE/IPv6 entries in the `network` role, the
+OS/PAM passwords in the `os` role, and the host-side ntopng template.
+`make rotate [SECRET...] HOST=<host>` rotates project-generated vault secrets
+over the running `iac` SSH account.
 
 ## xproxy boundary
 
@@ -185,13 +205,14 @@ this repository.
 
 ## Failure domains
 
-- `system`, `dnsmasq`, `unbound`, `mdns_repeater`, `shaper`, `captiveportal`,
-  `suricata`, `flow`, `node_exporter`, `monit`, `syslog`: safe to iterate
+- `system`, `dnsmasq`, `unbound`, `mdns_repeater`, `suricata`, `shaper`,
+  `captiveportal`, `flow`, `node_exporter`, `monit`, `syslog`: safe to iterate
   without losing management.
-- `network` (VLAN/address), `firewall` (input policy) and the PPPoE slice can
+- `network` (VLAN/address/IPv6 tracking), `firewall` (input policy) and the PPPoE slice can
   sever the management path. They require console access and a backup.
-- The firewall role runs after DHCP/DNS so a failed rule does not leave the
-  router without a resolver.
+- The firewall role runs after DHCP/DNS and after Suricata so a failed rule
+  does not leave the router without a resolver and `divert-to 8000` rules are
+  only installed while the Suricata divert backend is running.
 - The shaper runs after the firewall so a queue change cannot hide a rule bug.
 
 ## Related documents

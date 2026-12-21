@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | `operator` (`users.admin.name`) | GUI operator + SSH | GUI password + SSH key | `page-all` via `users.admin.webgui.privileges` (mirrored on the `admins` group); no API key |
 | `iac` | Automation/API/SSH | API key + secret; SSH key | `page-all` user privilege; GUI password scrambled; `sudo` NOPASSWD |
-| `root` | Break-glass/console | Console password | No GUI privilege, no API key, SSH `no` |
+| `root` | Break-glass/console | OS/PAM console password (`vault_root_pam_password`) | No GUI privilege, no API key, SSH `no` |
 | Console | Recovery | Physical/serial | Never dependent on the API path |
 
 The `users` mapping in `inventory/host_vars/<host>/main.yml` is the single
@@ -41,32 +41,83 @@ per-user authorized key for SSH.
 
 The `os` role also owns the OS-level knobs the API cannot reach:
 `system.pkg.ip_version` writes `IP_VERSION` in `/usr/local/etc/pkg.conf`, and
-`system.firmware.auto_update` runs `opnsense-update -bkp` when the pinned
-release line has a pending base/kernel/package update. A reboot is only issued
+`system.firmware.auto_update` checks pending package updates with
+`pkg upgrade -Un` and pending base/kernel updates with `opnsense-update -c`,
+then runs `opnsense-update -bkp` when the pinned release line has an update.
+A reboot is only issued
 when `system.firmware.reboot` is explicitly enabled; otherwise the update is
 installed and the pending reboot is left to the operator. The `system` role
 manages `system.prefer_ipv4`, writing the raw `<system><prefer_ipv4>` field in
 `config.xml` and reloading the system resolver so router-originated `fetch`
 calls prefer IPv4 when the IPv6 path stalls.
 
-Creating the `iac` API key is a one-time GUI action; the key and secret are
-stored in the host vault and never in `host_vars`, task names or logs.
+### Root SSH bootstrap and the GUI method
+
+For a fresh install, setting the root password to `vault_root_pam_password`
+and using the GUI is the most convenient bootstrap: in
+`System → Settings → Administration` enable **Secure Shell Server**,
+**Permit root user login** and **Permit password login**, then save. No
+console shell command is needed. The GUI's **Web GUI Protocol** should stay
+HTTPS and **Disable web GUI redirect rule** unchecked; the transport play
+enforces those values later anyway.
+
+From the console shell (`8) Shell`) the equivalent commands are:
+
+```sh
+/usr/local/bin/php -r 'require_once("/usr/local/opnsense/mvc/script/load_phalcon.php"); $config = OPNsense\Core\Config::getInstance(); $config->lock(); $root = $config->object(); if (!isset($root->system->ssh)) { $root->system->addChild("ssh"); } $root->system->ssh->enabled = "enabled"; $root->system->ssh->permitrootlogin = "1"; $root->system->ssh->passwordauth = "1"; $config->save(); $config->unlock();'
+/usr/local/sbin/configctl service restart openssh
+```
+
+Then run `make deploy HOST=<host>`. When the vault has no API pair, deploy
+connects as `root` with `vault_root_pam_password`, creates or updates the
+`iac` user and its `page-all` privilege, writes
+`users.iac.ssh.public_key`, syncs the OS account, installs the initial
+NOPASSWD sudoers drop-in, creates the API key/secret and persists them in the
+encrypted host vault. The normal deploy transport then disables root login
+and password SSH again and keeps `iac` key-only. Without setting a root
+password (or otherwise creating `iac` manually from the console) there is no
+initial privileged credential with which the project could create `iac`
+remotely.
+
+Creating the `iac` API key is part of the initial deploy bootstrap; the key
+and secret are stored in the host vault and never in `host_vars`, task names
+or logs. `make rotate [SECRET...] HOST=<host>` rotates the generated API pair
+through `iac` SSH without a host rebuild.
+The operator `admin` account is managed by the `system` role from
+`users.admin.*` after API access exists.
 
 The `system` role applies the timezone, NTP servers, resolver order, SSH port,
-root-login policy, password-authentication settings and keyboard-interactive
-setting over SSH by editing `config.xml` and the managed
+SSH server enablement, root-login policy, password-authentication settings and
+keyboard-interactive setting over SSH by editing `config.xml` and the managed
 `/usr/local/etc/ssh/sshd_config.d/10-opnsense-iac.conf` drop-in; the API has
-no endpoint for these. The role applies the GUI language, the top-level `theme` value and idle
-session timeout (`system.webgui.session_timeout`, 15 minutes by default instead
-of OPNsense's 240-minute default) the same way. Session timeout is enforced by
-the GUI/PHP request code, and a timeout change regenerates the WebGui PHP
-template without restarting the management service. The live GUI remains
-HTTPS-only on the `lan` management interface with the HTTP-to-HTTPS redirect
-enabled; those transport settings are left to the console/GUI because
-restarting the web GUI can sever the active management path. HSTS is not
-enabled automatically because the operator-owned certificate may be
-self-signed and HSTS can lock a browser out until the certificate/name is
-corrected.
+no endpoint for these. The `os` role applies the OS/PAM passwords from
+`vault_root_pam_password`/`vault_admin_pam_password`/`vault_iac_pam_password`;
+root's OS/PAM password is the console and `su` break-glass credential, while
+its OPNsense GUI local-auth password is not managed because root has no GUI
+privilege, API key or SSH access. The `system` role applies the GUI language,
+the top-level `theme` value and idle session timeout
+(`system.webgui.session_timeout`, 15 minutes by default instead of OPNsense's
+240-minute default) over SSH. Session timeout is enforced by the GUI/PHP
+request code, and a timeout change regenerates the WebGui PHP template without
+restarting the management service. The Web GUI transport is declared by
+`system.webgui.protocol` (`https` by default) and
+`system.webgui.disablehttpredirect` (`false` by default, so HTTP redirects to
+HTTPS); the transport play applies them before the API preflight and restarts
+the web GUI when they change. HSTS is not enabled automatically because the
+operator-owned certificate may be self-signed and HSTS can lock a browser out
+until the certificate/name is correct.
+
+A fresh installer may leave HTTPS disabled, interfaces unassigned, IPv6
+disabled on `lan` or IPv6 tracking off, and the root password unset. The
+project converges those installation choices after the root SSH bootstrap: the
+initial deploy bootstrap creates the `iac` user/API pair, the transport play
+enables SSH and HTTPS, the `os` role sets the root OS/PAM password, and the
+`network` role writes the logical interface assignments/descriptions/static
+IPv4 and `ipaddrv6=idassoc6`, `track6-interface=wan` and each declared
+`track6-prefix-id` into `config.xml` over SSH. The console is still required
+once for the root password and enabling SSH root/password login for the initial
+deploy bootstrap; the root password set there is also
+`vault_root_pam_password`.
 
 ## Vault
 
@@ -74,7 +125,6 @@ corrected.
 | --- | --- |
 | `vault_api_key` / `vault_api_secret` | `oxlorg.opnsense` connection |
 | `vault_pppoe_username` / `vault_pppoe_password` | PPPoE WAN |
-| `vault_root_password` | console/break-glass |
 | `vault_root_pam_password` | root OS/PAM password (console, su) |
 | `vault_admin_gui_password` | operator OPNsense GUI password |
 | `vault_admin_pam_password` | operator OS/PAM password (su/sudo) |

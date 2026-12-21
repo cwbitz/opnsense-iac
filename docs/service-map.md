@@ -8,18 +8,18 @@ endpoint is called through `oxlorg.opnsense.raw`.
 
 | OpenWrt slice | OPNsense equivalent | Status | Notes |
 | --- | --- | --- | --- |
-| `system` — hostname, timezone, NTP, DNS order | System settings | ssh | No REST endpoint; `system` role writes `config.xml` over SSH and reloads timezone/ntpd/resolver |
-| `system` — root/admin/iac access | OPNsense users and sshd | ssh/API | Key-only; `iac` has SSH + API; user privileges via API, sshd settings via SSH `config.xml` |
+| `system` — hostname, timezone, NTP, DNS order | System settings | ssh | No REST endpoint; transport play writes `config.xml` over SSH before preflight and reloads changed services |
+| `system` — root/admin/iac access | OPNsense users and sshd | ssh/API | Key-only; `iac` has SSH + API; root OS/PAM password set by `os` role; transport play enables SSH/HTTPS and applies sshd policy, API role manages user privileges |
 | `network` — VLAN devices | `interface_vlan` | stable | Creates `vlanN.<tag>` on the trunk NIC |
 | `network` — NIC roles | MAC lookup from `interfaces/overview` | stable | No hard-coded `igcN` |
-| `network` — assignments/addresses | Console assignments | console | API has no assignment/address endpoint in 26.7.11 |
+| `network` — assignments/IPv4 addresses | Console assignments | console | API has no assignment/address endpoint in 26.7.11 |
 | `network` — PPPoE | SSH `config.xml` (`pppoe0` + WAN binding) | ssh | Vault credentials; MTU 1492 / MSS 1452; idempotent |
-| `network` — DHCPv6-PD, idassoc6, Radvd RA | Console interface config + `radvd` API | console/stable | Interfaces use Identity Association (`idassoc6`); role manages stateless Radvd entries |
+| `network` — DHCPv6-PD, idassoc6, Radvd RA | SSH interface IPv6 fields + `radvd` API | ssh/stable | Role writes `ipaddrv6=idassoc6`, `dhcp6-ia-pd-len`, `track6-interface`, `track6-prefix-id` or static transit; manages stateless Radvd entries |
 | `dhcp` — dnsmasq leases/reservations | Dnsmasq `dnsmasq_general`/`dnsmasq_range`/`dnsmasq_host`/`dnsmasq_option` | stable | Official DHCP+DNS connector; Unbound forwards `internal` and reverse zones to it; DHCPv6 is SLAAC/RA only |
 | `dhcp` — local service zone | Unbound `unbound_host` | stable | `lan.example.com` A record and authoritative AAAA NODATA |
 | `firewall` — custom rules | `alias_multi` + `rule_multi` | stable | 1:1 mapping in [firewall.md](firewall.md) |
 | `firewall` — redirects | `raw firewall/d_nat` | raw | `nat_destination` is not in the pinned release |
-| `firewall` — outbound NAT | `nat_source` | stable | Hybrid mode; one rule per VLAN |
+| `firewall` — outbound NAT | `raw firewall/source_nat` mode + `nat_source` | stable/raw | Role sets Hybrid mode through the API, then one rule per VLAN |
 | `adguardhome` | Unbound DNSBL + host overrides | stable | Official replacement; no per-query AdGuard UI |
 | `opennds` | Built-in Captive Portal | raw | Splash/voucher; no FAS/themespec/BinAuth |
 | `acme` | `os-acme-client` (DNS-01) | stable | ACME plugin + vault credentials; certificate catalogue with explicit portal binding |

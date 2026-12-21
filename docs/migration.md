@@ -9,7 +9,8 @@ the switch trunk is moved at the end, not the beginning.
 - [ ] Export the OpenWrt configuration and keep the file offline.
 - [ ] Record the switch port map: which port is the router trunk, which is the
       AP trunk, the native VLAN and the tagged VLANs.
-- [ ] Confirm the PPPoE credentials and the IPv6 `/62` PD behaviour.
+- [ ] Confirm the PPPoE credentials and the IPv6 `/60` PD behaviour
+      (`network.wan.pd_len`).
 - [ ] Capture the current DHCP static mappings; add them to
       `dnsmasq.hosts` in the host copy.
 - [ ] Review [firewall.md](firewall.md) against the current rule set and
@@ -34,33 +35,43 @@ firewall slices are exactly the ones that can end the management path.
 
 On the console, before the first API run:
 
-1. Install OPNsense 26.7.11 and set the console password.
+1. Install OPNsense 26.7.11, set the root password to
+   `vault_root_pam_password`, and in `System → Settings → Administration`
+   enable **Secure Shell Server**, **Permit root user login** and **Permit
+   password login**. Run `make deploy HOST=router-1`; its automatic bootstrap
+   creates the `iac` account/key/API pair, syncs the OS account, installs
+   sudoers and writes the generated API pair into the encrypted vault.
 2. Assign the WAN NIC (PPPoE) and the trunk NIC (switch).
-3. Assign the physical trunk NIC to `lan` (native VLAN 10) and create/assign
-   the tagged VLAN devices for 20/30/40/50/60/70/254/255; the `network` role
-   creates the tagged devices on its first run.
-4. Set the static addresses, IPv6 PD 62, and Identity Association (`idassoc6`)
-   with unique prefix IDs on the tracked VLANs; the `network` role creates
-   PPPoE from the vault credentials and manages the stateless Radvd entries.
-5. Set hostname/timezone/NTP/resolver order and install the SSH keys.
-6. Create the `iac` API key and store it in the vault.
+3. Set `network.devices.wan_mac` / `trunk_mac`; the `network` role creates the
+   tagged VLAN devices for 20/30/40/50/60/70/254/255 through the API, binds
+   `lan` to the trunk NIC and each declared `interface_id` to its VLAN device
+   with description `VLAN<id> <name>` over SSH.
+4. The `network` role writes the static IPv4 addresses, the IPv6 PD tracking
+   (`idassoc6`, `track6-interface=wan`, `track6-prefix-id` from
+   `track6_prefix_id`, and `dhcp6-ia-pd-len` from `network.wan.pd_len`), the
+   static transit IPv6, the PPPoE WAN from the vault and the stateless Radvd
+   entries over SSH, then asserts the live result.
+5. The transport play sets hostname/timezone/NTP/resolver, SSH/HTTPS transport
+   and sshd policy; the `os` role sets the OS/PAM passwords and sudoers after
+   API access.
+6. The initial deploy bootstrap has already stored the generated `iac` API
+   pair in the vault; verify with `make view HOST=router-1`.
 
-The first run of the `network` role can use
-`network.checks.require_addresses: false` to create the VLAN devices before
-the assignment step; set it back to `true` afterwards.
+The `network` role creates the VLAN devices and applies the interface
+assignments, static IPv4 and IPv6 plan in one run; keep
+`network.checks.require_addresses: true` so the role asserts the result.
 
 ## 4. Cutover order
 
 | Step | Command | Risk |
 | --- | --- | --- |
 | 1. System/API identity | `make deploy TAGS=system` | low |
-| 2. VLANs + bootstrap assert | `make deploy TAGS=network` | high (console) |
-| 3. IPv6 PD/idassoc6 (console) | console | high |
+| 2. VLANs and interface plan | `make deploy TAGS=network` | high (SSH-applied assignments/IPv4/IPv6) |
 | 4. DHCP/DNS | `make deploy TAGS=dnsmasq,unbound` | medium |
-| 5. Firewall/NAT | `make deploy TAGS=firewall` | high |
-| 6. Shaper | `make deploy TAGS=shaper` | low |
-| 7. Portal | `make deploy TAGS=captiveportal` | medium |
-| 8. IDS | `make deploy TAGS=suricata` | low |
+| 5. IDS | `make deploy TAGS=suricata` | low |
+| 6. Firewall/NAT | `make deploy TAGS=firewall` | high |
+| 7. Shaper | `make deploy TAGS=shaper` | low |
+| 8. Portal | `make deploy TAGS=captiveportal` | medium |
 | 9. Flow | `make deploy TAGS=flow` | low |
 | 10. Monitoring/logs | `make deploy TAGS=node_exporter,monit,syslog` | low |
 

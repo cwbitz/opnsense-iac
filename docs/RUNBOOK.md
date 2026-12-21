@@ -5,38 +5,65 @@ This is the operational procedure for the OPNsense main router. Read
 
 ## 0. Bootstrap checklist (console, once)
 
-The REST API does not manage these. Apply the interface/address bootstrap on
-the console; the `system` role applies the identity, time, resolver and sshd
-settings over SSH, and verify before the first API run:
+The REST API does not manage the initial root SSH bootstrap, logical interface
+assignment or per-interface addresses; the transport play and `network` role
+apply those settings over SSH. The one-time console bootstrap on a fresh
+install is:
 
-- [ ] OPNsense 26.7.11 installed; console password set.
-- [ ] WAN NIC identified (PPPoE) and trunk NIC identified (switch).
-- [ ] Physical trunk NIC assigned to `lan` (native VLAN 10) and the tagged
-      VLAN devices assigned to the declared `interface_id`s (`opt1`, …,
-      `opt7` for the transit, `opt8` for the proxy egress).
-- [ ] Each assigned VLAN interface carries a description: `Interfaces →
-      [OPTn] → Description` = `VLAN<id> <name>` (for example `VLAN20 kid`),
-      the same text the VLAN device has. The rule list, the logs and
-      `pfctl -sr` then show the VLAN next to `optN` instead of a bare `OPT1`.
-- [ ] Static IPv4 addresses and prefixes set on every VLAN.
-- [ ] WAN NIC and trunk NIC identified; the `network` role creates the PPPoE
-      entry from the vault credentials and binds `wan` to it.
-- [ ] IPv6 DHCPv6-PD `/62` on the WAN; **Identity Association** (`idassoc6`)
-      with distinct prefix IDs on tracked client VLANs and egress, stateless
-      Radvd entries on each tracked interface, and `Static IPv6` = the transit
-      ULA on the xproxy transit (never `idassoc6` there).
-- [ ] Hostname and domain are applied by the `system` role over SSH
-      (`system.hostname`/`system.domain`); the same role applies timezone, NTP
-      servers, resolver order (`system.timezone`, `system.timeservers`,
-      `system.dnsserver`, `system.prefer_ipv4`), ssh port/root-login/password settings
-      (`system.ssh`) and the GUI language, top-level `theme` and 15-minute idle
-      session timeout over SSH by editing `config.xml` (and the managed sshd drop-in).
-      Verify `date`, `ntpq -p`, `/etc/resolv.conf` and `sshd -T` after the
-      first run.
+- [ ] OPNsense 26.7.11 installed and reachable on the console.
+- [ ] Set the console/root password to `vault_root_pam_password` (or update
+      the vault to the password you set). No installer root password is
+      required if you set one now from the console; project bootstrap uses
+      it once over root SSH.
+- [ ] In `System → Settings → Administration`:
+      - [ ] Enable **Secure Shell Server**.
+      - [ ] Enable **Permit root user login** and **Permit password login**
+            temporarily for the bootstrap connection.
+      - [ ] Leave **Web GUI Protocol** on HTTPS (or let the transport play
+            switch it); leave **Disable web GUI redirect rule** unchecked.
+      - [ ] Save.
+- [ ] Run `make deploy HOST=<host>`. When the vault has no API pair, deploy's
+      bootstrap step connects as root with `vault_root_pam_password`, creates
+      or updates the `iac` user with `users.iac.ssh.public_key`, `/bin/sh`,
+      `page-all`, syncs the OS account, installs the initial NOPASSWD sudoers
+      drop-in, creates the `iac` API key/secret and writes them into the
+      encrypted host vault. The operator `admin` account is still managed by
+      the `system` role from `users.admin.*`.
+- [ ] WAN NIC identified (PPPoE) and trunk NIC identified (switch); set
+      `network.devices.wan_mac` and `network.devices.trunk_mac`.
+- [ ] The `network` role creates the tagged VLAN devices through the API, then
+      over SSH binds `lan` to the physical trunk NIC and each declared
+      `interface_id` (`opt1`, …, `opt7` for the transit, `opt8` for the proxy
+      egress) to its VLAN device with description `VLAN<id> <name>` (for
+      example `VLAN20 kid`). It writes each declared static IPv4 address and
+      reconfigure only the changed interfaces. A device already assigned to a
+      different logical interface is refused instead of reassigned.
+- [ ] The `network` role creates the PPPoE entry from the vault credentials
+      and binds `wan` to `pppoe0`.
+- [ ] IPv6 DHCPv6-PD `/60` on the WAN (`network.wan.pd_len`); the `network`
+      role writes `dhcp6-ia-pd-len = 64 - pd_len` and the declared per-interface
+      `idassoc6` tracking (`track6-interface=wan` and `track6-prefix-id` from
+      `network.interfaces.<name>.track6_prefix_id`), stateless Radvd entries
+      and the static xproxy transit ULA over SSH. It also removes IPv6 from
+      interfaces declared `ipv6: false` (for example `guest`). Verify the live
+      interface overview after the first run.
+- [ ] The transport play applies hostname/domain, timezone, NTP servers,
+      resolver order (`system.timezone`, `system.timeservers`,
+      `system.dnsserver`, `system.prefer_ipv4`), SSH enablement/port/root-login/
+      password settings (`system.ssh`), GUI language, top-level `theme`,
+      15-minute idle session timeout and HTTPS transport
+      (`system.webgui.protocol: https`,
+      `system.webgui.disablehttpredirect: false`) over SSH by editing
+      `config.xml` (and the managed sshd drop-in). This runs before the API
+      preflight so an installer that selected HTTP GUI is switched to HTTPS
+      first. Verify `date`, `ntpq -p`, `/etc/resolv.conf`, `sshd -T` and the
+      GUI scheme after the first run.
 - [ ] `users.iac.ssh.public_key` (and `users.admin.ssh.public_key` when
       `users.admin.create` is true) point to the operator key files; password
       authentication disabled. Root SSH is `no`; root is console-only and is
-      not in the `admins` group.
+      not in the `admins` group. The transport play disables the temporary
+      root login/password SSH used by the initial deploy bootstrap and the
+      `os` role applies `vault_root_pam_password` to the OS/PAM root account.
 - [ ] OPNsense GUI passwords are integrated authentication (`config.xml`);
       they are not the FreeBSD password used by PAM/`sshd`. SSH password
       login for local users is therefore unavailable even when the GUI
@@ -44,14 +71,37 @@ settings over SSH, and verify before the first API run:
       and the operator account. To reach a root shell for break-glass, SSH as
       `iac` (or the operator) and run `su -` with the console root password;
       do not re-enable root SSH.
-- [ ] `iac` API key created and stored in the vault.
-- [ ] `make interfaces HOST=<host>` shows the NIC devices/MACs; set
-      `network.devices.wan_mac` and `network.devices.trunk_mac`.
-- [ ] `Firewall → NAT → Outbound` set to **Hybrid** (the project creates the
-      per-VLAN rules).
+- [ ] `make interfaces HOST=<host>` shows the NIC devices/MACs and the assigned
+      `lan`/`opt1`…`opt8` interfaces after the network slice.
+- [ ] The `firewall` role sets the outbound NAT mode to **Hybrid** through its
+      API and applies the declared per-VLAN source-NAT rules.
 - [ ] Configuration backup exported (`make backup`).
 
 Run `scripts/console_preflight.sh` on the console; it is read-only.
+
+### Rebuilt-host `FORCE=1`
+
+This project follows the shared `iac` `FORCE=1` convention. After the router
+is reinstalled/reimaged, run:
+
+```bash
+make deploy HOST=router-1 FORCE=1
+```
+
+`FORCE=1` accepts the changed SSH host key after printing its fingerprint,
+drops cached facts, and prunes the host-returned `vault_api_key` /
+`vault_api_secret` after backing up the encrypted vault under
+`backup/vaults/<host>/`; deploy then sees the missing API pair, runs the root
+SSH bootstrap to create the new `iac` user/API pair and stores it in the vault.
+`FORCE` is explicit and opt-in; without it a changed host key is refused
+(use `FORCE=1` only after out-of-band fingerprint verification).
+
+`make rotate [SECRET...] HOST=<host>` rotates project-generated vault secrets
+through the running `iac` SSH account: with no `SECRET` it rotates all
+generated keys (`vault_api_key`/`vault_api_secret`), with named keys (comma or
+space separated, e.g. `make rotate vault_api_key HOST=router-1`) it rotates
+only those; the API key/secret pair is atomic. It is the credential-rotation
+path for an unchanged host and does not touch cache or host keys.
 
 ## 1. Local preflight
 
@@ -73,17 +123,18 @@ Use one tag per slice so a failure leaves a known state:
 make deploy HOST=router-1 TAGS=system
 make deploy HOST=router-1 TAGS=network
 make deploy HOST=router-1 TAGS=dnsmasq,unbound,mdns_repeater
+make deploy HOST=router-1 TAGS=suricata
 make deploy HOST=router-1 TAGS=firewall
 make deploy HOST=router-1 TAGS=shaper
 make deploy HOST=router-1 TAGS=acme
 make deploy HOST=router-1 TAGS=captiveportal
-make deploy HOST=router-1 TAGS=suricata
 make deploy HOST=router-1 TAGS=flow
 make deploy HOST=router-1 TAGS=node_exporter,monit,syslog
 ```
 
 Stop after any slice that fails and read the task message. The firewall role
-asserts the live rule surface; the network role asserts the assignments and
+asserts the live rule surface and only writes `divert-to 8000` when the
+Suricata service is running; the network role asserts the assignments and
 addresses.
 
 ## 3. Acceptance tests
@@ -251,9 +302,13 @@ on the console:
 
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
+| Host key verification failed / `REMOTE HOST IDENTIFICATION HAS CHANGED` | router reinstalled or replaced; the old `~/.ssh/known_hosts` entry remains | verify the new fingerprint, then `make deploy HOST=<host> FORCE=1`; `FORCE=1` re-pins the key, prunes the host-returned API pair and re-bootstraps `iac` |
+| SSH connection times out during firmware | fresh install: SSH server disabled, or `iac` user/key missing | GUI/console: enable SSH root/password login and run `make deploy HOST=<host>` (or `FORCE=1` after a reinstall); deploy auto-bootstraps `iac` and its API pair |
+| API returns 401 | vault still holds the previous installation's `iac` API key/secret | rotate with `make rotate vault_api_key HOST=<host>` (or `make deploy HOST=<host> FORCE=1` after reinstall), re-run |
+| API connection refused | installer left the GUI on HTTP and `opnsense_api_port` points at 443 | console/SSH enable HTTPS (`system.webgui.protocol: https`); the transport play converges it once SSH is reachable |
 | API unreachable | management VLAN/address changed | console; restore the address or the last backup; update `ansible_host` |
 | WAN down | PPPoE credentials/MTU | vault credentials; re-run `TAGS=network` or fix in GUI, then verify `pppoe0` |
-| No IPv6 | PD/idassoc6 | console; WAN6, prefix hint 62, radvd entries |
+| No IPv6 | PD/idassoc6 | verify `network.wan.pd_len` (matches the ISP delegation), `network.interfaces.<name>.track6_prefix_id` and `TAGS=network`; check `dhcp6c` and radvd entries |
 | A dual-stack site stalls then loads | AAAA on a VLAN with no proxied IPv6 path | set `policy_routing.sources6` once the VM proxies IPv6; otherwise keep the VLAN IPv4-only (RA off on the console) |
 | DHCP clients get no lease | Dnsmasq range/interface mismatch or Kea still enabled | `validate_knobs`; `configctl dnsmasq status`; check the generated `/usr/local/etc/dnsmasq.conf` ranges and that `kea` is inactive |
 | DNS broken | Unbound ACL/port or local forwarder | console; `unbound-checkconf`; check the ACL, listener and `internal`/reverse forwarders to `127.0.0.1:53053` |
@@ -283,15 +338,28 @@ repository. See [xproxy-transit.md](xproxy-transit.md).
 
 ## 7. Routine operations
 
-- `make preflight HOST=...` — read-only API state.
 - `make backup HOST=...` — configuration export.
+- `make rotate [SECRET...] HOST=...` — rotate generated vault secrets.
 - `make print HOST=...` — resolved variables (no secrets; the vault is
   decrypted only by `make view`).
 - `make lint` / `make test` — local validation before a change.
 - `make deploy TAGS=os` — reconcile `pkg.conf` and the sudoers drop-in over
-  SSH as `iac` (NOPASSWD sudo), and apply any pending patch update with
-  `opnsense-update -bkp` when `system.firmware.auto_update` is true. A reboot
-  is issued only when `system.firmware.reboot` is true; otherwise schedule it
-  after the run.
+  SSH as `iac` (NOPASSWD sudo), and set the OS/PAM account passwords; check
+  pending package/base/kernel updates (`pkg upgrade -Un`, `opnsense-update
+  -c`) and apply them with `opnsense-update -bkp` when
+  `system.firmware.auto_update` is true. A reboot is issued only when
+  `system.firmware.reboot` is true; otherwise schedule it after the run.
+- The transport play runs on every deploy before the API preflight: it
+  applies the SSH/webgui/identity hardening over SSH, restarts only the
+  services whose settings changed. The `network` role creates the VLAN devices
+  through the API and applies the logical interface assignments/descriptions,
+  static IPv4 and IPv6 plan over SSH; the API-only interface summary is read
+  back afterward.
+- `make rotate [SECRET...] HOST=...` rotates project-generated vault secrets
+  through the running `iac` SSH account (default: all generated keys; the
+  `vault_api_key`/`vault_api_secret` pair is atomic); `make deploy
+  HOST=... FORCE=1` is the rebuilt-host path (host-key accept, cache drop,
+  vault API-pair prune with a backup under `backup/vaults/`, then automatic
+  root SSH bootstrap).
 - Review `docs/service-map.md` before adding a new service; if there is no
   official OPNsense equivalent, document the replacement first.

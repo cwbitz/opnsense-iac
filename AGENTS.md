@@ -21,9 +21,9 @@ These rules are specific to this repository. The cross-project conventions in
   the API does not expose (users, passwords, sudoers, `pkg.conf`, radvd/file
   operations, firmware).
 - The API has no endpoint for the system identity, sshd, logical interface
-  assignment, per-interface addresses or PPPoE. Those are one-time console
-  bootstrap actions, documented in `docs/RUNBOOK.md`, and asserted by the
-  `network` role. Never pretend they are API-managed.
+  assignment, per-interface addresses or PPPoE. The transport play and the
+  `network` role apply them to `config.xml` over SSH; the API-only checks
+  assert the result. Never pretend they are API-managed.
 - SSH is key-only for automation. `iac` is the automation identity and may
   have both SSH and API privileges; it is not an API-only user. The GUI
   password is integrated authentication, not the FreeBSD password used by

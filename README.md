@@ -26,11 +26,11 @@ tracks the OPNsense release). The GUI is for inspection and break-glass only.
 
 | Slice | Role | OPNsense surface |
 | --- | --- | --- |
-| System and API identity | `system`, `secrets` | users, groups, privileges, GUI theme, language, session timeout |
-| Interfaces and VLANs | `network` | VLAN devices, MAC-based NIC discovery, xproxy transit/egress |
+| System and API identity | `system`, `os`, `secrets` | transport play over SSH: HTTPS GUI, SSH enablement/sshd policy, hostname/timezone/NTP/resolver, GUI theme/language/session; API: users, groups, privileges, dashboard; `os`: OS/PAM passwords and sudoers |
+| Interfaces and VLANs | `network` | VLAN devices and gateways via API; interface assignments/descriptions, static IPv4, PPPoE, per-interface IPv6 tracking/static transit and assertions via SSH/API |
 | DHCP and local DNS | `dnsmasq` | Dnsmasq ranges, host reservations and captive portal API option |
 | DNS and blocklists | `unbound`, `mdns_repeater` | Unbound, local zone, DNSBL, ACL, refresh cron, mDNS repeater |
-| Firewall and NAT | `firewall` | aliases, 1:1 filter rules, outbound NAT, 6881 forward, xproxy policy routing |
+| Firewall and NAT | `firewall` | aliases, 1:1 filter rules, outbound NAT (Hybrid mode), 6881 forward, xproxy policy routing |
 | Shaper | `shaper` | FQ-CoDel pipes and rules (no CAKE) |
 | Captive portal | `captiveportal` | built-in zone on the guest VLAN |
 | IDS/IPS | `suricata` | Suricata Divert IPS through firewall `divert-to` rules, ET Open/Snort VRT/ET Pro Telemetry rulesets, payload logging, policies |
@@ -47,11 +47,14 @@ including what cannot be reproduced (CAKE, openNDS FAS, nlbwmon, Snort 3).
 ```sh
 make install
 make prep HOST=router-1 IP=192.0.2.1
-make edit HOST=router-1          # API pair, PPPoE credentials, Suricata oinkcodes
+make edit HOST=router-1          # root/console password, PPPoE, Suricata oinkcodes, ACME DNS token
 make interfaces HOST=router-1    # record the WAN/trunk MACs
 $EDITOR inventory/host_vars/router-1/main.yml
 make dry-run HOST=router-1
-make deploy HOST=router-1
+make deploy HOST=router-1        # fresh install: auto-bootstraps iac/API pair over root SSH
+# after reinstalling/reimaging the router:
+# make deploy HOST=router-1 FORCE=1
+make rotate vault_api_key HOST=router-1   # rotate a generated secret (omit SECRET for all)
 ```
 
 Run `make dry-run` first and read `docs/RUNBOOK.md` before the first live
@@ -60,18 +63,42 @@ run: the network, PPPoE, DHCP and firewall slices can end the management path.
 ## One-time bootstrap (console)
 
 The OPNsense REST API does not expose the system identity (hostname,
-timezone, NTP, resolver order), sshd settings, logical interface assignment,
-or per-interface addresses. The `system` role applies hostname/domain,
-timezone, NTP servers, resolver order, SSH settings, `system.language`,
-top-level `theme` and `system.webgui.session_timeout` over SSH by editing
-`config.xml`; the `network` role creates the PPPoE WAN interface from the
-vault credentials over SSH. The console bootstrap that remains:
+timezone, NTP, resolver order), sshd settings, HTTPS GUI transport, logical
+interface assignment, per-interface addresses/IPv6 tracking or PPPoE. The
+transport play (over SSH, before the API preflight) applies hostname/domain,
+timezone, NTP servers, resolver order, SSH enablement/sshd policy,
+`system.language`, top-level `theme`, `system.webgui.session_timeout`,
+`system.webgui.protocol` (`https` by default) and
+`system.webgui.disablehttpredirect`. The `os` role sets the OS/PAM passwords
+(including root's console/`su` password from `vault_root_pam_password`) over
+SSH; the `network` role creates the tagged VLAN devices through the API, then
+assigns `lan`/`opt1`…`opt8`, sets their descriptions and static IPv4
+addresses, creates the PPPoE WAN and applies interface IPv6 tracking/static
+transit from `config.xml` over SSH, and asserts the result.
 
-- assign the trunk VLANs to `lan`/`opt1`…`opt8` and set the declared addresses;
-- set `users.iac.ssh.public_key` (and `users.admin.ssh.public_key` when
-  `users.admin.create` is true) to the operator key paths; root SSH stays
-  disabled and password authentication is false;
-- create the `iac` API key and store it in the vault.
+On a fresh install the project can create the `iac` account, its SSH key,
+its NOPASSWD sudoers entry and its API key itself. The minimal one-time
+bootstrap is:
+
+- set the root password on the console/GUI to `vault_root_pam_password`;
+- in `System → Settings → Administration`, enable **Secure Shell Server**,
+  **Permit root user login** and **Permit password login** (temporary; the
+  transport disables root/password SSH after bootstrap);
+- run `make deploy HOST=<host>`. When the vault has no `iac` API pair yet,
+  deploy first connects as root over SSH, creates or updates `iac`, syncs the
+  OS account, installs the sudoers drop-in, generates the API key/secret and
+  writes it into the encrypted host vault, then converges the router. Set
+  `network.devices.wan_mac`/`trunk_mac` and each
+  `network.interfaces.<name>.track6_prefix_id`; the `network` role assigns the
+  trunk VLANs to `lan`/`opt1`…`opt8`, writes their descriptions and static
+  IPv4 addresses, and applies the IPv6 plan over SSH.
+
+Use `make rotate [SECRET...] HOST=<host>` to rotate project-generated vault
+secrets (default: all; here `vault_api_key`/`vault_api_secret` as an atomic
+pair).
+
+If the GUI is unavailable, console menu `8) Shell` can enable SSH directly;
+see [security.md](docs/security.md) for the command.
 
 `docs/RUNBOOK.md` contains the exact checklist and the read-only
 `scripts/console_preflight.sh`.
@@ -108,7 +135,7 @@ make test    # unit tests and the resolved example plan
 production/offline mode, `yamllint`, the example/schema audit, the privacy
 and host-key checks, Python byte-compilation and gitleaks. A second
 convergence run must report `changed=0`; the only documented one-shot
-operations are the console bootstrap and the initial API key creation.
+operations are the initial deploy bootstrap and the console SSH setup.
 
 ## Safety
 
