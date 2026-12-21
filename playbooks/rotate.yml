@@ -1,0 +1,9 @@
+---
+- name: Rotate project-generated vault secrets
+  hosts: opnsense
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  roles:
+    - role: rotate

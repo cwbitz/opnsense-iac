@@ -1,0 +1,69 @@
+---
+- name: Validate the requested rotate keys
+  ansible.builtin.assert:
+    that:
+      - rotate_default_keys | length > 0
+      - rotate_requested_keys | difference(rotate_allowed_keys) | length == 0
+    fail_msg: >-
+      Unsupported rotate key(s):
+      {{ rotate_requested_keys | difference(rotate_allowed_keys) | join(', ') }}.
+      Allowed generated keys: {{ rotate_allowed_keys | join(', ') }}.
+    quiet: true
+
+- name: Require the iac SSH key for API key rotation
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: "Set users.iac.ssh.private_key so rotate can update the iac API key over SSH."
+    quiet: true
+
+- name: Build the iac SSH command prefix for rotation
+  ansible.builtin.set_fact:
+    rotate_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "{{ 'iac' }}@{{ ansible_host }}"
+
+- name: Rotate the iac API key over SSH
+  ansible.builtin.command:
+    argv: "{{ rotate_ssh_prefix + [rotate_php_remote] }}"
+  vars:
+    rotate_script_b64: "{{ lookup('ansible.builtin.file', role_path ~ '/files/rotate_iac_api.php') | b64encode }}"
+    rotate_payload_b64: "{{ {'name': 'iac'} | to_json | b64encode }}"
+    rotate_php_remote: >-
+      sudo -n sh -c "echo '{{ rotate_script_b64 }}' | openssl base64 -d -A
+      | /usr/local/bin/php -- '{{ rotate_payload_b64 }}'"
+  register: rotate_result
+  changed_when: true
+  no_log: true
+  delegate_to: localhost
+
+- name: Record the rotated API credentials
+  ansible.builtin.set_fact:
+    rotate_state: "{{ (rotate_result.stdout | default('{}', true)) | from_json }}"
+  no_log: true
+
+- name: Persist the rotated API credentials in the vault
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ playbook_dir }}/../scripts/set_vault.py"
+      - "{{ playbook_dir }}/../inventory/host_vars/{{ inventory_hostname }}/vault.yml"
+      - --overwrite
+    stdin: "{{ {'vault_api_key': rotate_state.api_key, 'vault_api_secret': rotate_state.api_secret} | to_json }}"
+  changed_when: true
+  no_log: true
+  delegate_to: localhost
+
+- name: Report the rotated keys
+  ansible.builtin.debug:
+    msg:
+      - "rotated: {{ rotate_requested_keys | join(', ') }}"
+      - "API key/secret pair updated in the vault"

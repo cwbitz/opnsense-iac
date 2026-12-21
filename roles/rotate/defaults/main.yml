@@ -1,0 +1,11 @@
+---
+rotate_allowed_keys:
+  - vault_api_key
+  - vault_api_secret
+
+rotate_default_keys: "{{ rotate_allowed_keys }}"
+
+rotate_requested_keys: >-
+  {{ (rotate_secrets | default('') | string | replace(',', ' ')).split()
+     if (rotate_secrets | default('') | string | trim | length > 0)
+     else rotate_default_keys }}
