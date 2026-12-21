@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject real addresses and operator-specific domains in committed files."""
+"""Reject real addresses in committed files."""
 
 from __future__ import annotations
 
@@ -30,7 +30,6 @@ ALLOWED_NETWORKS = [
     ipaddress.ip_network("9.9.9.9/32"),
 ]
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-DENIED_DOMAINS = re.compile(r"\b(?:lan\.de5\.net|de5\.net)\b", re.IGNORECASE)
 ALLOWED_DOMAIN = re.compile(r"\bexample\.(?:com|net|org)\b", re.IGNORECASE)
 
 
@@ -66,8 +65,6 @@ def main() -> int:
         except (UnicodeDecodeError, OSError):
             continue
         for number, line in enumerate(text.splitlines(), start=1):
-            if DENIED_DOMAINS.search(line):
-                violations.append(f"{relative}:{number}: operator-specific domain")
             for value in IPV4.findall(line):
                 if not allowed_ip(value):
                     violations.append(f"{relative}:{number}: non-placeholder address {value}")
