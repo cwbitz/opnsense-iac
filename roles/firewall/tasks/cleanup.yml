@@ -1,0 +1,93 @@
+---
+- name: Retire the firewall policy when the slice is disabled
+  when: not firewall_enabled | bool
+  block:
+    - name: Derive the declared filter rule descriptions to remove
+      ansible.builtin.set_fact:
+        firewall_cleanup_rule_descriptions: >-
+          {%- set ns = namespace(items=[]) -%}
+          {%- for item in firewall_cfg.rules -%}
+          {%-   set ns.items = ns.items + [item.description] -%}
+          {%- endfor -%}
+          {%- for item in ['XPROXY-Bypass-Host', 'XPROXY-Bypass-QBT', 'XPROXY-Policy-Route', 'XPROXY-Bypass-Transit', 'XPROXY-Bypass-Transit-v6'] -%}
+          {%-   set ns.items = ns.items + [item] -%}
+          {%- endfor -%}
+          {%- for item in network_interfaces.keys() -%}
+          {%-   set ns.items = ns.items + ['XPROXY-Policy-Route-v6-' ~ (item | upper), 'XPROXY-No-IPv6-' ~ (item | upper)] -%}
+          {%- endfor -%}
+          {{ ns.items | unique }}
+
+    - name: Remove the declared filter rules
+      oxlorg.opnsense.rule:
+        description: "{{ item }}"
+        state: absent
+        match_fields:
+          - description
+        reload: false
+      loop: "{{ firewall_cleanup_rule_descriptions }}"
+      loop_control:
+        label: "{{ item }}"
+      register: firewall_cleanup_rules
+
+    - name: Remove the declared outbound NAT rules
+      oxlorg.opnsense.nat_source:
+        description: "{{ item.description }}"
+        state: absent
+        match_fields:
+          - description
+        reload: false
+      loop: "{{ firewall_cfg.nat.outbound }}"
+      loop_control:
+        label: "{{ item.description }}"
+      register: firewall_cleanup_nat
+
+    - name: Remove the declared port forwards
+      oxlorg.opnsense.nat_destination:
+        description: "{{ item.descr }}"
+        state: absent
+        match_fields:
+          - description
+        reload: false
+      loop: "{{ firewall_cfg.nat.port_forwards }}"
+      loop_control:
+        label: "{{ item.descr }}"
+      register: firewall_cleanup_port_forwards
+
+    - name: Read the live firewall aliases before cleanup
+      oxlorg.opnsense.list:
+        target: alias
+      register: firewall_cleanup_live_aliases
+      changed_when: false
+
+    - name: Remove the declared and stale aliases
+      oxlorg.opnsense.alias:
+        name: "{{ item }}"
+        state: absent
+        reload: false
+      loop: >-
+        {{ (firewall_alias_names + [firewall_local_v6_alias]
+            + (firewall_cleanup_live_aliases.data | default([]) | map(attribute='name')
+               | select('match', '^XPROXY_EXCLUDE_') | reject('in', firewall_alias_names) | list))
+           | unique }}
+      loop_control:
+        label: "{{ item }}"
+      register: firewall_cleanup_aliases
+
+    - name: Apply the firewall cleanup reload
+      oxlorg.opnsense.reload:
+        target: rule
+      when: >-
+        (firewall_cleanup_rules.results | default([]) | selectattr('changed') | list | length > 0) or
+        (firewall_cleanup_nat.results | default([]) | selectattr('changed') | list | length > 0) or
+        (firewall_cleanup_port_forwards.results | default([]) | selectattr('changed') | list | length > 0)
+
+    - name: Apply the alias cleanup reload
+      oxlorg.opnsense.reload:
+        target: alias
+      when: >-
+        (firewall_cleanup_aliases.results | default([]) | selectattr('changed') | list | length > 0)
+
+- name: Report the disabled firewall surface
+  ansible.builtin.debug:
+    msg:
+      - "firewall: disabled (declared rules, NAT and aliases removed)"

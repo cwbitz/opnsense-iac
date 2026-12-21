@@ -14,6 +14,10 @@
               'dnsmasq_forward_zones': dnsmasq_forward_zones,
               'firewall': firewall_cfg,
               'firewall_rules_rendered': firewall_rules_rendered,
+              'firewall_outbound_nat': firewall_outbound_nat,
+              'firewall_expected_rule_count': firewall_expected_rule_count,
+              'unbound_domain_forwarders': unbound_domain_forwarders,
+              'network_xproxy_policy_exclude_networks': network_xproxy_policy_exclude_networks,
               'shaper': shaper_cfg,
               'unbound': unbound_cfg,
               'mdns_repeater': mdns_repeater_cfg,
@@ -25,5 +29,6 @@
               'node_exporter': node_exporter_cfg,
               'monit': monit_cfg,
               'syslog': syslog_cfg,
-              'system': system_cfg} | to_nice_json }}
+              'system': system_cfg,
+              'netbird': netbird_cfg} | to_nice_json }}
         mode: "0600"

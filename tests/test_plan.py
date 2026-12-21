@@ -72,6 +72,7 @@ class PlanTest(unittest.TestCase):
             system=plan["system"],
             theme=plan.get("theme"),
             acme=plan["acme"],
+            netbird=plan["netbird"],
         )
 
     def test_example_plan_is_valid(self) -> None:
@@ -97,6 +98,7 @@ class PlanTest(unittest.TestCase):
         plan["system"]["webgui"]["disablehttpredirect"] = 0
         plan["captiveportal"]["zones"]["zone"][0]["enabled"] = 0
         plan["acme"]["settings"]["enabled"] = 0
+        plan["netbird"]["settings"]["general"]["enable"] = 1
         self.assertEqual(self.validate(plan), [])
 
     def test_unbound_hosts_use_xml_field_names(self) -> None:
@@ -110,12 +112,38 @@ class PlanTest(unittest.TestCase):
 
     def test_rendered_rules_have_interfaces(self) -> None:
         rendered = self.plan["firewall_rules_rendered"]
-        self.assertEqual(len(rendered), len(self.plan["firewall"]["rules"]))
+        netbird_enabled = bool(self.plan["netbird"]["settings"]["general"]["enable"])
+        active_rules = [
+            rule
+            for rule in self.plan["firewall"]["rules"]
+            if "gate" not in rule or (rule["gate"] == "netbird" and netbird_enabled)
+        ]
+        self.assertEqual(len(rendered), len(active_rules))
         for rule in rendered:
             self.assertTrue(rule["interface"], rule["description"])
         by_name = {rule["description"]: rule for rule in rendered}
         self.assertEqual(by_name["KID-to-WAN-TCP-UDP"]["interface"], ["opt1"])
         self.assertEqual(by_name["WAN-Allow-ICMP"]["interface"], ["wan"])
+        self.assertNotIn("WAN-Allow-NetBird", by_name)
+        self.assertNotIn("gate", by_name["WAN-Allow-ICMP"])
+
+    def test_gated_netbird_rules_and_nat_are_inactive_when_disabled(self) -> None:
+        self.assertFalse(self.plan["netbird"]["settings"]["general"]["enable"])
+        self.assertEqual(self.plan["firewall_expected_rule_count"], 7)
+        self.assertNotIn(
+            "NAT-NetBird",
+            [rule["description"] for rule in self.plan["firewall_outbound_nat"]],
+        )
+
+    def test_disabled_netbird_drops_forwarder_and_overlay_exclusion(self) -> None:
+        self.assertEqual(
+            [dot["domain"] for dot in self.plan["unbound_domain_forwarders"]],
+            [],
+        )
+        self.assertNotIn(
+            "198.51.100.0/24",
+            self.plan["network_xproxy_policy_exclude_networks"],
+        )
 
     def test_rule_count_matches(self) -> None:
         self.assertEqual(
@@ -309,6 +337,35 @@ class PlanTest(unittest.TestCase):
         plan = copy.deepcopy(self.plan)
         plan["ntopng"]["geoip"] = "ftp://example.com/geoip"
         self.assertTrue(any("ntopng.geoip" in error for error in self.validate(plan)))
+
+    def test_netbird_settings_use_raw_xml_names(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["netbird"]["settings"]["general"]["enable"] = True
+        self.assertEqual(self.validate(plan), [])
+        plan = copy.deepcopy(self.plan)
+        plan["netbird"]["settings"]["general"]["enable"] = "yes"
+        self.assertTrue(any("netbird.settings.general.enable" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["netbird"]["settings"]["general"]["wireguardPort"] = 0
+        self.assertTrue(any("netbird.settings.general.wireguardPort" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["netbird"]["settings"]["firewall"]["trafficHandling"] = "opnsense"
+        self.assertTrue(any("netbird.settings.firewall: unknown keys" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["netbird"]["authentication"]["setupKey"] = "secret"
+        self.assertTrue(any("netbird.authentication: unknown keys" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["netbird"]["authentication"]["managementUrl"] = "not-a-url"
+        self.assertTrue(any("netbird.authentication.managementUrl" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["netbird"]["overlay_network"] = "not-a-cidr"
+        self.assertTrue(any("netbird.overlay_network" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["firewall"]["rules"][1]["gate"] = "unknown"
+        self.assertTrue(any("firewall.rules[1].gate" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["firewall"]["nat"]["outbound"][-1]["gate"] = "unknown"
+        self.assertTrue(any("firewall.nat.outbound" in error and ".gate" in error for error in self.validate(plan)))
 
     def test_invalid_firewall_geoip_url_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)

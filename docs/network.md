@@ -185,7 +185,7 @@ network:
     policy_routing:
       sources: [lan, kid, dev, iot, prod, dmz]
       sources6: [lan, kid, dev, iot, prod, dmz]
-      exclude_networks: [lan, kid, guest, prod, dev, iot, dmz, xproxy, egress]
+      exclude_networks: [lan, kid, guest, prod, dev, iot, dmz, xproxy, egress, 198.19.0.0/16]
 ```
 
 - OPNsense is `198.18.254.1/24`; the VM is `198.18.254.2/24` on the same VLAN. The
@@ -193,11 +193,14 @@ network:
 - The `XPROXY`/`XPROXY_V6` gateways are not default gateway candidates.
 - `firewall` creates the floating policy rules with `gateway: XPROXY` (IPv4)
   and `gateway: XPROXY_V6` (IPv6) for the source VLANs, excluding every local
-  destination. The IPv4 exclusion group also nests `LOCAL_SCOPE_v4nets`
-  (`224.0.0.0/4`, `255.255.255.255/32`) so multicast and broadcast stay local
-  (for example mDNS to the repeater). Guest is not routed to xproxy; its
-  public IPv4 TCP/UDP traffic goes directly to WAN with IPv6 disabled and local
-  destinations rejected.
+  destination and every CIDR listed in
+  `network.xproxy.policy_routing.exclude_networks`. When NetBird is enabled,
+  `netbird.overlay_network` is added to that exclusion set automatically and
+  removed together with its alias when NetBird is disabled. The IPv4 exclusion group also nests
+  `LOCAL_SCOPE_v4nets` (`224.0.0.0/4`, `255.255.255.255/32`) so multicast and
+  broadcast stay local (for example mDNS to the repeater). Guest is not routed
+  to xproxy; its public IPv4 TCP/UDP traffic goes directly to WAN with IPv6
+  disabled and local destinations rejected.
 - The IPv6 rule is per source VLAN and matches the inbound interface, not a source
   network: it keeps working when the delegated prefix rotates. The destination
   exclusion (`LOCAL_v6nets`) wraps the interface-tracking tables, so it follows

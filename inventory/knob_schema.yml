@@ -66,6 +66,9 @@ operator_knob_schema:
   node_exporter: >-
     node_exporter is mapping and
     (['enabled'] | difference(node_exporter.keys() | list) | length == 0)
+  netbird: >-
+    netbird is mapping and
+    (['settings', 'authentication', 'overlay_network', 'dns_domain'] | difference(netbird.keys() | list) | length == 0)
   monit: >-
     monit is mapping and
     (['general'] | difference(monit.keys() | list) | length == 0)

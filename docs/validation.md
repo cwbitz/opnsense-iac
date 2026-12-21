@@ -20,7 +20,9 @@ make test
   - the top-level knob contract (`inventory/knob_schema.yml`);
   - the deep `validate_plan` filter: raw XML field names/hierarchy (for
     example `dnsmasq.dhcp.domain`, `unbound.hosts.host[].rr`/`.server`,
-    `syslog.destinations.destination[]`), types, CIDR/port/MAC/enum formats,
+    `netbird.settings.general.enable`, `syslog.destinations.destination[]`);
+    project-only integration keys are `netbird.overlay_network`,
+    `netbird.dns_domain` and the `gate: netbird` rule/NAT selector, types, CIDR/port/MAC/enum formats,
     VLAN and IPv6 prefix-id uniqueness, pool containment, reservation
     containment, alias/port references, unique rule descriptions, expected
     rule count and named exceptions. Boolean fields follow the native YAML
@@ -40,7 +42,8 @@ make test
 - `tests/test_plan.py` resolves `inventory/host_vars/example/main.yml` through
   Ansible (group_vars and filters included) and asserts:
   - the example plan is valid;
-  - the rule count matches `expected_rule_count`;
+  - the rule count matches `expected_rule_count`, and gated NetBird firewall
+    rules/NAT/unbound forwarders/xproxy exclusions are inactive while disabled;
   - duplicate descriptions, unknown aliases, out-of-subnet Dnsmasq ranges,
     mismatched reservation domains, a wrong count and a missing required
     description are rejected;

@@ -123,6 +123,7 @@ Use one tag per slice so a failure leaves a known state:
 make deploy HOST=router-1 TAGS=system
 make deploy HOST=router-1 TAGS=network
 make deploy HOST=router-1 TAGS=dnsmasq,unbound,mdns_repeater
+make deploy HOST=router-1 TAGS=netbird
 make deploy HOST=router-1 TAGS=suricata
 make deploy HOST=router-1 TAGS=firewall
 make deploy HOST=router-1 TAGS=shaper
@@ -162,10 +163,13 @@ addresses.
 - [ ] The router resolves as `router-1.internal` from the explicit Unbound
       host override, and the router address has PTR `router-1.internal`; automatic
       system records remain disabled (`unbound.general.noregrecords: true`).
-      The old per-VLAN router overrides (`router-1.lan.internal`, …) are absent.
 - [ ] Static host overrides (`ap-1.lan.internal`, `docker-1.prod.internal`,
       …) resolve with one canonical PTR per IP; aliases such as
       `ntopng.example.com` are A-only (`addptr: false`).
+- [ ] When NetBird is enabled, `netbird.selfhosted` is forwarded to the NetBird
+      embedded resolver and a peer name resolves to its overlay address from a
+      LAN client; `netbird` is connected and the `wt0` interface is assigned as
+      `opt9`.
 - [ ] A DHCP client on a VLAN receives an address from the Dnsmasq range, its
       VLAN domain (`lan.internal`, `kid.internal`, …) and the router address as DNS;
       its lease name resolves as `<hostname>.<vlan>.internal` with a matching

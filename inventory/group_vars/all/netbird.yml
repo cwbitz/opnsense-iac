@@ -1,0 +1,80 @@
+---
+# NetBird client plugin (os-netbird). The nested keys mirror the raw config.xml
+# model at OPNsense/netbird/settings and OPNsense/netbird/authentication.
+
+netbird_defaults:
+  settings:
+    general:
+      enable: false
+      wireguardPort: 51820
+      ipmapping: ""
+    firewall:
+      allowConfig: true
+      blockInboundConnection: false
+    ssh:
+      enable: false
+      enableRoot: false
+      enableSFTP: false
+      enableLocalPortForwarding: false
+      enableRemotePortForwarding: false
+      enableAuth: true
+    dns:
+      enable: false
+    routing:
+      accessLan: true
+      acceptClientRoutes: false
+      acceptServerRoutes: true
+    postquantum:
+      enableRosenpass: false
+      rosenpassPermissive: false
+    syslog:
+      logLevel: info
+  authentication:
+    managementUrl: https://netbird.example.com
+  overlay_network: ""
+  dns_domain: netbird.selfhosted
+
+netbird_cfg: "{{ netbird_defaults | combine(netbird | default({}, true), recursive=True) }}"
+netbird_enabled: "{{ netbird_cfg.settings.general.enable | bool }}"
+netbird_management_url: "{{ netbird_cfg.authentication.managementUrl }}"
+netbird_setup_key: "{{ vault_netbird_setup_key | default('', true) }}"
+netbird_overlay_network: "{{ netbird_cfg.overlay_network | default('', true) | string | trim }}"
+netbird_dns_domain: "{{ netbird_cfg.dns_domain | default('netbird.selfhosted', true) | string | trim }}"
+
+netbird_settings_desired: >-
+  {{
+    {
+      'general': {
+        'enable': '1' if netbird_cfg.settings.general.enable | bool else '0',
+        'wireguardPort': netbird_cfg.settings.general.wireguardPort | string,
+        'ipmapping': netbird_cfg.settings.general.ipmapping | default('') | string
+      },
+      'firewall': {
+        'allowConfig': '1' if netbird_cfg.settings.firewall.allowConfig | bool else '0',
+        'blockInboundConnection': '1' if netbird_cfg.settings.firewall.blockInboundConnection | bool else '0'
+      },
+      'ssh': {
+        'enable': '1' if netbird_cfg.settings.ssh.enable | bool else '0',
+        'enableRoot': '1' if netbird_cfg.settings.ssh.enableRoot | bool else '0',
+        'enableSFTP': '1' if netbird_cfg.settings.ssh.enableSFTP | bool else '0',
+        'enableLocalPortForwarding': '1' if netbird_cfg.settings.ssh.enableLocalPortForwarding | bool else '0',
+        'enableRemotePortForwarding': '1' if netbird_cfg.settings.ssh.enableRemotePortForwarding | bool else '0',
+        'enableAuth': '1' if netbird_cfg.settings.ssh.enableAuth | bool else '0'
+      },
+      'dns': {
+        'enable': '1' if netbird_cfg.settings.dns.enable | bool else '0'
+      },
+      'routing': {
+        'accessLan': '1' if netbird_cfg.settings.routing.accessLan | bool else '0',
+        'acceptClientRoutes': '1' if netbird_cfg.settings.routing.acceptClientRoutes | bool else '0',
+        'acceptServerRoutes': '1' if netbird_cfg.settings.routing.acceptServerRoutes | bool else '0'
+      },
+      'postquantum': {
+        'enableRosenpass': '1' if netbird_cfg.settings.postquantum.enableRosenpass | bool else '0',
+        'rosenpassPermissive': '1' if netbird_cfg.settings.postquantum.rosenpassPermissive | bool else '0'
+      },
+      'syslog': {
+        'logLevel': netbird_cfg.settings.syslog.logLevel | string
+      }
+    }
+  }}

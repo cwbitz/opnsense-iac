@@ -112,8 +112,7 @@ OPNsense equivalent of the OpenWrt dnsmasq
 services behind `*.lan.example.com`.
 
 The role does not create per-VLAN router host overrides.
-`unbound.hosts.host` is the explicit static host list; the retired
-`Router on <vlan> VLAN` overrides are removed during convergence.
+`unbound.hosts.host` is the explicit static host list.
 `unbound.general.noregrecords: true` suppresses the automatic
 `<system_hostname>.<system_domain>` / short `<system_hostname>` records and
 automatic system PTRs for all active interfaces. The explicit
@@ -163,6 +162,12 @@ There is **no official AdGuard Home plugin**. If the operator explicitly
 needs its per-query UI, the community `os-adguardhome-maxit` package can be
 installed from the third-party repository, but it is unsupported and must keep
 the same per-VLAN policy. It is not part of the default convergence.
+
+`unbound.dots.dot` also carries explicit domain forwarders such as
+`netbird.selfhosted` to the NetBird embedded resolver at the second-to-last
+address of the overlay network. The role applies every enabled `type: forward`
+entry with a non-empty `domain` and `server`, and includes those domains in its
+prune allowlist.
 
 ### Proxy-side resolution
 
@@ -597,6 +602,33 @@ the MaxMind link opens `https://www.maxmind.com` instead of an internal 404.
 certificate. The N100 shares RAM with Suricata, Unbound and the shaper and
 ntopng has no memory-cap setting, so leave it disabled unless the memory
 budget is monitored.
+
+## NetBird client
+
+The `netbird` role manages the `os-netbird` client plugin through its raw API
+using the exact config.xml hierarchy under `netbird.settings` and
+`netbird.authentication`: `general.{enable,wireguardPort,ipmapping}`,
+`firewall.{allowConfig,blockInboundConnection}`, `ssh.*`,
+`dns.enable`, `routing.{accessLan,acceptClientRoutes,acceptServerRoutes}`,
+`postquantum.{enableRosenpass,rosenpassPermissive}` and
+`syslog.logLevel`. The enrollment key is the encrypted-vault
+`vault_netbird_setup_key`, written into `authentication.setupKey` only while the
+peer is disconnected or its management URL changes.
+
+The client runs in NetBird mode with the built-in policy firewall and LAN
+forwarding enabled, DNS management disabled, and `acceptClientRoutes: false`.
+After the peer connects, the role assigns `wt0` to `opt9` over SSH and
+reconfigures it. `firewall.nat.outbound` contains `NAT-NetBird` on `opt9`
+(empty `target` uses the interface overlay address) so LAN hosts on `prod` use
+the OPNsense home-router peer; `WAN-Allow-NetBird` allows WireGuard UDP `51820`
+for direct peer connections. The `unbound.dots.dot` forwarder for
+`netbird.selfhosted` resolves NetBird peer names for LAN hosts. The project-only
+`netbird.overlay_network` (IPv4 CIDR, empty when unused) is derived into the
+xproxy exclusion group while NetBird is enabled and removed from it when NetBird
+is disabled; `netbird.dns_domain` (default `netbird.selfhosted`) names the
+forwarder that is dropped from `unbound.dots.dot` when NetBird is off. The
+`WAN-Allow-NetBird` filter rule and `NAT-NetBird` outbound-NAT rule carry
+`gate: netbird` and are removed when the slice is disabled.
 
 ## Monitoring and logs
 

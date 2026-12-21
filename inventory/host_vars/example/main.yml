@@ -25,7 +25,7 @@ users:
     ssh:
       public_key: ''
 system:
-  hostname: router
+  hostname: router-1
   domain: internal
   timezone: Asia/Shanghai
   language: en_US
@@ -278,6 +278,7 @@ network:
         - kid
         - guest
         - xproxy
+        - 198.19.0.0/16
   checks:
     require_wan: true
     require_ipv6: true
@@ -361,6 +362,13 @@ firewall:
       destination_net: (self)
       icmptype:
         - echoreq
+    - description: WAN-Allow-NetBird
+      gate: netbird
+      interface:
+        - wan
+      protocol: UDP
+      destination_net: (self)
+      destination_port: "51820"
     - description: LAN-to-WAN-All
       interface:
         - lan
@@ -413,13 +421,19 @@ firewall:
         interface: wan
         source_net: GUEST_net
         target: wanip
+      - description: NAT-NetBird
+        gate: netbird
+        interface: opt9
+        source_net: LAN_net
+        target: ""
     port_forwards: []
   policy_routing:
     enabled: true
   checks:
-    expected_rule_count: 7
+    expected_rule_count: 8
     required_descriptions:
       - WAN-Allow-ICMP
+      - WAN-Allow-NetBird
       - KID-to-WAN-TCP-UDP
 shaper:
   enabled: false
@@ -484,7 +498,7 @@ unbound:
         description: Internal service endpoint
         addptr: false
       - enabled: true
-        hostname: router
+        hostname: router-1
         domain: internal
         rr: A
         server: 192.0.2.1
@@ -508,6 +522,15 @@ unbound:
         forward_tcp_upstream: false
         forward_first: false
         description: Proxy-side DNS resolver
+      - enabled: true
+        type: forward
+        domain: netbird.selfhosted
+        server: 192.0.2.53
+        port: 53
+        verify: ''
+        forward_tcp_upstream: false
+        forward_first: false
+        description: NetBird embedded DNS
   cron:
     enabled: true
     description: Update Unbound DNSBLs
@@ -642,6 +665,37 @@ ntopng:
     dnsmode: 1
   offline: false
   geoip: https://github.com/P3TERX/GeoLite.mmdb
+netbird:
+  settings:
+    general:
+      enable: false
+      wireguardPort: 51820
+      ipmapping: ''
+    firewall:
+      allowConfig: true
+      blockInboundConnection: false
+    ssh:
+      enable: false
+      enableRoot: false
+      enableSFTP: false
+      enableLocalPortForwarding: false
+      enableRemotePortForwarding: false
+      enableAuth: true
+    dns:
+      enable: false
+    routing:
+      accessLan: true
+      acceptClientRoutes: false
+      acceptServerRoutes: true
+    postquantum:
+      enableRosenpass: false
+      rosenpassPermissive: false
+    syslog:
+      logLevel: info
+  authentication:
+    managementUrl: https://netbird.example.com
+  overlay_network: 198.51.100.0/24
+  dns_domain: netbird.selfhosted
 node_exporter:
   enabled: false
 monit:

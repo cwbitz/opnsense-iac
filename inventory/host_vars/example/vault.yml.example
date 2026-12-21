@@ -49,6 +49,11 @@ vault_suricata_etpro_oinkcode: ""
 # --- Optional ntopng web login -----------------------------------------------
 vault_ntopng_admin_password: ""
 
+# --- NetBird client enrollment -----------------------------------------------
+# Home-router setup key created by netbird-management-iac; the plugin clears it
+# after this firewall registers as a peer.
+vault_netbird_setup_key: ""
+
 
 # MaxMind GeoLite2 license key (used only when ntopng.geoip or firewall.geoip.url uses an official MaxMind URL)
 vault_maxmind_license_key: ""

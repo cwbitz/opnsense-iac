@@ -91,12 +91,13 @@ cannot leak around the policy path (see Step 4).
 ## Step 3 — Destination exclusion
 
 `firewall` derives `XPROXY_EXCLUDE_nets` from
-`network.xproxy.policy_routing.exclude_networks`: every local VLAN plus
-the transit and egress networks. The rules use it **inverted**, so private
-destinations never go to xproxy. IPv6 uses `LOCAL_v6nets` instead — the
-live per-VLAN /64s plus `fe80::/10`, `ff00::/8` and `fc00::/7` — because the fw4
-mark rule also keeps the private scopes off the proxy path. Both follow the live
-interface addresses, so a rotated prefix does not go stale.
+`network.xproxy.policy_routing.exclude_networks`: every local VLAN, the transit
+and egress networks, and any declared IPv4 CIDR such as the NetBird overlay.
+The rules use it **inverted**, so private destinations never go to xproxy.
+IPv6 uses `LOCAL_v6nets` instead — the live per-VLAN /64s plus `fe80::/10`,
+`ff00::/8` and `fc00::/7` — because the fw4 mark rule also keeps the private
+scopes off the proxy path. Both follow the live interface addresses, so a
+rotated prefix does not go stale.
 
 ## Step 4 — Floating rule
 

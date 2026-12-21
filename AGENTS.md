@@ -24,6 +24,10 @@ These rules are specific to this repository. The cross-project conventions in
   assignment, per-interface addresses or PPPoE. The transport play and the
   `network` role apply them to `config.xml` over SSH; the API-only checks
   assert the result. Never pretend they are API-managed.
+- The `os-netbird` plugin is configured through its raw API
+  (`netbird/settings/{get,set}`, `netbird/authentication/*`); assigning the
+  `wt0` device to `opt9` is applied to `config.xml` over SSH after the peer
+  connects.
 - SSH is key-only for automation. `iac` is the automation identity and may
   have both SSH and API privileges; it is not an API-only user. The GUI
   password is integrated authentication, not the FreeBSD password used by
@@ -71,13 +75,15 @@ These rules are specific to this repository. The cross-project conventions in
   and the original XML tree hierarchy (for example `dnsmasq.dhcp.domain`,
   `dnsmasq.dhcp_ranges[].start_addr`, `dnsmasq.hosts[].hwaddr`,
   `unbound.general.active_interface`, `unbound.dnsbl.blocklist[].address`,
-  `unbound.hosts.host[].rr` / `.server`, and
-  `syslog.destinations.destination[].hostname`). Do not use collection module
+  `unbound.hosts.host[].rr` / `.server`,
+  `netbird.settings.general.enable`, `netbird.authentication.managementUrl`,
+  and `syslog.destinations.destination[].hostname`). Do not use collection module
   argument aliases or flattened module-layer names. Keep only structural
   containers, enable gates, cross-resource derivations and project-only
   controls (for example `firewall.policy_routing`, `firewall.checks`,
-  `monit.thresholds`, `unbound.cron`, `users`) outside that rule, and document
-  every extension. YAML knobs use native booleans (`true`/`false`) by
+  `monit.thresholds`, `unbound.cron`, `users`, `netbird.overlay_network`,
+  `netbird.dns_domain`, and the `gate: netbird` firewall rule/NAT selector)
+  outside that rule, and document every extension. YAML knobs use native booleans (`true`/`false`) by
   convention; Ansible `type='bool'` arguments also accept `0`/`1`, which are
   the raw XML wire values, but examples stay native and roles serialize `0`/`1`
   when writing XML/API payloads.

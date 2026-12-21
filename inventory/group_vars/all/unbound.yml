@@ -95,5 +95,19 @@ unbound_forward_target: >-
      else network_xproxy.transit.peer_address }}
 unbound_forward_port: "{{ unbound_forward_dot.port | default(53535) | int }}"
 
+unbound_domain_forwarders: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for dot in unbound_cfg.dots.dot -%}
+  {%-   if (dot.enabled | default(true) | bool)
+           and (dot.type | default('forward')) == 'forward'
+           and (dot.domain | default('')) != ''
+           and (dot.server | default('')) != ''
+           and not ((dot.domain | default('')) == (netbird_dns_domain | default('netbird.selfhosted', true) | string)
+                    and not (netbird_enabled | default(false) | bool)) -%}
+  {%-     set ns.items = ns.items + [dot] -%}
+  {%-   endif -%}
+  {%- endfor -%}
+  {{ ns.items }}
+
 unbound_local_forward_zones: "{{ dnsmasq_forward_zones if dnsmasq_enabled | bool else [] }}"
 unbound_local_forward_port: "{{ dnsmasq_port | int }}"

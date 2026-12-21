@@ -69,6 +69,8 @@
       tags: [unbound]
     - role: mdns_repeater
       tags: [mdns_repeater]
+    - role: netbird
+      tags: [netbird]
     - role: suricata
       tags: [suricata]
     - role: firewall

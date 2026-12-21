@@ -31,6 +31,7 @@ tracks the OPNsense release). The GUI is for inspection and break-glass only.
 | DHCP and local DNS | `dnsmasq` | Dnsmasq ranges, host reservations and captive portal API option |
 | DNS and blocklists | `unbound`, `mdns_repeater` | Unbound, local zone, DNSBL, ACL, refresh cron, mDNS repeater |
 | Firewall and NAT | `firewall` | aliases, 1:1 filter rules, outbound NAT (Hybrid mode), 6881 forward, xproxy policy routing |
+| NetBird client | `netbird` | `os-netbird` plugin raw config, `wt0` assigned as `opt9` over SSH, NetBird DNS forwarder and `NAT-NetBird` |
 | Shaper | `shaper` | FQ-CoDel pipes and rules (no CAKE) |
 | Captive portal | `captiveportal` | built-in zone on the guest VLAN |
 | IDS/IPS | `suricata` | Suricata Divert IPS through firewall `divert-to` rules, ET Open/Snort VRT/ET Pro Telemetry rulesets, payload logging, policies |

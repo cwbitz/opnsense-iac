@@ -32,7 +32,11 @@
   OPNsense Filter fields (`interface`, `ipprotocol`, `protocol`, `icmptype`,
   `icmp6type`, `source_net`, `destination_net`, `destination_not`,
   `source_port`, `destination_port`, `divert-to`, `gateway`, `action`,
-  `description`). Each rule is applied on its
+  `description`). Project-only `gate: netbird` marks the rule as active only
+  while `netbird.settings.general.enable` is true; the same `gate` applies to
+  `firewall.nat.outbound` entries. Inactive gated rules/NAT are removed on the
+  next run and excluded from the rendered rule count and required descriptions.
+  Each rule is applied on its
   source VLAN (`interface`), with `destination_net: "(self)"` for router
   input and `destination_net: any` for internet egress. The `*-Allow-DHCP`
   rules are an exception: initial DHCPDISCOVER/REQUEST goes to the limited
@@ -47,15 +51,23 @@
   VLAN with `target: wanip`. The role sets the outbound NAT mode to **Hybrid**
   through `/api/firewall/source_nat/set` before applying the rules, so both the
   automatic interface rules and the declared per-VLAN rules stay active.
+  `NAT-NetBird` on the `opt9` NetBird interface translates `PROD_net` traffic
+  to the interface's overlay address so LAN-originated flows match the
+  `home-router` NetBird peer policy.
 - **Port forwards** — `firewall.nat.port_forwards` is applied through the
   documented `/api/firewall/d_nat` endpoint because the pinned collection has
   no `nat_destination` module. The task reads the existing rule, compares the
   target/port/protocol/interface, and only then adds or updates it.
 - **xproxy policy routing** — two floating rules: `XPROXY-Policy-Route` sends the
   configured source VLANs' internet-bound traffic to the `xproxy` gateway;
-  `XPROXY-Bypass-Transit` keeps the transit network on the direct path. When
-  Suricata divert is declared, the role checks the live `ids` service status
-  and only writes `divert-to 8000` while it is running.
+  `XPROXY-Bypass-Transit` keeps the transit network on the direct path.
+  `exclude_networks` accepts VLAN names or IPv4 CIDRs; CIDR entries become
+  `XPROXY_EXCLUDE_*` network aliases included in `XPROXY_EXCLUDE_nets`.
+  While NetBird is enabled, `netbird.overlay_network` is appended to that list;
+  disabling NetBird updates the group and prunes the stale `XPROXY_EXCLUDE_*`
+  alias. When Suricata divert is declared,
+  the role checks the live `ids` service status and only writes `divert-to
+  8000` while it is running.
 - **No IPv6 around the policy path** — `XPROXY-No-IPv6-<VLAN>` (one per
   policy-routed VLAN, sequence 1 on that interface) rejects the internet-bound
   IPv6 of a VLAN that has no proxied IPv6 path. It is derived from
@@ -78,6 +90,7 @@ change.
 | `wan_allow_icmpv6_mld` | `WAN-Allow-ICMPv6-MLD` | enabled |
 | `wan_allow_dhcpv6_client` | `WAN-Allow-DHCPv6-Client` | enabled |
 | `wan_allow_dhcp_client` | `WAN-Allow-DHCP-Client` | enabled |
+| `wan_allow_netbird` | `WAN-Allow-NetBird` | enabled (UDP 51820 to `(self)` for direct WireGuard connections) |
 | `lan_to_wan_all` | `LAN-to-WAN-All` | enabled |
 | `kid_to_wan_tcp_udp` | `KID-to-WAN-TCP-UDP` | enabled |
 | `prod_to_wan_tcp_udp` | `PROD-to-WAN-TCP-UDP` | enabled |
@@ -250,6 +263,8 @@ interface with no gateway, so xproxy's egress is never sent back to xproxy.
 
 `network.xproxy.enabled: false` removes the gateway and both rules and restores
 the direct path. The proxy host is managed separately; do not add proxy software here.
+Disabling the `firewall` slice removes the declared rules, NAT, port forwards,
+aliases and generated xproxy rules (the firewall package stays installed).
 
 The IPv6 twin is one rule per source VLAN
 (`XPROXY-Policy-Route-v6-<VLAN>`, `inet6`, `TCP/UDP`, destination

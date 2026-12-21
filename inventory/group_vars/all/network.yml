@@ -92,6 +92,17 @@ network_vlans: >-
 network_wan: "{{ network_cfg.wan }}"
 network_ipv6: "{{ network_cfg.ipv6 }}"
 network_xproxy: "{{ network_cfg.xproxy }}"
+network_xproxy_policy_exclude_networks: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for item in network_xproxy.policy_routing.exclude_networks | default([], true) -%}
+  {%-   set ns.items = ns.items + [item] -%}
+  {%- endfor -%}
+  {%- if (netbird_enabled | default(false) | bool)
+         and (netbird_overlay_network | default('', true) | length > 0)
+         and (netbird_overlay_network not in ns.items) -%}
+  {%-   set ns.items = ns.items + [netbird_overlay_network] -%}
+  {%- endif -%}
+  {{ ns.items }}
 network_devices: "{{ network_cfg.devices }}"
 network_checks: "{{ network_cfg.checks }}"
 

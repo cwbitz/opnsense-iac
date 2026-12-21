@@ -69,8 +69,8 @@ BooleanFields as `0`/`1` (and `../openwrt-iac` serializes UCI options as
    is normalized first.
 4. **Preflight and converge** — read-only firmware/interface/service checks
    against the API, then one role per subsystem, tagged for staged cutover:
-   `system` → `network` → `dnsmasq` → `unbound` → `mdns_repeater` → `suricata` →
-   `firewall` → `shaper` → `acme` → `captiveportal` → `flow` →
+   `system` → `network` → `dnsmasq` → `unbound` → `mdns_repeater` → `netbird` →
+   `suricata` → `firewall` → `shaper` → `acme` → `captiveportal` → `flow` →
    `node_exporter` → `monit` → `syslog` → `ntopng`.
 
 Each role owns one subsystem and uses the `reload` module once after its
@@ -97,6 +97,7 @@ host_vars/<host>/main.yml
                  ├── nat_source / raw d_nat    write: outbound NAT, 6881 forward
                  ├── shaper_*                  write: FQ-CoDel
                  ├── raw captiveportal         write: guest zone
+                 ├── raw netbird               write: client settings/auth/up
                  ├── ids_*                     write: Suricata
                  ├── raw diagnostics/netflow   write: NetFlow
                  ├── syslog / package / service
@@ -131,6 +132,9 @@ The project does not fake these. It:
 - writes the logical interface assignments/descriptions/static IPv4, the
   PPPoE WAN and the declared per-interface IPv6 tracking/static transit
   settings into `config.xml` over SSH, then reconfigures changed interfaces;
+- assigns the NetBird `wt0` interface as `opt9` over SSH after the plugin
+  connects, and adds the `NAT-NetBird` source-NAT rule so LAN clients reach the
+  overlay through the OPNsense home-router peer;
 - applies the OS/PAM passwords and sudoers through the `os` role over SSH;
 - asserts the logical assignments and IPv4 addresses before any other slice;
 - prints the console checklist for the remaining console-only bootstrap

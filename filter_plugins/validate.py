@@ -256,6 +256,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     syslog = kwargs.get("syslog")
     system = kwargs.get("system")
     acme = kwargs.get("acme")
+    netbird = kwargs.get("netbird")
 
     for name, value in (
         ("network", network), ("dnsmasq", dnsmasq), ("firewall", firewall),
@@ -263,10 +264,11 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         ("captiveportal", captiveportal), ("suricata", suricata),
         ("flow", flow), ("ntopng", ntopng), ("node_exporter", node_exporter),
         ("monit", monit), ("syslog", syslog), ("system", system), ("acme", acme),
+        ("netbird", netbird),
     ):
         _append(errors, isinstance(value, Mapping), f"{name}: must be a mapping")
 
-    if not all(isinstance(v, Mapping) for v in (network, dnsmasq, firewall, shaper, unbound, mdns_repeater, captiveportal, suricata, flow, ntopng, node_exporter, monit, syslog, acme)):
+    if not all(isinstance(v, Mapping) for v in (network, dnsmasq, firewall, shaper, unbound, mdns_repeater, captiveportal, suricata, flow, ntopng, node_exporter, monit, syslog, acme, netbird)):
         return errors
 
     # --- system -------------------------------------------------------------
@@ -506,7 +508,13 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             for source in routing.get("sources6", []):
                 _append(errors, source in network_map, f"network.xproxy.policy_routing.sources6: unknown VLAN {source}")
             for excluded in routing.get("exclude_networks", []):
-                _append(errors, excluded in network_map, f"network.xproxy.policy_routing.exclude_networks: unknown VLAN {excluded}")
+                excluded_net = _network(excluded)
+                _append(
+                    errors,
+                    excluded in network_map
+                    or (isinstance(excluded, str) and excluded_net is not None and excluded_net.version == 4),
+                    f"network.xproxy.policy_routing.exclude_networks: expected a VLAN or IPv4 CIDR, got {excluded}",
+                )
 
     # --- dnsmasq ------------------------------------------------------------
     _append(errors, dnsmasq.keys() - DNSMASQ_KEYS == set(), "dnsmasq: unknown keys")
@@ -774,6 +782,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                     if interface in interfaces:
                         _append(errors, interfaces[interface].get("enabled", True), f"firewall.rules[{index}].interface: VLAN {interface} is disabled")
             _append(errors, rule.get("action", "pass") in ACTIONS, f"firewall.rules[{index}].action: one of {sorted(ACTIONS)}")
+            if "gate" in rule:
+                _append(errors, rule.get("gate") in {"netbird"}, f"firewall.rules[{index}].gate: one of ['netbird']")
             if description == "BLOCK-GUEST-to-LOCAL":
                 _append(errors, rule.get("action", "pass") == "reject", f"firewall.rules[{index}].action: {description} must be reject so denied traffic fails immediately")
             if description == "GUEST-Block-IPv6":
@@ -806,7 +816,9 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 errors.append(f"firewall.nat.outbound[{index}]: must be a mapping")
                 continue
             _append(errors, rule.get("source_net") in alias_names, f"firewall.nat.outbound[{index}].source_net: unknown alias")
-            _append(errors, isinstance(rule.get("target"), str) and rule.get("target", "").strip() != "", f"firewall.nat.outbound[{index}].target: required")
+            _append(errors, isinstance(rule.get("target", ""), str), f"firewall.nat.outbound[{index}].target: must be a string")
+            if "gate" in rule:
+                _append(errors, rule.get("gate") in {"netbird"}, f"firewall.nat.outbound[{index}].gate: one of ['netbird']")
         for index, rule in enumerate(nat.get("port_forwards", [])):
             if not isinstance(rule, Mapping):
                 errors.append(f"firewall.nat.port_forwards[{index}]: must be a mapping")
@@ -1535,6 +1547,84 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                     "password" not in ntfy,
                     "ntopng.alerts.ntfy.password: the password lives in vault_ntfy_admin_password",
                 )
+
+    # --- netbird ------------------------------------------------------------
+    _append(errors, netbird.keys() - {"settings", "authentication", "overlay_network", "dns_domain"} == set(), "netbird: unknown keys")
+    overlay_network = netbird.get("overlay_network", "")
+    overlay_net = _network(overlay_network) if isinstance(overlay_network, str) and overlay_network.strip() else None
+    _append(
+        errors,
+        isinstance(overlay_network, str)
+        and (overlay_network.strip() == "" or (overlay_net is not None and overlay_net.version == 4)),
+        "netbird.overlay_network: expected an empty string or an IPv4 CIDR",
+    )
+    dns_domain = netbird.get("dns_domain", "netbird.selfhosted")
+    _append(
+        errors,
+        isinstance(dns_domain, str) and (dns_domain.strip() == "" or _domain(dns_domain)),
+        "netbird.dns_domain: expected a domain or an empty string",
+    )
+    netbird_settings = netbird.get("settings", {})
+    _append(errors, isinstance(netbird_settings, Mapping), "netbird.settings: must be a mapping")
+    if isinstance(netbird_settings, Mapping):
+        _append(
+            errors,
+            netbird_settings.keys() - {"general", "firewall", "ssh", "dns", "routing", "postquantum", "syslog"} == set(),
+            "netbird.settings: unknown keys",
+        )
+        general = netbird_settings.get("general", {})
+        _append(errors, isinstance(general, Mapping), "netbird.settings.general: must be a mapping")
+        if isinstance(general, Mapping):
+            _append(errors, general.keys() - {"enable", "wireguardPort", "ipmapping"} == set(), "netbird.settings.general: unknown keys")
+            _append(errors, _is_bool(general.get("enable")), "netbird.settings.general.enable: must be a boolean")
+            port = general.get("wireguardPort")
+            _append(errors, isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535, "netbird.settings.general.wireguardPort: must be 1..65535")
+            _append(errors, isinstance(general.get("ipmapping", ""), str), "netbird.settings.general.ipmapping: must be a string")
+        firewall = netbird_settings.get("firewall", {})
+        _append(errors, isinstance(firewall, Mapping), "netbird.settings.firewall: must be a mapping")
+        if isinstance(firewall, Mapping):
+            _append(errors, firewall.keys() - {"allowConfig", "blockInboundConnection"} == set(), "netbird.settings.firewall: unknown keys")
+            for key in ("allowConfig", "blockInboundConnection"):
+                _append(errors, _is_bool(firewall.get(key)), f"netbird.settings.firewall.{key}: must be a boolean")
+        ssh = netbird_settings.get("ssh", {})
+        _append(errors, isinstance(ssh, Mapping), "netbird.settings.ssh: must be a mapping")
+        if isinstance(ssh, Mapping):
+            ssh_keys = {"enable", "enableRoot", "enableSFTP", "enableLocalPortForwarding", "enableRemotePortForwarding", "enableAuth"}
+            _append(errors, ssh.keys() - ssh_keys == set(), "netbird.settings.ssh: unknown keys")
+            for key in ssh_keys:
+                _append(errors, _is_bool(ssh.get(key)), f"netbird.settings.ssh.{key}: must be a boolean")
+        dns = netbird_settings.get("dns", {})
+        _append(errors, isinstance(dns, Mapping), "netbird.settings.dns: must be a mapping")
+        if isinstance(dns, Mapping):
+            _append(errors, dns.keys() - {"enable"} == set(), "netbird.settings.dns: unknown keys")
+            _append(errors, _is_bool(dns.get("enable")), "netbird.settings.dns.enable: must be a boolean")
+        routing = netbird_settings.get("routing", {})
+        _append(errors, isinstance(routing, Mapping), "netbird.settings.routing: must be a mapping")
+        if isinstance(routing, Mapping):
+            _append(errors, routing.keys() - {"accessLan", "acceptClientRoutes", "acceptServerRoutes"} == set(), "netbird.settings.routing: unknown keys")
+            for key in ("accessLan", "acceptClientRoutes", "acceptServerRoutes"):
+                _append(errors, _is_bool(routing.get(key)), f"netbird.settings.routing.{key}: must be a boolean")
+        postquantum = netbird_settings.get("postquantum", {})
+        _append(errors, isinstance(postquantum, Mapping), "netbird.settings.postquantum: must be a mapping")
+        if isinstance(postquantum, Mapping):
+            _append(errors, postquantum.keys() - {"enableRosenpass", "rosenpassPermissive"} == set(), "netbird.settings.postquantum: unknown keys")
+            for key in ("enableRosenpass", "rosenpassPermissive"):
+                _append(errors, _is_bool(postquantum.get(key)), f"netbird.settings.postquantum.{key}: must be a boolean")
+        syslog_cfg = netbird_settings.get("syslog", {})
+        _append(errors, isinstance(syslog_cfg, Mapping), "netbird.settings.syslog: must be a mapping")
+        if isinstance(syslog_cfg, Mapping):
+            _append(errors, syslog_cfg.keys() - {"logLevel"} == set(), "netbird.settings.syslog: unknown keys")
+            _append(errors, syslog_cfg.get("logLevel") in {"fatal", "error", "warn", "info", "debug", "trace"}, "netbird.settings.syslog.logLevel: one of fatal, error, warn, info, debug, trace")
+    authentication = netbird.get("authentication", {})
+    _append(errors, isinstance(authentication, Mapping), "netbird.authentication: must be a mapping")
+    if isinstance(authentication, Mapping):
+        _append(errors, authentication.keys() - {"managementUrl"} == set(), "netbird.authentication: unknown keys")
+        _append(
+            errors,
+            isinstance(authentication.get("managementUrl"), str)
+            and re.match(r"^https?://[^\s]+$", authentication.get("managementUrl", "")) is not None,
+            "netbird.authentication.managementUrl: expected an http(s) URL",
+        )
 
     # --- node_exporter ------------------------------------------------------
     _append(errors, node_exporter.keys() - {"enabled", "listenaddress", "listenport", "cpu", "exec", "filesystem", "loadavg", "meminfo", "netdev", "time", "devstat", "interrupts", "ntp", "zfs"} == set(), "node_exporter: unknown keys")

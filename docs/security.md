@@ -133,6 +133,7 @@ deploy bootstrap; the root password set there is also
 | `vault_suricata_etpro_oinkcode` | Suricata commercial ET Pro ruleset (`etpro.oinkcode`) |
 | `vault_suricata_etpro_telemetry_token` | ET Pro Telemetry Edition token (`et_telemetry.token`) |
 | `vault_ntopng_admin_password` | ntopng admin login |
+| `vault_netbird_setup_key` | NetBird `home-router` peer enrollment setup key |
 | `vault_ntfy_admin_password` | ntfy alert delivery (ntopng and Monit) |
 | `vault_acme_dns_api_key` | ACME DNS-01 provider token/key |
 | `vault_acme_dns_api_secret` | ACME DNS-01 paired secret for providers that need one |

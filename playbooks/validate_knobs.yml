@@ -35,7 +35,8 @@
                syslog=syslog_cfg,
                system=system_cfg,
                theme=theme,
-               acme=acme_cfg)) | length == 0
+               acme=acme_cfg,
+               netbird=netbird_cfg)) | length == 0
         fail_msg: >-
           {{ network_cfg | validate_plan(
                dnsmasq=dnsmasq_cfg,
@@ -52,7 +53,8 @@
                syslog=syslog_cfg,
                system=system_cfg,
                theme=theme,
-               acme=acme_cfg) | join('\n') }}
+               acme=acme_cfg,
+               netbird=netbird_cfg) | join('\n') }}
         quiet: true
 
     - name: Report the validated plan
