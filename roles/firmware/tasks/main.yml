@@ -5,7 +5,8 @@
       - users.iac.ssh.private_key | default('') | length > 0
     fail_msg: >-
       The firmware phase runs over SSH as iac; enable users.iac.ssh and set
-      its private key.
+      its private key. On a fresh install enable the SSH server and create the
+      iac user/key and API key on the console first (docs/RUNBOOK.md).
     quiet: true
   when: system_firmware.auto_update | bool
 
@@ -16,7 +17,10 @@
       - -n
       - sh
       - -c
-      - "for s in b k p; do opnsense-update -c -$s && exit 0; done; exit 1"
+      - >-
+        pkg update -f >/dev/null 2>&1 &&
+        { pkg upgrade -Un 2>&1 | grep -q 'will be affected' ||
+        opnsense-update -c -b || opnsense-update -c -k; }
   register: firmware_pending
   changed_when: false
   failed_when: firmware_pending.rc not in [0, 1]
