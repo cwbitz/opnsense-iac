@@ -34,11 +34,14 @@ system:
     - 127.0.0.1
   prefer_ipv4: false
   ssh:
+    enabled: true
     port: 22
     permitrootlogin: false
     passwordauth: false
     kbdinteractive: false
   webgui:
+    protocol: https
+    disablehttpredirect: false
     session_timeout: 15
     dashboard:
       widgets:
@@ -215,6 +218,7 @@ network:
     mtu: 1492
     mss: 1452
     ipv6: true
+    pd_len: 60
   devices:
     wan_mac: 02:00:00:00:00:01
     trunk_mac: 02:00:00:00:00:02
@@ -228,12 +232,14 @@ network:
       interface_id: lan
       enabled: true
       ipv6: true
+      track6_prefix_id: 0
     kid:
       vlan: 20
       ipv4: 198.51.100.1/24
       interface_id: opt1
       enabled: true
       ipv6: true
+      track6_prefix_id: 1
     guest:
       vlan: 30
       ipv4: 203.0.113.1/24

@@ -294,6 +294,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         ssh = system.get("ssh", {})
         _append(errors, isinstance(ssh, Mapping), "system.ssh: must be a mapping")
         if isinstance(ssh, Mapping):
+            _append(errors, _is_bool(ssh.get("enabled")), "system.ssh.enabled: must be a boolean")
             port = ssh.get("port")
             _append(errors, isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535, "system.ssh.port: must be 1..65535")
             _append(errors, _is_bool(ssh.get("passwordauth")), "system.ssh.passwordauth: must be a boolean")
@@ -313,6 +314,16 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         webgui = system.get("webgui", {})
         _append(errors, isinstance(webgui, Mapping), "system.webgui: must be a mapping")
         if isinstance(webgui, Mapping):
+            _append(
+                errors,
+                webgui.get("protocol") in {"http", "https"},
+                "system.webgui.protocol: must be 'http' or 'https'",
+            )
+            _append(
+                errors,
+                _is_bool(webgui.get("disablehttpredirect")),
+                "system.webgui.disablehttpredirect: must be a boolean",
+            )
             timeout = webgui.get("session_timeout")
             _append(
                 errors,
@@ -407,6 +418,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
 
     vlan_ids: list[int] = []
     interface_ids: list[str] = []
+    track6_prefix_ids: list[int] = []
     network_map: dict[str, ipaddress._BaseNetwork] = {}
     for name, cfg in interfaces.items():
         if not isinstance(cfg, Mapping):
@@ -429,9 +441,33 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         _append(errors, isinstance(cfg.get("enabled"), bool), f"network.interfaces.{name}.enabled: must be a boolean")
         _append(errors, isinstance(cfg.get("ipv6", False), bool), f"network.interfaces.{name}.ipv6: must be a boolean")
         _append(errors, isinstance(cfg.get("native", False), bool), f"network.interfaces.{name}.native: must be a boolean")
+        if cfg.get("ipv6", False) is True:
+            prefix_id = cfg.get("track6_prefix_id")
+            _append(
+                errors,
+                isinstance(prefix_id, int)
+                and not isinstance(prefix_id, bool)
+                and 0 <= prefix_id <= 65535,
+                f"network.interfaces.{name}.track6_prefix_id: must be 0..65535 when ipv6 is true",
+            )
+            if isinstance(prefix_id, int) and not isinstance(prefix_id, bool):
+                track6_prefix_ids.append(prefix_id)
+        elif "track6_prefix_id" in cfg:
+            prefix_id = cfg.get("track6_prefix_id")
+            _append(
+                errors,
+                prefix_id is None
+                or (
+                    isinstance(prefix_id, int)
+                    and not isinstance(prefix_id, bool)
+                    and 0 <= prefix_id <= 65535
+                ),
+                f"network.interfaces.{name}.track6_prefix_id: must be 0..65535",
+            )
 
     _append(errors, len(vlan_ids) == len(set(vlan_ids)), "network.interfaces: VLAN IDs must be unique")
     _append(errors, len(interface_ids) == len(set(interface_ids)), "network.interfaces: interface_id values must be unique")
+    _append(errors, len(track6_prefix_ids) == len(set(track6_prefix_ids)), "network.interfaces: track6_prefix_id values must be unique")
 
     wan = network.get("wan", {})
     _append(errors, isinstance(wan, Mapping), "network.wan: must be a mapping")
@@ -440,6 +476,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         _append(errors, wan.get("interface_id") == "wan", "network.wan.interface_id: must be 'wan'")
         _append(errors, isinstance(wan.get("mtu"), int) and not isinstance(wan.get("mtu"), bool) and 576 <= int(wan["mtu"]) <= 65535, "network.wan.mtu: must be 576..65535")
         _append(errors, isinstance(wan.get("mss"), int) and not isinstance(wan.get("mss"), bool) and 536 <= int(wan["mss"]) <= 9216, "network.wan.mss: must be 536..9216")
+        _append(errors, isinstance(wan.get("pd_len"), int) and not isinstance(wan.get("pd_len"), bool) and 48 <= int(wan["pd_len"]) <= 64, "network.wan.pd_len: must be 48..64")
         if isinstance(wan.get("mtu"), int) and isinstance(wan.get("mss"), int):
             _append(errors, wan["mss"] <= wan["mtu"] - 40, "network.wan.mss: must not exceed network.wan.mtu - 40")
 

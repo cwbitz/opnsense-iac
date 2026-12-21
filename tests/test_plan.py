@@ -93,6 +93,8 @@ class PlanTest(unittest.TestCase):
         plan["monit"]["general"]["enabled"] = 1
         plan["syslog"]["general"]["enabled"] = 1
         plan["system"]["prefer_ipv4"] = 1
+        plan["system"]["ssh"]["enabled"] = 1
+        plan["system"]["webgui"]["disablehttpredirect"] = 0
         plan["captiveportal"]["zones"]["zone"][0]["enabled"] = 0
         plan["acme"]["settings"]["enabled"] = 0
         self.assertEqual(self.validate(plan), [])
@@ -188,6 +190,32 @@ class PlanTest(unittest.TestCase):
         plan["system"]["prefer_ipv4"] = "yes"
         self.assertTrue(any("system.prefer_ipv4" in error for error in self.validate(plan)))
 
+    def test_invalid_system_ssh_enabled_is_rejected(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["system"]["ssh"]["enabled"] = "yes"
+        self.assertTrue(any("system.ssh.enabled" in error for error in self.validate(plan)))
+
+    def test_invalid_system_webgui_protocol_is_rejected(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["system"]["webgui"]["protocol"] = "ftp"
+        self.assertTrue(any("system.webgui.protocol" in error for error in self.validate(plan)))
+
+    def test_invalid_system_webgui_redirect_is_rejected(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["system"]["webgui"]["disablehttpredirect"] = "no"
+        self.assertTrue(any("system.webgui.disablehttpredirect" in error for error in self.validate(plan)))
+
+    def test_ipv6_interface_requires_unique_track6_prefix_id(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        del plan["network"]["interfaces"]["lan"]["track6_prefix_id"]
+        self.assertTrue(any("track6_prefix_id" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["network"]["interfaces"]["kid"]["track6_prefix_id"] = plan["network"]["interfaces"]["lan"]["track6_prefix_id"]
+        self.assertTrue(any("track6_prefix_id values must be unique" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["network"]["interfaces"]["lan"]["track6_prefix_id"] = -1
+        self.assertTrue(any("track6_prefix_id" in error for error in self.validate(plan)))
+
     def test_dhcp_allow_rules_must_not_target_self(self) -> None:
         plan = copy.deepcopy(self.plan)
         rule = next(r for r in plan["firewall"]["rules"] if r["description"] == "GUEST-Allow-DHCP")
@@ -248,6 +276,12 @@ class PlanTest(unittest.TestCase):
         plan = copy.deepcopy(self.plan)
         plan["network"]["wan"]["mss"] = plan["network"]["wan"]["mtu"]
         self.assertTrue(any("network.wan.mss" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["network"]["wan"]["pd_len"] = 40
+        self.assertTrue(any("network.wan.pd_len" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["network"]["wan"]["pd_len"] = "60"
+        self.assertTrue(any("network.wan.pd_len" in error for error in self.validate(plan)))
 
     def test_invalid_system_dns_server_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)

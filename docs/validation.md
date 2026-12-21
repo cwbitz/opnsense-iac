@@ -21,11 +21,11 @@ make test
   - the deep `validate_plan` filter: raw XML field names/hierarchy (for
     example `dnsmasq.dhcp.domain`, `unbound.hosts.host[].rr`/`.server`,
     `syslog.destinations.destination[]`), types, CIDR/port/MAC/enum formats,
-    VLAN uniqueness, pool containment, reservation containment, alias/port
-    references, unique rule descriptions, expected rule count and named
-    exceptions. Boolean fields follow the native YAML convention (`true`/
-    `false`); the validator also accepts `0`/`1` as XML-style booleans when a
-    host uses them.
+    VLAN and IPv6 prefix-id uniqueness, pool containment, reservation
+    containment, alias/port references, unique rule descriptions, expected
+    rule count and named exceptions. Boolean fields follow the native YAML
+    convention (`true`/`false`); the validator also accepts `0`/`1` as
+    XML-style booleans when a host uses them.
 - `scripts/audit_example_knobs.py` — example/schema coverage.
 - `scripts/check_host_keys.py` — no `vault_*` reference or plaintext secret
   in a real host_vars file.
@@ -51,9 +51,8 @@ make test
 
 ## Live preflight
 
-```sh
-make preflight HOST=router-1
-```
+The read-only API preflight runs automatically before every `make deploy` and
+`make dry-run` (`playbooks/preflight.yml`).
 
 Read-only API checks:
 
@@ -95,8 +94,9 @@ guards:
 - the port-forward and captive-portal raw calls read the existing entry,
   compare the relevant fields and skip the write when it already matches.
 
-The network/VLAN creation is idempotent by description/tag. The only
-non-idempotent steps are the documented one-shot console bootstrap and the
+The network/VLAN creation and the interface plan are idempotent by
+description/tag and by comparing the assignment, IPv4 and IPv6 fields. The
+only non-idempotent steps are the documented one-shot console bootstrap and the
 first API-key creation, which are not part of the playbook.
 
 ## CI

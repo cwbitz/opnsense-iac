@@ -2,10 +2,10 @@
 # Interfaces, VLANs, PPPoE, IPv6 and the xproxy transit leg.
 #
 # The REST API can create VLAN devices, but it cannot assign logical
-# interfaces or set per-interface addresses; those are bootstrap actions on the
-# console. The role creates the VLAN devices, creates or updates the PPPoE WAN
-# from the vault credentials over SSH, and asserts the declared plan against the
-# running configuration before any other slice changes anything.
+# interfaces or set per-interface addresses. The role creates the VLAN devices
+# through the API, applies the interface assignments/descriptions/static IPv4,
+# the PPPoE WAN and the IPv6 plan over SSH, and asserts the declared plan
+# against the running configuration before any other slice changes anything.
 
 network_defaults:
   enabled: true
@@ -15,6 +15,7 @@ network_defaults:
     mtu: 1492
     mss: 1452
     ipv6: true
+    pd_len: 60
   devices:
     # Resolve the physical NICs by MAC instead of a hard-coded igcN. An empty
     # value falls back to the declared device name.
@@ -30,12 +31,14 @@ network_defaults:
       interface_id: lan
       enabled: true
       ipv6: true
+      track6_prefix_id: 0
     kid:
       vlan: 20
       ipv4: 198.51.100.1/24
       interface_id: opt1
       enabled: true
       ipv6: true
+      track6_prefix_id: 1
     guest:
       vlan: 30
       ipv4: 203.0.113.1/24

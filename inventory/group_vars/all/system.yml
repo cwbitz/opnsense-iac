@@ -16,11 +16,14 @@ system_defaults:
     - 127.0.0.1
   prefer_ipv4: false
   ssh:
+    enabled: true
     port: 22
     permitrootlogin: false
     passwordauth: false
     kbdinteractive: false
   webgui:
+    protocol: https
+    disablehttpredirect: false
     session_timeout: 15
     dashboard:
       widgets:
