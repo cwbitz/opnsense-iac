@@ -4,6 +4,7 @@
   connection: local
   gather_facts: false
   vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
     backup_dir: "{{ playbook_dir }}/../backups"
     backup_stamp: "{{ lookup('pipe', 'date +%Y%m%dT%H%M%S') }}"
   tasks:
