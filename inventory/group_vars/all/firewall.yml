@@ -197,7 +197,8 @@ firewall_rules_rendered: >-
   {%- if (rule.source_port | default('')) is string and (rule.source_port | default('')) in firewall_port_alias_names -%}
   {%-   set rendered = rendered | combine({'source_port': firewall_port_alias_names[rule.source_port]}) -%}
   {%- endif -%}
-  {%- if suricata_divert_enabled | bool and (rule.action | default('pass')) == 'pass' and rule.destination_not | default(false) | bool -%}
+  {%- set divert_active = firewall_suricata_divert_active | default(suricata_divert_enabled) | bool -%}
+  {%- if divert_active and (rule.action | default('pass')) == 'pass' and rule.destination_not | default(false) | bool -%}
   {%-   set rendered = rendered | combine({'divert_to': suricata_divert_to}) -%}
   {%- endif -%}
   {%- set ns.items = ns.items + [rendered] -%}

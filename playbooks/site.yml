@@ -69,6 +69,8 @@
       tags: [unbound]
     - role: mdns_repeater
       tags: [mdns_repeater]
+    - role: suricata
+      tags: [suricata]
     - role: firewall
       tags: [firewall]
     - role: shaper
@@ -77,8 +79,6 @@
       tags: [acme]
     - role: captiveportal
       tags: [captiveportal]
-    - role: suricata
-      tags: [suricata]
     - role: flow
       tags: [flow]
     - role: node_exporter

@@ -426,10 +426,13 @@ OPNsense's IDS/IPS engine is **Suricata**, not Snort 3. The `suricata` role:
   not used here;
 - attaches `divert-to 8000` to the client-facing internet rules: the IPv4
   floating `XPROXY-Policy-Route`, each IPv6 `XPROXY-Policy-Route-v6-<VLAN>`,
-  and the guest direct rule `GUEST-to-WAN-TCP-UDP`. Management/self rules,
-  local inter-VLAN rules and the xproxy egress leg stay outside the divert
-  path, so a Suricata restart cannot lock out SSH/GUI and proxied flows are
-  not inspected twice;
+  and the guest direct rule `GUEST-to-WAN-TCP-UDP`. The firewall role reads
+  the live IDS service status first and omits `divert-to` unless Suricata is
+  running, so the Suricata slice must precede the firewall slice (and a
+  standalone firewall run before Suricata warns instead of blackholing
+  traffic). Management/self rules, local inter-VLAN rules and the xproxy
+  egress leg stay outside the divert path, so a Suricata restart cannot lock
+  out SSH/GUI and proxied flows are not inspected twice;
 - leaves `suricata.policies` empty by default, so alert rules do not block; the
   built-in `drop` rules (including the OPNsense EICAR test rule) still block
   inline, and a drop policy can be added once the false-positive policy is

@@ -44,15 +44,18 @@
   OPNsense default-deny is implicit; the explicit `BLOCK-*` rules are at the
   end for visibility and logging.
 - **Outbound NAT** — `firewall.nat.outbound` creates one source-NAT rule per
-  VLAN with `target: wanip`. Set `Firewall → NAT → Outbound` to **Hybrid**
-  once; automatic mode also works but ignores the explicit rules.
+  VLAN with `target: wanip`. The role sets the outbound NAT mode to **Hybrid**
+  through `/api/firewall/source_nat/set` before applying the rules, so both the
+  automatic interface rules and the declared per-VLAN rules stay active.
 - **Port forwards** — `firewall.nat.port_forwards` is applied through the
   documented `/api/firewall/d_nat` endpoint because the pinned collection has
   no `nat_destination` module. The task reads the existing rule, compares the
   target/port/protocol/interface, and only then adds or updates it.
 - **xproxy policy routing** — two floating rules: `XPROXY-Policy-Route` sends the
   configured source VLANs' internet-bound traffic to the `xproxy` gateway;
-  `XPROXY-Bypass-Transit` keeps the transit network on the direct path.
+  `XPROXY-Bypass-Transit` keeps the transit network on the direct path. When
+  Suricata divert is declared, the role checks the live `ids` service status
+  and only writes `divert-to 8000` while it is running.
 - **No IPv6 around the policy path** — `XPROXY-No-IPv6-<VLAN>` (one per
   policy-routed VLAN, sequence 1 on that interface) rejects the internet-bound
   IPv6 of a VLAN that has no proxied IPv6 path. It is derived from
