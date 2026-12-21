@@ -20,6 +20,19 @@
     - role: firmware
       tags: [firmware, always]
 
+- name: Ensure the SSH-managed system transport settings
+  hosts: opnsense
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+    - name: Apply the system transport settings over SSH
+      ansible.builtin.import_role:
+        name: system
+        tasks_from: transport.yml
+      tags: [system, always]
+
 - name: Preflight the API read-only
   import_playbook: preflight.yml
 

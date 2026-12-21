@@ -16,6 +16,7 @@ $changed = [
     "prefer_ipv4" => false,
     "ssh_config" => false,
     "sshd_dropin" => false,
+    "webgui_config" => false,
 ];
 
 $config_changed = false;
@@ -67,6 +68,19 @@ if (!is_array($ssh)) {
     $ssh = [];
 }
 
+$want_ssh_enabled = !empty($payload["ssh_enabled"]);
+if ($want_ssh_enabled) {
+    if ((string)($ssh["enabled"] ?? "") !== "enabled") {
+        $ssh["enabled"] = "enabled";
+        $changed["ssh_config"] = true;
+        $config_changed = true;
+    }
+} elseif (array_key_exists("enabled", $ssh)) {
+    unset($ssh["enabled"]);
+    $changed["ssh_config"] = true;
+    $config_changed = true;
+}
+
 $want_port = (int)($payload["sshd_port"] ?? 22);
 if ($want_port !== 22) {
     if ((string)($ssh["port"] ?? "") !== (string)$want_port) {
@@ -101,6 +115,41 @@ if ($want_password && !$has_password) {
 if ($changed["ssh_config"]) {
     $config["system"]["ssh"] = $ssh;
 }
+
+$webgui = $config["system"]["webgui"] ?? [];
+if (!is_array($webgui)) {
+    $webgui = [];
+}
+
+$want_protocol = (string)($payload["webgui_protocol"] ?? "https");
+if (!in_array($want_protocol, ["http", "https"], true)) {
+    fwrite(STDERR, "invalid webgui protocol\n");
+    exit(2);
+}
+if ((string)($webgui["protocol"] ?? "") !== $want_protocol) {
+    $webgui["protocol"] = $want_protocol;
+    $changed["webgui_config"] = true;
+    $config_changed = true;
+}
+
+$want_disable_redirect = !empty($payload["webgui_disablehttpredirect"]);
+$has_disable_redirect = array_key_exists("disablehttpredirect", $webgui);
+if ($want_disable_redirect) {
+    if (!$has_disable_redirect || (string)$webgui["disablehttpredirect"] !== "1") {
+        $webgui["disablehttpredirect"] = "1";
+        $changed["webgui_config"] = true;
+        $config_changed = true;
+    }
+} elseif ($has_disable_redirect) {
+    unset($webgui["disablehttpredirect"]);
+    $changed["webgui_config"] = true;
+    $config_changed = true;
+}
+
+if ($changed["webgui_config"]) {
+    $config["system"]["webgui"] = $webgui;
+}
+
 if ($config_changed) {
     write_config("opnsense-iac: apply system settings");
 }
