@@ -36,7 +36,7 @@ firewall slices are exactly the ones that can end the management path.
 On the console, before the first API run:
 
 1. Install OPNsense 26.7.11, set the root password to
-   `vault_root_pam_password`, and in `System → Settings → Administration`
+   `vault_user_root_pam_password`, and in `System → Settings → Administration`
    enable **Secure Shell Server**, **Permit root user login** and **Permit
    password login**. Run `make deploy HOST=router-1`; its automatic bootstrap
    creates the `iac` account/key/API pair, syncs the OS account, installs

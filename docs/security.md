@@ -6,14 +6,14 @@
 | --- | --- | --- | --- |
 | `operator` (`users.admin.name`) | GUI operator + SSH | GUI password + SSH key | `page-all` via `users.admin.webgui.privileges` (mirrored on the `admins` group); no API key |
 | `iac` | Automation/API/SSH | API key + secret; SSH key | `page-all` user privilege; GUI password scrambled; `sudo` NOPASSWD |
-| `root` | Break-glass/console | OS/PAM console password (`vault_root_pam_password`) | No GUI privilege, no API key, SSH `no` |
+| `root` | Break-glass/console | OS/PAM console password (`vault_user_root_pam_password`) | No GUI privilege, no API key, SSH `no` |
 | Console | Recovery | Physical/serial | Never dependent on the API path |
 
 The `users` mapping in `inventory/host_vars/<host>/main.yml` is the single
 identity contract: `root`, `admin` and `iac`, each with `webgui`, `api` and
 `ssh` sections. Passwords are not part of the mapping; the role consumes
-`vault_root_pam_password`, `vault_admin_pam_password`, `vault_iac_pam_password`
-and `vault_admin_gui_password` at the use site. `iac` is the automation
+`vault_user_root_pam_password`, `vault_user_admin_pam_password`, `vault_user_iac_pam_password`
+and `vault_user_admin_gui_password` at the use site. `iac` is the automation
 identity (`NOPASSWD` sudo); `admin` keeps a passworded sudo; root is the
 break-glass console identity.
 
@@ -53,7 +53,7 @@ calls prefer IPv4 when the IPv6 path stalls.
 
 ### Root SSH bootstrap and the GUI method
 
-For a fresh install, setting the root password to `vault_root_pam_password`
+For a fresh install, setting the root password to `vault_user_root_pam_password`
 and using the GUI is the most convenient bootstrap: in
 `System → Settings → Administration` enable **Secure Shell Server**,
 **Permit root user login** and **Permit password login**, then save. No
@@ -69,7 +69,7 @@ From the console shell (`8) Shell`) the equivalent commands are:
 ```
 
 Then run `make deploy HOST=<host>`. When the vault has no API pair, deploy
-connects as `root` with `vault_root_pam_password`, creates or updates the
+connects as `root` with `vault_user_root_pam_password`, creates or updates the
 `iac` user and its `page-all` privilege, writes
 `users.iac.ssh.public_key`, syncs the OS account, installs the initial
 NOPASSWD sudoers drop-in, creates the API key/secret and persists them in the
@@ -91,7 +91,7 @@ SSH server enablement, root-login policy, password-authentication settings and
 keyboard-interactive setting over SSH by editing `config.xml` and the managed
 `/usr/local/etc/ssh/sshd_config.d/10-opnsense-iac.conf` drop-in; the API has
 no endpoint for these. The `os` role applies the OS/PAM passwords from
-`vault_root_pam_password`/`vault_admin_pam_password`/`vault_iac_pam_password`;
+`vault_user_root_pam_password`/`vault_user_admin_pam_password`/`vault_user_iac_pam_password`;
 root's OS/PAM password is the console and `su` break-glass credential, while
 its OPNsense GUI local-auth password is not managed because root has no GUI
 privilege, API key or SSH access. The `system` role applies the GUI language,
@@ -117,7 +117,7 @@ IPv4 and `ipaddrv6=idassoc6`, `track6-interface=wan` and each declared
 `track6-prefix-id` into `config.xml` over SSH. The console is still required
 once for the root password and enabling SSH root/password login for the initial
 deploy bootstrap; the root password set there is also
-`vault_root_pam_password`.
+`vault_user_root_pam_password`.
 
 ## Vault
 
@@ -125,10 +125,10 @@ deploy bootstrap; the root password set there is also
 | --- | --- |
 | `vault_api_key` / `vault_api_secret` | `oxlorg.opnsense` connection |
 | `vault_pppoe_username` / `vault_pppoe_password` | PPPoE WAN |
-| `vault_root_pam_password` | root OS/PAM password (console, su) |
-| `vault_admin_gui_password` | operator OPNsense GUI password |
-| `vault_admin_pam_password` | operator OS/PAM password (su/sudo) |
-| `vault_iac_pam_password` | automation OS/PAM password |
+| `vault_user_root_pam_password` | root OS/PAM password (console, su) |
+| `vault_user_admin_gui_password` | operator OPNsense GUI password |
+| `vault_user_admin_pam_password` | operator OS/PAM password (su/sudo) |
+| `vault_user_iac_pam_password` | automation OS/PAM password |
 | `vault_suricata_snort_vrt_oinkcode` | Suricata Snort VRT ruleset |
 | `vault_suricata_etpro_oinkcode` | Suricata commercial ET Pro ruleset (`etpro.oinkcode`) |
 | `vault_suricata_etpro_telemetry_token` | ET Pro Telemetry Edition token (`et_telemetry.token`) |

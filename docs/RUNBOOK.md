@@ -11,7 +11,7 @@ apply those settings over SSH. The one-time console bootstrap on a fresh
 install is:
 
 - [ ] OPNsense 26.7.11 installed and reachable on the console.
-- [ ] Set the console/root password to `vault_root_pam_password` (or update
+- [ ] Set the console/root password to `vault_user_root_pam_password` (or update
       the vault to the password you set). No installer root password is
       required if you set one now from the console; project bootstrap uses
       it once over root SSH.
@@ -23,7 +23,7 @@ install is:
             switch it); leave **Disable web GUI redirect rule** unchecked.
       - [ ] Save.
 - [ ] Run `make deploy HOST=<host>`. When the vault has no API pair, deploy's
-      bootstrap step connects as root with `vault_root_pam_password`, creates
+      bootstrap step connects as root with `vault_user_root_pam_password`, creates
       or updates the `iac` user with `users.iac.ssh.public_key`, `/bin/sh`,
       `page-all`, syncs the OS account, installs the initial NOPASSWD sudoers
       drop-in, creates the `iac` API key/secret and writes them into the
@@ -63,7 +63,7 @@ install is:
       authentication disabled. Root SSH is `no`; root is console-only and is
       not in the `admins` group. The transport play disables the temporary
       root login/password SSH used by the initial deploy bootstrap and the
-      `os` role applies `vault_root_pam_password` to the OS/PAM root account.
+      `os` role applies `vault_user_root_pam_password` to the OS/PAM root account.
 - [ ] OPNsense GUI passwords are integrated authentication (`config.xml`);
       they are not the FreeBSD password used by PAM/`sshd`. SSH password
       login for local users is therefore unavailable even when the GUI

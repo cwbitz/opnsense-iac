@@ -76,7 +76,7 @@ timezone, NTP servers, resolver order, SSH enablement/sshd policy,
 `system.language`, top-level `theme`, `system.webgui.session_timeout`,
 `system.webgui.protocol` (`https` by default) and
 `system.webgui.disablehttpredirect`. The `os` role sets the OS/PAM passwords
-(including root's console/`su` password from `vault_root_pam_password`) over
+(including root's console/`su` password from `vault_user_root_pam_password`) over
 SSH; the `network` role creates the tagged VLAN devices through the API, then
 assigns `lan`/`opt1`…`opt8`, sets their descriptions and static IPv4
 addresses, creates the PPPoE WAN and applies interface IPv6 tracking/static
@@ -86,7 +86,7 @@ On a fresh install the project can create the `iac` account, its SSH key,
 its NOPASSWD sudoers entry and its API key itself. The minimal one-time
 bootstrap is:
 
-- set the root password on the console/GUI to `vault_root_pam_password`;
+- set the root password on the console/GUI to `vault_user_root_pam_password`;
 - in `System → Settings → Administration`, enable **Secure Shell Server**,
   **Permit root user login** and **Permit password login** (temporary; the
   transport disables root/password SSH after bootstrap);
