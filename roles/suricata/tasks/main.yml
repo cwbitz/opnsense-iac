@@ -69,7 +69,7 @@
     action: post
     data:
       properties:
-        'etpro.oinkcode': "{{ vault_suricata_etpro_oinkcode }}"
+        'etpro.oinkcode': "{{ vault_suricata_etpro_oinkcode | default('', true) }}"
   when:
     - suricata_rulesets.et_pro.enabled | bool
     - vault_suricata_etpro_oinkcode | default('') | length > 0
