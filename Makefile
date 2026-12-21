@@ -1,4 +1,11 @@
 SHELL := /bin/bash
+
+SUPPORTED_MAKE_VARS := ANSIBLE_VAULT_PASSWORD_FILE ANS_PLAY CURDIR DEPLOY_ARG DEPLOY_GROUP DEPLOY_HOSTS DEPLOY_LIST FORCE FORCE_PRUNE HELP_TARGETS HOME HOST HOST_RETURNED_VAULT_KEYS INV IP MAKE MAKECMDGOALS MAKEFILE_LIST ROTATE_POSITIONAL ROTATE_SECRETS SECRET SHELL TAGS TAGS_ARG VAULT_HOST VAULT_HOSTS comma key mktemp secret
+UNKNOWN_MAKE_VARS := $(filter-out $(SUPPORTED_MAKE_VARS),$(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $(v))),$(v))))
+ifneq ($(UNKNOWN_MAKE_VARS),)
+$(error unsupported variable(s): $(UNKNOWN_MAKE_VARS))
+endif
+
 .DEFAULT_GOAL := help
 
 TAGS ?=
@@ -7,6 +14,16 @@ ANS_PLAY := ansible-playbook
 INV      := inventory/hosts.yml
 HOST     ?=
 IP       ?=
+FORCE ?=
+HOST_RETURNED_VAULT_KEYS := vault_api_key vault_api_secret
+FORCE_PRUNE := $(if $(filter dry-run,$(MAKECMDGOALS)),0,1)
+SECRET ?=
+comma := ,
+ROTATE_POSITIONAL := $(filter-out rotate,$(MAKECMDGOALS))
+ROTATE_SECRETS := $(strip $(subst $(comma), ,$(SECRET)) $(ROTATE_POSITIONAL))
+ifneq ($(filter rotate,$(MAKECMDGOALS)),)
+$(foreach secret,$(ROTATE_POSITIONAL),$(eval $(secret):; @:))
+endif
 
 VAULT_HOSTS := $(filter-out example,$(notdir $(wildcard inventory/host_vars/*)))
 VAULT_HOST  = $(if $(HOST),$(HOST),$(if $(filter 1,$(words $(VAULT_HOSTS))),$(VAULT_HOSTS),))
@@ -17,12 +34,13 @@ export ANSIBLE_CONFIG := ansible.cfg
 DEPLOY_GROUP := opnsense
 DEPLOY_HOSTS = $(if $(HOST),$(HOST),$(shell python3 scripts/deploy_hosts.py $(INV) 2>/dev/null))
 DEPLOY_ARG   = $(if $(DEPLOY_HOSTS),--limit '$(DEPLOY_HOSTS)',)
+DEPLOY_LIST  = $(strip $(subst $(comma), ,$(DEPLOY_HOSTS)))
 
-HELP_TARGETS := install prep edit view interfaces deploy dry-run preflight backup print help
+HELP_TARGETS := install prep edit view rotate interfaces deploy dry-run backup print help
 
-.PHONY: help install vault-init prep edit view interfaces lint test \
-        validate-knobs deploy dry-run preflight backup print rollback \
-        ensure-collections
+.PHONY: help install vault-init prep edit view rotate interfaces lint test \
+        validate-knobs deploy dry-run backup print \
+        ensure-collections rebuild-reset hostkeys
 
 help: ## Show this help
 	@printf '\nUsage: make <target> [VAR=value ...]\n\n'
@@ -80,25 +98,108 @@ view: vault-init ## Print a host vault: HOST=<name> (single host is implicit)
 		ansible-vault view "$$f" 2>/dev/null; \
 	else cat "$$f"; fi
 
+.PHONY: rebuild-reset
+rebuild-reset: vault-init
+	@set -e; if [ -n "$(FORCE)" ]; then \
+		echo "FORCE=1: a changed host key will be accepted, cached facts and generated state are dropped"; \
+		rm -rf .cache/facts; \
+		if [ "$(FORCE_PRUNE)" != "1" ]; then \
+			echo "           leaving host-returned vault secrets untouched"; \
+		else \
+			hosts="$(DEPLOY_LIST)"; \
+			set -- $$hosts; \
+			if [ "$$#" -ne 1 ]; then \
+				if [ "$$#" -eq 0 ]; then \
+					echo "ERROR: FORCE=1 could not resolve a deployable host from $(INV) (every host is is_test_host: true or the inventory is empty); pass HOST=<name>." >&2; \
+				else \
+					echo "ERROR: FORCE=1 requires a single HOST=<name> to prune host-returned vault secrets (the selection has $$# hosts)." >&2; \
+				fi; \
+				exit 1; \
+			fi; \
+			host="$$1"; \
+			if ! ansible-inventory -i $(INV) --list 2>/dev/null | H="$$host" python3 -c 'import json,os,sys; h=json.load(sys.stdin).get("_meta",{}).get("hostvars",{}); sys.exit(0 if os.environ["H"] in h else 1)'; then \
+				echo "ERROR: FORCE=1 HOST=$$host is not in $(INV)." >&2; exit 1; \
+			fi; \
+			vault="inventory/host_vars/$$host/vault.yml"; \
+			if [ -f "$$vault" ]; then \
+				python3 scripts/prune_rebuild_secrets.py "$$vault" \
+					--backup-dir "backup/vaults/$$host" \
+					$(foreach key,$(HOST_RETURNED_VAULT_KEYS),--key $(key)); \
+			else \
+				echo "           no vault at $$vault; nothing to prune"; \
+			fi; \
+		fi; \
+	fi
+
+.PHONY: hostkeys
+hostkeys: vault-init
+	@set -e; \
+	test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep." >&2; exit 1; }; \
+	nh="$(HOME)/.ssh/known_hosts"; mkdir -p "$$(dirname "$$nh")"; tmp=$$(mktemp); targets=$$(mktemp); tsv=$$(mktemp); pub=$$(mktemp); failures=0; \
+	trap 'rm -f "$$tmp" "$$targets" "$$tsv" "$$pub"' EXIT; \
+	if [ -f "$$nh" ]; then cp "$$nh" "$$tmp"; else : > "$$tmp"; fi; \
+	$(ANS_PLAY) -i $(INV) playbooks/host_keys.yml -e host_keys_out="$$targets" -e host_keys_hosts='$(DEPLOY_HOSTS)' >/dev/null; \
+	python3 -c 'import json,sys; [print("{}\t{}\t{}".format(t["name"],t["host"],t["port"])) for t in json.load(open(sys.argv[1]))]' "$$targets" > "$$tsv"; \
+	mv "$$tsv" "$$targets"; \
+	test -s "$$targets" || { echo "ERROR: no hosts resolved from the inventory." >&2; exit 1; }; \
+	while IFS=$$'\t' read -r name host port; do \
+		[ -n "$$name" ] || continue; \
+		echo "host key: $$name ($$host:$$port)"; \
+		keys=""; \
+		for attempt in 1 2 3 4 5; do \
+			keys="$$(ssh-keyscan -T 5 -p "$$port" "$$host" 2>/dev/null | awk '$$2 ~ /^(ssh|ecdsa)-/')" || true; \
+			[ -n "$$keys" ] && break; \
+			[ "$$attempt" -eq 5 ] || sleep 2; \
+		done; \
+		if [ -z "$$keys" ]; then \
+			echo "ERROR: ssh-keyscan returned no host key for $$host:$$port; entry left unchanged" >&2; failures=1; continue; \
+		fi; \
+		if [ "$$port" = "22" ]; then key="$$host"; else key="[$$host]:$$port"; fi; \
+		old=$$(ssh-keygen -F "$$key" -f "$$tmp" 2>/dev/null | awk '!/^#/ && NF {print $$2" "$$3}' | sort); \
+		new=$$(printf '%s\n' "$$keys" | awk '{print $$2" "$$3}' | sort); \
+		printf '%s\n' "$$keys" | awk '{print $$2" "$$3}' > "$$pub"; \
+		ssh-keygen -lf "$$pub" 2>/dev/null | sed 's/^/  fingerprint: /' >&2 || true; \
+		if [ -n "$$old" ] && [ -n "$$(comm -23 <(printf '%s\n' "$$old") <(printf '%s\n' "$$new"))" ]; then \
+			if [ "$(FORCE)" != "1" ]; then \
+				echo "ERROR: host key changed for $$key; verify the fingerprint, then re-run with FORCE=1" >&2; failures=1; continue; \
+			fi; \
+			echo "  changed: replacing the recorded key" >&2; \
+		fi; \
+		ssh-keygen -R "$$key" -f "$$tmp" >/dev/null 2>&1 || true; \
+		printf '%s\n' "$$keys" >> "$$tmp"; \
+	done < "$$targets"; \
+	chmod 600 "$$tmp"; mv "$$tmp" "$$nh"; \
+	[ "$$failures" -eq 0 ] || { echo "some host keys were not refreshed; known_hosts updated for the rest" >&2; exit 1; }; \
+	echo "host keys refreshed in $$nh"
+
+rotate: vault-init ## Rotate project-generated vault secrets; make rotate <SECRET>... HOST=<host> (default: all generated)
+	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
+	@test -n "$(DEPLOY_HOSTS)" || { echo "ERROR: every host is is_test_host: true; pass HOST=<name> deliberately."; exit 2; }
+	$(ANS_PLAY) -i $(INV) playbooks/rotate.yml $(DEPLOY_ARG) -e rotate_secrets='$(ROTATE_SECRETS)'
+
 interfaces: vault-init ## Show NIC devices, MACs, assignments and addresses; HOST=<hosts>
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
 	$(ANS_PLAY) -i $(INV) playbooks/interfaces.yml $(DEPLOY_ARG)
 
-preflight: vault-init ## Run the read-only API preflight; HOST=<hosts>
-	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
-	$(ANS_PLAY) -i $(INV) playbooks/preflight.yml $(DEPLOY_ARG)
-
 validate-knobs: vault-init
 	@if [ -f $(INV) ]; then $(ANS_PLAY) -i $(INV) playbooks/validate_knobs.yml $(DEPLOY_ARG); else echo "validate-knobs: $(INV) missing, skipped"; fi
 
-dry-run: vault-init validate-knobs ## Preview the deploy with --check --diff; HOST=<hosts>, TAGS=<tags>
+dry-run: vault-init rebuild-reset hostkeys validate-knobs ## Preview the deploy with --check --diff; HOST=<hosts>, TAGS=<tags>, FORCE=1 after a rebuild
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
 	@test -n "$(DEPLOY_HOSTS)" || { echo "ERROR: every host is is_test_host: true; pass HOST=<name> deliberately."; exit 2; }
 	$(ANS_PLAY) -i $(INV) playbooks/site.yml $(DEPLOY_ARG) $(TAGS_ARG) --check --diff
 
-deploy: vault-init validate-knobs ## Configure the live router; HOST=<hosts>, TAGS=<tags>
+deploy: vault-init rebuild-reset hostkeys validate-knobs ## Configure the live router; HOST=<hosts>, TAGS=<tags>, FORCE=1 after a rebuild
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
 	@test -n "$(DEPLOY_HOSTS)" || { echo "ERROR: every host is is_test_host: true; pass HOST=<name> deliberately."; exit 2; }
+	@set -e; \
+	for host in $(DEPLOY_LIST); do \
+		vault="inventory/host_vars/$$host/vault.yml"; \
+		if [ -f "$$vault" ] && ! python3 scripts/vault_has_keys.py "$$vault" vault_api_key vault_api_secret; then \
+			echo "==> Bootstrapping the iac account and API key for $$host over root SSH..."; \
+			$(ANS_PLAY) -i $(INV) playbooks/bootstrap.yml --limit "$$host"; \
+		fi; \
+	done
 	$(ANS_PLAY) -i $(INV) playbooks/site.yml $(DEPLOY_ARG) $(TAGS_ARG)
 
 backup: vault-init ## Export the current configuration to backups/
@@ -109,15 +210,6 @@ print: vault-init ## Print a host's resolved variables; HOST=<name> (single host
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
 	@test -n "$(VAULT_HOST)" || { echo "ERROR: pass HOST=<name>."; exit 2; }
 	ansible-inventory -i $(INV) --host "$(VAULT_HOST)" --yaml | sed -E 's/^(vault_[A-Za-z0-9_]+):.*/\1: "<redacted>"/'
-
-rollback: ## Print the console rollback procedure
-	@printf '%s\n' \
-		"Rollback is a console operation; it is never automated here." \
-		"1. Attach the console (serial or keyboard) to router-1." \
-		"2. System -> Configuration -> Backups -> revert the last good backup." \
-		"3. If the management VLAN is unreachable, restore the OpenWrt router" \
-		"   and reconnect the switch trunk to it (docs/migration.md)." \
-		"4. Verify PPPoE, DHCP, DNS and the firewall before another deploy."
 
 lint: vault-init validate-knobs
 	@tmp=$$(mktemp --suffix=.yml); cp inventory/hosts.yml.example $$tmp; \
