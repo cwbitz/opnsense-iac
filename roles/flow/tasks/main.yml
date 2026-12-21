@@ -87,6 +87,9 @@
     action: get
   register: flow_vnstat_current
   changed_when: false
+  until: flow_vnstat_current is succeeded
+  retries: 12
+  delay: 5
   when: flow_vnstat.enabled | bool
 
 - name: Derive the current vnstat interfaces

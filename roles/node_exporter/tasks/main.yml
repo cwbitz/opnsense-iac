@@ -20,6 +20,9 @@
     action: get
   register: node_exporter_current
   changed_when: false
+  until: node_exporter_current is succeeded
+  retries: 12
+  delay: 5
   when: node_exporter_cfg.enabled | bool
 
 - name: Configure the node exporter
