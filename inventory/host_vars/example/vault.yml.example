@@ -17,8 +17,9 @@ vault_pppoe_username: ""
 vault_pppoe_password: ""
 
 # --- Console / recovery accounts ---------------------------------------------
-# Break-glass only; SSH password authentication stays disabled.
-vault_root_password: ""
+# Root OS/PAM password used by the console and su. SSH password
+# authentication stays disabled; the console bootstrap needs shell access
+# before the first deploy.
 vault_root_pam_password: ""
 
 # --- Managed identities ------------------------------------------------------
