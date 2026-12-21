@@ -122,7 +122,7 @@
   oxlorg.opnsense.raw:
     module: core
     controller: dashboard
-    command: get_defaults
+    command: get_dashboard
     action: get
   register: system_dashboard_defaults
   changed_when: false
