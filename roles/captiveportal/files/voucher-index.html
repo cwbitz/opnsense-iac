@@ -1,0 +1,1576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex, nofollow">
+<title>Guest Wi-Fi</title>
+<style>
+:root {
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --muted: #f5f5f5;
+  --muted-foreground: #737373;
+  --border: #e5e5e5;
+  --input: #e5e5e5;
+  --input-bg: transparent;
+  --input-hover-bg: #fafafa;
+  --ring: #a3a3a3;
+  --ring-halo: rgba(163, 163, 163, 0.45);
+  --primary: #171717;
+  --primary-hover: rgba(23, 23, 23, 0.9);
+  --primary-foreground: #fafafa;
+  --destructive: #e7000b;
+  --destructive-bg: #fef2f2;
+  --destructive-border: rgba(231, 0, 11, 0.2);
+  --scrim: rgba(15, 23, 42, 0.2);
+  --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration: 150ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #fafafa;
+    --card: #171717;
+    --card-foreground: #fafafa;
+    --muted: #262626;
+    --muted-foreground: #a3a3a3;
+    --border: rgba(255, 255, 255, 0.1);
+    --input: rgba(255, 255, 255, 0.15);
+    --input-bg: rgba(255, 255, 255, 0.045);
+    --input-hover-bg: rgba(255, 255, 255, 0.075);
+    --ring: #737373;
+    --ring-halo: rgba(115, 115, 115, 0.45);
+    --primary: #e5e5e5;
+    --primary-hover: rgba(229, 229, 229, 0.9);
+    --primary-foreground: #171717;
+    --destructive: #ff6467;
+    --destructive-bg: rgba(255, 100, 103, 0.08);
+    --destructive-border: rgba(255, 100, 103, 0.3);
+    --scrim: rgba(0, 0, 0, 0.5);
+    --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.45), 0 8px 10px -6px rgba(0, 0, 0, 0.35);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border: 0 solid var(--border);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--foreground);
+  background-color: var(--background);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+  outline: 2px solid transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(circle at 14% 18%, rgba(56, 189, 248, 0.32), transparent 44%),
+    radial-gradient(circle at 86% 12%, rgba(45, 212, 191, 0.24), transparent 40%),
+    radial-gradient(circle at 74% 88%, rgba(37, 99, 235, 0.34), transparent 46%),
+    linear-gradient(135deg, #0b1f33 0%, #123c4a 46%, #172554 100%);
+}
+
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+}
+
+.shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
+  isolation: isolate;
+  container-type: inline-size;
+  container-name: shell;
+}
+
+.shell > * {
+  width: 100%;
+  max-width: 26rem;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.75rem 1.5rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background-color: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-xl);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.language-picker {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1;
+}
+
+.select {
+  height: 1.85rem;
+  padding: 0 1.65rem 0 0.6rem;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) * 0.8);
+  background-color: var(--input-bg);
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.4rem center;
+  background-size: 0.75rem;
+  transition: box-shadow var(--duration) var(--ease), border-color var(--duration) var(--ease);
+}
+
+.select:hover {
+  background-color: var(--input-hover-bg);
+}
+
+.select:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--ring-halo);
+}
+
+.select option {
+  background-color: var(--card);
+  color: var(--card-foreground);
+}
+
+#login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.card-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  text-align: center;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.35rem;
+}
+
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.625rem;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.brand-logo svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.card-description {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4285714;
+  color: var(--muted-foreground);
+}
+
+.card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.tabs-list {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 2.5rem;
+  padding: 3px;
+  border-radius: var(--radius);
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.tabs-trigger {
+  display: inline-flex;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: calc(100% - 1px);
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) * 0.8);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all var(--duration) var(--ease);
+  outline: none;
+}
+
+.tabs-trigger:hover {
+  color: var(--foreground);
+}
+
+.tabs-trigger[aria-selected="true"] {
+  background-color: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (prefers-color-scheme: dark) {
+  .tabs-trigger[aria-selected="true"] {
+    border-color: var(--input);
+    background-color: var(--input-bg);
+  }
+}
+
+.tabs-trigger:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--ring-halo);
+}
+
+.tabs-trigger svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+}
+
+.tabs-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  outline: none;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 2.5rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) * 0.8);
+  background-color: var(--input-bg);
+  color: inherit;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  box-shadow: var(--shadow-xs);
+  transition: color var(--duration) var(--ease), box-shadow var(--duration) var(--ease),
+    border-color var(--duration) var(--ease), background-color var(--duration) var(--ease);
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+}
+
+@media (min-width: 48rem) {
+  .input {
+    font-size: 0.9375rem;
+  }
+}
+
+.input::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.input:hover:not(:disabled) {
+  background-color: var(--input-hover-bg);
+}
+
+.input:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--ring-halo), var(--shadow-xs);
+}
+
+.input:disabled {
+  pointer-events: none;
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+.input[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 3px rgba(231, 0, 11, 0.2), var(--shadow-xs);
+}
+
+.input--mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+.input--mono::placeholder {
+  letter-spacing: 0.02em;
+}
+
+.input-group {
+  position: relative;
+  display: flex;
+}
+
+.input-group .input {
+  padding-inline-end: 2.5rem;
+}
+
+.input-affix {
+  position: absolute;
+  inset-inline-end: 0.125rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.6);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease), background-color var(--duration) var(--ease);
+  outline: none;
+}
+
+.input-affix:hover {
+  color: var(--foreground);
+  background-color: var(--input-hover-bg);
+}
+
+.input-affix:focus-visible {
+  box-shadow: 0 0 0 3px var(--ring-halo);
+}
+
+.input-affix svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.terms-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.checkbox {
+  position: relative;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.1875rem 0 0;
+  border: 1px solid var(--input);
+  border-radius: 4px;
+  background-color: var(--input-bg);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  transition: box-shadow var(--duration) var(--ease), background-color var(--duration) var(--ease),
+    border-color var(--duration) var(--ease);
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+}
+
+.checkbox:checked {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+.checkbox:checked::after {
+  content: "";
+  position: absolute;
+  left: 4.5px;
+  top: 1.5px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--primary-foreground);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.checkbox:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--ring-halo);
+}
+
+.checkbox[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+.checkbox[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 3px rgba(231, 0, 11, 0.2);
+}
+
+.terms-copy {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.terms-copy label {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.link-button {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--border);
+  cursor: pointer;
+  transition: text-decoration-color var(--duration) var(--ease);
+}
+
+.link-button:hover {
+  text-decoration-color: currentColor;
+}
+
+.link-button:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) * 0.8);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4285714;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all var(--duration) var(--ease);
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+}
+
+.btn:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--ring-halo);
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.btn-primary {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.btn-primary:hover {
+  background-color: var(--primary-hover);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: inherit;
+}
+
+.btn-ghost:hover {
+  background-color: var(--muted);
+}
+
+.btn-icon {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
+
+.btn-icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.btn.is-busy {
+  pointer-events: none;
+}
+
+.btn.is-busy .btn-label {
+  visibility: hidden;
+}
+
+.btn-spinner {
+  position: absolute;
+  display: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+.btn.is-busy .btn-spinner {
+  display: block;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.alert {
+  display: grid;
+  grid-template-columns: 1rem 1fr;
+  column-gap: 0.75rem;
+  align-items: start;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--card);
+  font-size: 0.875rem;
+  line-height: 1.4285714;
+}
+
+.alert svg {
+  width: 1rem;
+  height: 1rem;
+  transform: translateY(0.125rem);
+  color: currentColor;
+}
+
+.alert-text {
+  margin: 0;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.alert-destructive {
+  border-color: var(--destructive-border);
+  background-color: var(--destructive-bg);
+  color: var(--destructive);
+}
+
+.alert-success {
+  border-color: var(--border);
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+
+.connected-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.status-pill {
+  display: flex;
+  justify-content: center;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.badge-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background-color: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
+}
+
+.btn-outline {
+  border-color: var(--border);
+  background-color: var(--input-bg);
+  color: inherit;
+  box-shadow: var(--shadow-xs);
+}
+
+.btn-outline:hover {
+  background-color: var(--muted);
+}
+
+.btn-lg {
+  height: 2.75rem;
+  padding-inline: 1.5rem;
+  font-size: 0.9375rem;
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+.center {
+  text-align: center;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.separator {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background-color: var(--border);
+}
+
+.card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.footer-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.dialog {
+  width: calc(100% - 2rem);
+  max-width: 26rem;
+  max-height: min(80vh, 34rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background-color: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-xl);
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1rem 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.dialog-body {
+  padding: 1rem 1.25rem;
+  overflow-y: auto;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.75rem 1.25rem 1rem;
+}
+
+@container shell (max-width: 24rem) {
+  .card {
+    padding: 1.5rem 1.1rem 1.25rem;
+    border-radius: 1rem;
+  }
+}
+
+@container shell (max-width: 18rem) {
+  .card-title {
+    font-size: 1rem;
+  }
+  .btn-icon {
+    flex-shrink: 0;
+  }
+}
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div>
+<main class="shell">
+  <section class="card" aria-labelledby="portal-title">
+    <div class="language-picker">
+      <label class="sr-only" for="lang-select" data-i18n="languageLabel">Language</label>
+      <select class="select" id="lang-select" aria-label="Language">
+        <option value="en">English</option>
+        <option value="zh">中文</option>
+      </select>
+    </div>
+    <form id="login-form" novalidate>
+      <div class="card-header">
+        <div class="brand">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 8.5a16 16 0 0 1 19 0"/>
+              <path d="M5.5 12a11.5 11.5 0 0 1 13 0"/>
+              <path d="M8.5 15.5a7 7 0 0 1 7 0"/>
+              <circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+        </div>
+        <h1 class="card-title" id="portal-title" data-i18n="title">Sign in to the network</h1>
+        <p class="card-description" data-i18n="subtitle">Connect to MyWifi3 guest Wi-Fi</p>
+      </div>
+      <div class="card-content">
+        <div class="alert alert-destructive" id="form-alert" role="alert" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <p class="alert-text" id="form-alert-text"></p>
+        </div>
+        <div class="tabs">
+          <div class="tabs-list" role="tablist" aria-label="Sign-in method">
+            <button type="button" class="tabs-trigger" id="tab-account" role="tab" aria-selected="false" aria-controls="panel-account" tabindex="-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+              <span data-i18n="tabAccount">Account</span>
+            </button>
+            <button type="button" class="tabs-trigger" id="tab-voucher" role="tab" aria-selected="true" aria-controls="panel-voucher" tabindex="0">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+                <path d="M13 5v14"/>
+              </svg>
+              <span data-i18n="tabVoucher">Access code</span>
+            </button>
+          </div>
+          <div class="tabs-panel" id="panel-account" role="tabpanel" aria-labelledby="tab-account" hidden>
+            <div class="field">
+              <label class="label" for="auth_user" data-i18n="labelUsername">Username</label>
+              <input class="input" id="auth_user" type="text" placeholder="Enter your username" data-i18n-placeholder="placeholderUsername" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" disabled>
+            </div>
+            <div class="field">
+              <label class="label" for="auth_pass" data-i18n="labelPassword">Password</label>
+              <div class="input-group">
+                <input class="input" id="auth_pass" type="password" placeholder="Enter your password" data-i18n-placeholder="placeholderPassword" autocomplete="current-password" spellcheck="false" disabled>
+                <button type="button" class="input-affix" id="pass-toggle" aria-label="Show password" aria-pressed="false">
+                  <span data-reveal-icon="show">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </span>
+                  <span data-reveal-icon="hide" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M10.7 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a18.5 18.5 0 0 1-2.4 3.4M6.6 6.6A18.6 18.6 0 0 0 2 12s3.6 7 10 7a10.4 10.4 0 0 0 5.4-1.5"/>
+                      <path d="m2 2 20 20"/>
+                      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>
+                    </svg>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="tabs-panel" id="panel-voucher" role="tabpanel" aria-labelledby="tab-voucher">
+            <div class="field">
+              <label class="label" for="voucher" data-i18n="label">Access code</label>
+              <input class="input input--mono" id="voucher" type="text" placeholder="Enter your voucher code" data-i18n-placeholder="placeholder" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus>
+            </div>
+          </div>
+        </div>
+        <div class="terms-row">
+          <input class="checkbox" id="terms" type="checkbox">
+          <div class="terms-copy">
+            <label for="terms" data-i18n="termsPrefix">I agree to the</label>
+            <button type="button" class="link-button" id="terms-open" data-i18n="termsLink">guest network terms of use</button><span>.</span>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="submit" disabled>
+          <span class="btn-label" id="submit-label" data-i18n="actionRedeem">Sign in with code</span>
+          <span class="btn-spinner" aria-hidden="true"></span>
+        </button>
+      </div>
+    </form>
+    <div class="connected-view" id="connected-view" hidden>
+      <div class="card-header">
+        <div class="brand">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 8.5a16 16 0 0 1 19 0"/>
+              <path d="M5.5 12a11.5 11.5 0 0 1 13 0"/>
+              <path d="M8.5 15.5a7 7 0 0 1 7 0"/>
+              <circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+        </div>
+        <h1 class="card-title" data-i18n="connectedTitle">You're connected</h1>
+        <p class="card-description" data-i18n="connectedSubtitle">Your device now has internet access.</p>
+      </div>
+      <div class="card-content">
+        <div class="status-pill">
+          <span class="badge"><span class="badge-dot" aria-hidden="true"></span><span data-i18n="online">Online</span></span>
+        </div>
+        <a class="btn btn-primary btn-block btn-lg" id="start-browsing" href="#" hidden>
+          <span class="btn-label" data-i18n="actionBrowse">Start browsing</span>
+        </a>
+        <p class="field-hint center" id="countdown-wrap" hidden>
+          <span id="countdown-text">Continuing automatically in 3</span>
+        </p>
+      </div>
+      <div class="card-footer">
+        <hr class="separator">
+        <p class="field-hint" data-i18n="logoutHint">Keep this window open if you want to disconnect later.</p>
+        <button type="button" class="btn btn-outline btn-block" id="logout" data-i18n="actionDisconnect">Disconnect</button>
+      </div>
+    </div>
+  </section>
+  <p class="footer-note" data-i18n="footer">Need help? Contact the network administrator.</p>
+</main>
+<dialog class="dialog" id="terms-dialog" aria-labelledby="terms-title">
+  <div class="dialog-header">
+    <h2 id="terms-title" data-i18n="termsTitle">Guest network terms of use</h2>
+    <button type="button" class="btn btn-ghost btn-icon" id="terms-close" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m18 6-12 12"/>
+        <path d="m6 6 12 12"/>
+      </svg>
+    </button>
+  </div>
+  <div class="dialog-body" data-i18n="termsBody">Use this guest network responsibly and only for lawful purposes. You agree not to attempt to access devices or services you are not authorized to use, disrupt the network, or share your access code with other people. Access may be logged and may be limited or disconnected at any time.</div>
+  <div class="dialog-footer">
+    <button type="button" class="btn btn-primary" id="terms-accept" data-i18n="termsAccept">Agree and close</button>
+  </div>
+</dialog>
+<script>
+(function () {
+  var strings = {
+    en: {
+      languageLabel: "Language",
+      title: "Sign in to the network",
+      subtitle: "Connect to MyWifi3 guest Wi-Fi",
+      tabAccount: "Account",
+      tabVoucher: "Access code",
+      labelUsername: "Username",
+      labelPassword: "Password",
+      placeholderUsername: "Enter your username",
+      placeholderPassword: "Enter your password",
+      label: "Access code",
+      placeholder: "Enter your voucher code",
+      actionShow: "Show password",
+      actionHide: "Hide password",
+      termsPrefix: "I agree to the",
+      termsLink: "guest network terms of use",
+      termsTitle: "Guest network terms of use",
+      termsBody: "Use this guest network responsibly and only for lawful purposes. You agree not to attempt to access devices or services you are not authorized to use, disrupt the network, or share your access code with other people. Access may be logged and may be limited or disconnected at any time.",
+      termsAccept: "Agree and close",
+      termsRequired: "Please accept the terms to continue.",
+      actionSignin: "Sign in",
+      actionRedeem: "Sign in with code",
+      actionConnecting: "Connecting…",
+      actionDisconnect: "Disconnect",
+      connectedTitle: "You're connected",
+      connectedSubtitle: "Your device now has internet access.",
+      online: "Online",
+      actionBrowse: "Start browsing",
+      countdown: "Continuing automatically in {n}",
+      logoutHint: "Keep this window open if you want to disconnect later.",
+      disconnected: "Disconnected.",
+      errorEmptyUser: "Enter your username.",
+      errorEmptyPass: "Enter your password.",
+      errorEmpty: "Enter your voucher code.",
+      errorInvalidAccount: "Invalid username or password.",
+      errorInvalid: "Invalid or expired voucher code.",
+      errorNetwork: "Unable to reach the portal. Try again.",
+      footer: "Need help? Contact the network administrator."
+    },
+    zh: {
+      languageLabel: "语言",
+      title: "连接到网络",
+      subtitle: "连接 MyWifi3 访客 Wi-Fi",
+      tabAccount: "账号",
+      tabVoucher: "访问码",
+      labelUsername: "用户名",
+      labelPassword: "密码",
+      placeholderUsername: "输入用户名",
+      placeholderPassword: "输入密码",
+      label: "访问码",
+      placeholder: "输入您的 Voucher 码",
+      actionShow: "显示密码",
+      actionHide: "隐藏密码",
+      termsPrefix: "我同意",
+      termsLink: "访客网络使用条款",
+      termsTitle: "访客网络使用条款",
+      termsBody: "请仅将本访客网络用于合法用途，并合理使用网络资源。您同意不尝试访问未经授权的设备或服务、不干扰网络运行，也不向他人共享您的访问码。网络访问可能会被记录，并可能随时被限制或断开。",
+      termsAccept: "同意并关闭",
+      termsRequired: "请先同意使用条款。",
+      actionSignin: "登录",
+      actionRedeem: "使用访问码登录",
+      actionConnecting: "正在连接…",
+      actionDisconnect: "断开连接",
+      connectedTitle: "您已连接",
+      connectedSubtitle: "您的设备现在可以访问互联网。",
+      online: "在线",
+      actionBrowse: "开始浏览",
+      countdown: "将在 {n} 秒后自动继续",
+      logoutHint: "请保持此页面打开，以便稍后断开连接。",
+      disconnected: "已断开连接。",
+      errorEmptyUser: "请输入用户名。",
+      errorEmptyPass: "请输入密码。",
+      errorEmpty: "请输入 Voucher 码。",
+      errorInvalidAccount: "用户名或密码错误。",
+      errorInvalid: "Voucher 码无效或已过期。",
+      errorNetwork: "无法连接门户，请重试。",
+      footer: "需要帮助？请联系网络管理员。"
+    }
+  };
+
+  var LANG_KEY = "cp-lang";
+  var storedLang = null;
+  try {
+    storedLang = window.localStorage.getItem(LANG_KEY);
+  } catch (err) {
+    storedLang = null;
+  }
+  var lang = (storedLang === "zh" || storedLang === "en")
+    ? storedLang
+    : ((navigator.language || "en").toLowerCase().indexOf("zh") === 0 ? "zh" : "en");
+  var t = strings[lang];
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  var form = $("login-form");
+  var connectedView = $("connected-view");
+  var voucher = $("voucher");
+  var username = $("auth_user");
+  var password = $("auth_pass");
+  var passwordToggle = $("pass-toggle");
+  var terms = $("terms");
+  var submit = $("submit");
+  var submitLabel = $("submit-label");
+  var alertBox = $("form-alert");
+  var alertText = $("form-alert-text");
+  var logoutButton = $("logout");
+  var termsDialog = $("terms-dialog");
+  var langSelect = $("lang-select");
+  var startBrowsing = $("start-browsing");
+  var countdownWrap = $("countdown-wrap");
+  var countdownText = $("countdown-text");
+  var tabs = {
+    account: {
+      button: $("tab-account"),
+      panel: $("panel-account"),
+      inputs: [username, password],
+      first: username
+    },
+    voucher: {
+      button: $("tab-voucher"),
+      panel: $("panel-voucher"),
+      inputs: [voucher],
+      first: voucher
+    }
+  };
+  var tabOrder = ["account", "voucher"];
+  var activeTab = "voucher";
+  var busy = false;
+  var alertKey = "";
+  var redirectTarget = "";
+  var countdownTimer = null;
+  var countdownLeft = 0;
+
+  function defaultLandingUrl() {
+    var ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      return "https://www.apple.com/";
+    }
+    if (/Android/i.test(ua)) {
+      return "https://www.google.com/";
+    }
+    if (/Windows/i.test(ua)) {
+      return "https://www.microsoft.com/";
+    }
+    return "https://www.mozilla.org/";
+  }
+
+  function resolveRedirectUrl() {
+    var redirurl = new URLSearchParams(window.location.search).get("redirurl");
+    if (!redirurl) {
+      return defaultLandingUrl();
+    }
+    var target;
+    try {
+      target = new URL(/^[a-z][a-z0-9+.-]*:/i.test(redirurl) ? redirurl : "http://" + redirurl, window.location.href);
+    } catch (err) {
+      return defaultLandingUrl();
+    }
+    if (target.protocol !== "http:" && target.protocol !== "https:") {
+      return defaultLandingUrl();
+    }
+    target.searchParams.set("refresh", "");
+    return target.toString();
+  }
+
+  function cancelCountdown() {
+    if (countdownTimer) {
+      window.clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  }
+
+  function renderCountdown() {
+    countdownText.textContent = t.countdown.replace("{n}", String(countdownLeft));
+  }
+
+  function startCountdown() {
+    cancelCountdown();
+    countdownLeft = 3;
+    renderCountdown();
+    countdownWrap.hidden = false;
+    countdownTimer = window.setInterval(function () {
+      countdownLeft -= 1;
+      if (countdownLeft <= 0) {
+        cancelCountdown();
+        countdownWrap.hidden = true;
+        if (redirectTarget) {
+          window.location.replace(redirectTarget);
+        }
+        return;
+      }
+      renderCountdown();
+    }, 1000);
+  }
+
+  function showConnected() {
+    cancelCountdown();
+    clearAlert();
+    form.hidden = true;
+    connectedView.hidden = false;
+    if (!redirectTarget) {
+      redirectTarget = resolveRedirectUrl();
+    }
+    startBrowsing.href = redirectTarget;
+    startBrowsing.hidden = false;
+    startCountdown();
+  }
+
+  function showForm() {
+    cancelCountdown();
+    connectedView.hidden = true;
+    form.hidden = false;
+    countdownWrap.hidden = true;
+    startBrowsing.hidden = true;
+    updateSubmit();
+  }
+
+  function updateSubmitLabel() {
+    if (busy) {
+      submitLabel.textContent = t.actionConnecting;
+      return;
+    }
+    submitLabel.textContent = activeTab === "account" ? t.actionSignin : t.actionRedeem;
+  }
+
+  function updateSubmit() {
+    submit.disabled = busy || !terms.checked;
+    submit.classList.toggle("is-busy", busy);
+    submit.setAttribute("aria-busy", busy ? "true" : "false");
+    updateSubmitLabel();
+  }
+
+  function translate() {
+    t = strings[lang];
+    document.documentElement.lang = lang;
+    document.title = lang === "zh" ? "访客 Wi-Fi" : "Guest Wi-Fi";
+    var nodes = document.querySelectorAll("[data-i18n]");
+    for (var i = 0; i < nodes.length; i++) {
+      var key = nodes[i].getAttribute("data-i18n");
+      if (t[key]) {
+        nodes[i].textContent = t[key];
+      }
+    }
+    var placeholders = document.querySelectorAll("[data-i18n-placeholder]");
+    for (var j = 0; j < placeholders.length; j++) {
+      var pkey = placeholders[j].getAttribute("data-i18n-placeholder");
+      if (t[pkey]) {
+        placeholders[j].setAttribute("placeholder", t[pkey]);
+      }
+    }
+    if (langSelect) {
+      langSelect.value = lang;
+      langSelect.setAttribute("aria-label", t.languageLabel);
+    }
+    if (alertKey && !alertBox.hidden) {
+      alertText.textContent = t[alertKey] || alertKey;
+    }
+    if (countdownTimer) {
+      renderCountdown();
+    }
+    updatePasswordToggle();
+    updateSubmitLabel();
+  }
+
+  function updateThemeColor() {
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var meta = document.querySelector("meta[name='theme-color']");
+    if (meta) {
+      meta.setAttribute("content", dark ? "#171717" : "#ffffff");
+    }
+  }
+
+  function showAlert(key, kind) {
+    alertKey = key;
+    alertText.textContent = t[key] || key;
+    alertBox.className = "alert alert-" + (kind || "destructive");
+    alertBox.hidden = false;
+  }
+
+  function clearAlert() {
+    alertKey = "";
+    alertBox.hidden = true;
+  }
+
+  function clearFieldError() {
+    voucher.removeAttribute("aria-invalid");
+    username.removeAttribute("aria-invalid");
+    password.removeAttribute("aria-invalid");
+    terms.removeAttribute("aria-invalid");
+  }
+
+  function updatePasswordToggle() {
+    var shown = password.type === "text";
+    passwordToggle.setAttribute("aria-pressed", shown ? "true" : "false");
+    passwordToggle.setAttribute("aria-label", shown ? t.actionHide : t.actionShow);
+    var icons = passwordToggle.querySelectorAll("[data-reveal-icon]");
+    for (var i = 0; i < icons.length; i++) {
+      icons[i].hidden = icons[i].getAttribute("data-reveal-icon") !== (shown ? "hide" : "show");
+    }
+  }
+
+  function setBusy(next) {
+    busy = next;
+    updateSubmit();
+  }
+
+  function setTab(next, focus) {
+    if (!tabs[next] || next === activeTab) {
+      return;
+    }
+    var previous = tabs[activeTab];
+    for (var i = 0; i < previous.inputs.length; i++) {
+      previous.inputs[i].value = "";
+    }
+    activeTab = next;
+    clearAlert();
+    clearFieldError();
+    for (var j = 0; j < tabOrder.length; j++) {
+      var key = tabOrder[j];
+      var selected = key === activeTab;
+      tabs[key].button.setAttribute("aria-selected", selected ? "true" : "false");
+      tabs[key].button.tabIndex = selected ? 0 : -1;
+      tabs[key].panel.hidden = !selected;
+      for (var k = 0; k < tabs[key].inputs.length; k++) {
+        tabs[key].inputs[k].disabled = !selected;
+      }
+    }
+    updateSubmitLabel();
+    if (focus) {
+      tabs[activeTab].first.focus();
+    }
+  }
+
+  function post(url, data) {
+    return fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(data || {})
+    }).then(function (response) {
+      if (!response.ok) {
+        throw new Error("Request failed");
+      }
+      return response.json();
+    });
+  }
+
+  function checkSession() {
+    post("/api/captiveportal/access/status/", {}).then(function (data) {
+      if (data.clientState === "AUTHORIZED") {
+        showConnected();
+      } else {
+        showForm();
+      }
+    }).catch(function () {
+      showForm();
+    });
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    clearAlert();
+    clearFieldError();
+    if (!terms.checked) {
+      terms.setAttribute("aria-invalid", "true");
+      showAlert("termsRequired", "destructive");
+      terms.focus();
+      return;
+    }
+    var payload;
+    if (activeTab === "voucher") {
+      var code = voucher.value.trim();
+      if (!code) {
+        voucher.setAttribute("aria-invalid", "true");
+        showAlert("errorEmpty", "destructive");
+        voucher.focus();
+        return;
+      }
+      payload = { user: code, password: "" };
+    } else {
+      var name = username.value.trim();
+      if (!name) {
+        username.setAttribute("aria-invalid", "true");
+        showAlert("errorEmptyUser", "destructive");
+        username.focus();
+        return;
+      }
+      if (!password.value) {
+        password.setAttribute("aria-invalid", "true");
+        showAlert("errorEmptyPass", "destructive");
+        password.focus();
+        return;
+      }
+      payload = { user: name, password: password.value };
+    }
+    setBusy(true);
+    post("/api/captiveportal/access/logon/", payload).then(function (data) {
+      if (data.clientState === "AUTHORIZED") {
+        voucher.value = "";
+        username.value = "";
+        password.value = "";
+        setBusy(false);
+        showConnected();
+      } else {
+        if (activeTab === "voucher") {
+          showAlert("errorInvalid", "destructive");
+          voucher.setAttribute("aria-invalid", "true");
+          voucher.select();
+        } else {
+          showAlert("errorInvalidAccount", "destructive");
+          password.setAttribute("aria-invalid", "true");
+          password.select();
+        }
+        setBusy(false);
+      }
+    }).catch(function () {
+      showAlert("errorNetwork", "destructive");
+      setBusy(false);
+    });
+  });
+
+  var inputs = [voucher, username, password];
+  for (var i = 0; i < inputs.length; i++) {
+    inputs[i].addEventListener("input", function () {
+      clearFieldError();
+      if (!alertBox.hidden && alertBox.classList.contains("alert-destructive")) {
+        clearAlert();
+      }
+    });
+  }
+
+  terms.addEventListener("change", function () {
+    clearFieldError();
+    if (terms.checked && !alertBox.hidden && alertBox.classList.contains("alert-destructive")) {
+      clearAlert();
+    }
+    updateSubmit();
+  });
+
+  passwordToggle.addEventListener("click", function () {
+    var shown = password.type === "text";
+    password.type = shown ? "password" : "text";
+    updatePasswordToggle();
+    try {
+      var pos = password.selectionStart;
+      password.focus();
+      password.setSelectionRange(pos, pos);
+    } catch (err) {
+      password.focus();
+    }
+  });
+
+  logoutButton.addEventListener("click", function () {
+    cancelCountdown();
+    logoutButton.disabled = true;
+    post("/api/captiveportal/access/logoff/", {}).catch(function () {}).then(function () {
+      voucher.value = "";
+      username.value = "";
+      password.value = "";
+      logoutButton.disabled = false;
+      showForm();
+      showAlert("disconnected", "success");
+      tabs[activeTab].first.focus();
+    });
+  });
+
+  startBrowsing.addEventListener("click", cancelCountdown);
+  document.addEventListener("pointerdown", function () {
+    if (countdownTimer) {
+      cancelCountdown();
+      countdownWrap.hidden = true;
+    }
+  }, true);
+  document.addEventListener("keydown", function () {
+    if (countdownTimer) {
+      cancelCountdown();
+      countdownWrap.hidden = true;
+    }
+  }, true);
+
+  langSelect.addEventListener("change", function () {
+    lang = langSelect.value === "zh" ? "zh" : "en";
+    try {
+      window.localStorage.setItem(LANG_KEY, lang);
+    } catch (err) {}
+    translate();
+    updateSubmit();
+  });
+
+  for (var j = 0; j < tabOrder.length; j++) {
+    (function (key) {
+      tabs[key].button.addEventListener("click", function () {
+        setTab(key, false);
+      });
+      tabs[key].button.addEventListener("keydown", function (event) {
+        var index = tabOrder.indexOf(key);
+        var nextIndex = null;
+        if (event.key === "ArrowRight") {
+          nextIndex = (index + 1) % tabOrder.length;
+        } else if (event.key === "ArrowLeft") {
+          nextIndex = (index - 1 + tabOrder.length) % tabOrder.length;
+        } else if (event.key === "Home") {
+          nextIndex = 0;
+        } else if (event.key === "End") {
+          nextIndex = tabOrder.length - 1;
+        }
+        if (nextIndex === null) {
+          return;
+        }
+        event.preventDefault();
+        var nextKey = tabOrder[nextIndex];
+        setTab(nextKey, true);
+      });
+    })(tabOrder[j]);
+  }
+
+  $("terms-open").addEventListener("click", function () {
+    if (typeof termsDialog.showModal === "function") {
+      termsDialog.showModal();
+    } else {
+      termsDialog.setAttribute("open", "");
+    }
+  });
+
+  $("terms-close").addEventListener("click", function () {
+    if (typeof termsDialog.close === "function") {
+      termsDialog.close();
+    } else {
+      termsDialog.removeAttribute("open");
+    }
+  });
+
+  $("terms-accept").addEventListener("click", function () {
+    terms.checked = true;
+    clearFieldError();
+    if (!alertBox.hidden && alertBox.classList.contains("alert-destructive")) {
+      clearAlert();
+    }
+    updateSubmit();
+    if (typeof termsDialog.close === "function") {
+      termsDialog.close();
+    } else {
+      termsDialog.removeAttribute("open");
+    }
+    tabs[activeTab].first.focus();
+  });
+
+  termsDialog.addEventListener("click", function (event) {
+    if (event.target === termsDialog && typeof termsDialog.close === "function") {
+      termsDialog.close();
+    }
+  });
+
+  if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").addEventListener) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateThemeColor);
+  }
+
+  for (var k = 0; k < tabOrder.length; k++) {
+    var key = tabOrder[k];
+    var selected = key === activeTab;
+    tabs[key].button.setAttribute("aria-selected", selected ? "true" : "false");
+    tabs[key].button.tabIndex = selected ? 0 : -1;
+    tabs[key].panel.hidden = !selected;
+    for (var m = 0; m < tabs[key].inputs.length; m++) {
+      tabs[key].inputs[m].disabled = !selected;
+    }
+  }
+
+  redirectTarget = resolveRedirectUrl();
+  translate();
+  updateThemeColor();
+  updateSubmit();
+  checkSession();
+})();
+</script>
+</body>
+</html>

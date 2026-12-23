@@ -1,21 +1,69 @@
 ---
 # Optional ntopng. It shares the N100's RAM with Suricata, Unbound and the
 # shaper, so it stays disabled unless the operator explicitly turns it on.
+# general.* mirrors OPNsense/ntopng/general; alerts/geoip/offline/retention
+# are ntopng application settings managed by the role.
 
 ntopng_defaults:
-  enabled: false
-  interfaces:
-    - lan
-    - prod
-  listen_address: 0.0.0.0
-  listen_port: 3000
-  https: true
+  general:
+    enabled: false
+    interface:
+      - lan
+    httpport: 3000
+    httpsport: ""
+    cert: ""
+    dnsmode: 1
+  offline: false
+  geoip: ""
+  alerts:
+    enabled: false
+    min_severity: warning
+    ntfy:
+      url: ""
+      topic: "ntopng_alerts"
+      username: "admin"
   retention_days: 30
-  max_memory_mb: 512
-  redis:
-    maxmemory_mb: 256
 
 ntopng_cfg: "{{ ntopng_defaults | combine(ntopng | default({}, true), recursive=True) }}"
-ntopng_enabled: "{{ ntopng_cfg.enabled | bool }}"
-ntopng_interfaces: "{{ ntopng_cfg.interfaces }}"
-ntopng_listen_port: "{{ ntopng_cfg.listen_port | int }}"
+ntopng_enabled: "{{ ntopng_cfg.general.enabled | bool }}"
+ntopng_geoip_url: "{{ ntopng_cfg.geoip | default('', true) | string | trim }}"
+ntopng_geoip_uses_maxmind: "{{ 'download.maxmind.com' in ntopng_geoip_url }}"
+ntopng_retention_days: "{{ ntopng_cfg.retention_days | int }}"
+ntopng_retention_seconds: "{{ (ntopng_cfg.retention_days | int) * 86400 }}"
+ntopng_interfaces: "{{ ntopng_cfg.general.interface }}"
+ntopng_interface_ids: >-
+  {{ ntopng_interfaces | map('extract', network_interfaces) | map(attribute='interface_id') | list }}
+ntopng_listen_port: "{{ ntopng_cfg.general.httpport | int }}"
+ntopng_https_enabled: "{{ (ntopng_cfg.general.httpsport | string | length) > 0 }}"
+ntopng_https_port: "{{ (ntopng_cfg.general.httpsport | int) if ntopng_https_enabled | bool else 0 }}"
+ntopng_cert: "{{ ntopng_cfg.general.cert | default('') }}"
+ntopng_scheme: "{{ 'https' if ntopng_https_enabled | bool else 'http' }}"
+ntopng_web_port: "{{ ntopng_https_port if ntopng_https_enabled | bool else ntopng_listen_port }}"
+ntopng_desired_payload: >-
+  {{ {
+    'enabled': '1',
+    'interface': ntopng_interface_ids | join(','),
+    'httpport': ntopng_listen_port | string,
+    'dnsmode': ntopng_cfg.general.dnsmode | string
+  } | combine(
+    {'httpsport': ntopng_https_port | string, 'cert': ntopng_cert_resolved | default(ntopng_cert)}
+    if ntopng_https_enabled | bool else {'httpsport': '', 'cert': ''}
+  ) }}
+
+ntopng_alerts_cfg: "{{ ntopng_cfg.alerts }}"
+ntopng_alerts_enabled: "{{ ntopng_alerts_cfg.enabled | bool }}"
+ntopng_alert_severity_ids:
+  debug: 1
+  info: 2
+  notice: 3
+  warning: 4
+  error: 5
+  critical: 6
+  emergency: 8
+ntopng_alert_min_severity: >-
+  {{ ntopng_alert_severity_ids[ntopng_alerts_cfg.min_severity | default('warning')] | default(4) }}
+ntopng_ntfy_url: >-
+  {{ (ntopng_alerts_cfg.ntfy.url | regex_replace('/+$', '')) ~ '/' ~ ntopng_alerts_cfg.ntfy.topic }}
+ntopng_ntfy_endpoint_name: "ntfy_{{ ntopng_alerts_cfg.ntfy.topic }}"
+ntopng_ntfy_recipient_name: "ntfy_{{ ntopng_alerts_cfg.ntfy.topic }}"
+ntopng_redis_package: os-redis

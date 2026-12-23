@@ -1,0 +1,41 @@
+---
+- name: Disable the NetFlow accounting
+  ansible.builtin.include_tasks: disable_netflow.yml
+
+- name: Disable the vnstat plugin
+  ansible.builtin.include_tasks: disable_vnstat.yml
+
+- name: Look up the OPNsense users for the disabled vnstat widget
+  oxlorg.opnsense.raw:
+    module: auth
+    controller: user
+    command: search
+    action: get
+  register: flow_api_users
+  changed_when: false
+  no_log: true
+  when: system_gui_users | length > 0
+
+- name: Read the default dashboard layout for vnstat widget cleanup
+  oxlorg.opnsense.raw:
+    module: core
+    controller: dashboard
+    command: get_defaults
+    action: get
+  register: flow_dashboard_defaults
+  changed_when: false
+  when: system_gui_users | length > 0
+
+- name: Remove the vnstat dashboard widget from each GUI operator
+  ansible.builtin.include_tasks: widget.yml
+  loop: "{{ system_gui_users }}"
+  loop_control:
+    loop_var: flow_vnstat_widget_user
+    label: "{{ flow_vnstat_widget_user }}"
+  when: system_gui_users | length > 0
+
+- name: Report the disabled flow surface
+  ansible.builtin.debug:
+    msg:
+      - "NetFlow: disabled"
+      - "vnstat: disabled (os-vnstat retained)"

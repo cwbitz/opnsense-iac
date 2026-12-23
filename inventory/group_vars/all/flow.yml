@@ -1,32 +1,53 @@
 ---
-# Flow accounting: NetFlow export to ElastiFlow plus the built-in Insight view.
-# nlbwmon does not exist on OPNsense; Insight replaces the local per-host view,
-# and os-vnstat replaces the OpenWrt vnstat package.
+# Flow accounting: local NetFlow collection for the built-in Insight view.
+# NetFlow keys mirror OPNsense/Netflow; vnstat keys mirror
+# OPNsense/vnstat/general.
 
 flow_defaults:
   enabled: true
   netflow:
     enabled: true
-    interfaces:
-      - wan
-    version: v9
-    targets:
-      - "{{ logs_host }}:2055"
-    active_timeout: 60
-    inactive_timeout: 15
-    collect_locally: true
-  insight: true
+    capture:
+      interfaces:
+        - lan
+      egress_only: []
+      version: v9
+      targets: []
+    collect:
+      enable: true
+    activeTimeout: 60
+    inactiveTimeout: 15
   vnstat:
     enabled: true
-    interface: wan
-    package: os-vnstat
-    service: vnstat
+    interface:
+      - wan
+    month_rotate: 1
+    widget: true
 
 flow_cfg: "{{ flow_defaults | combine(flow | default({}, true), recursive=True) }}"
 flow_enabled: "{{ flow_cfg.enabled | bool }}"
 flow_netflow: "{{ flow_cfg.netflow }}"
 flow_vnstat: "{{ flow_cfg.vnstat }}"
-flow_netflow_targets: "{{ flow_netflow.targets | join(',') }}"
+flow_vnstat_package: os-vnstat
+flow_vnstat_interfaces: "{{ flow_vnstat.interface }}"
+flow_vnstat_interface_ids: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for name in flow_vnstat_interfaces -%}
+  {%-   if name == 'wan' -%}
+  {%-     set ns.items = ns.items + ['wan'] -%}
+  {%-   else -%}
+  {%-     set ns.items = ns.items + [network_interfaces[name].interface_id] -%}
+  {%-   endif -%}
+  {%- endfor -%}
+  {{ ns.items | sort | join(',') }}
+flow_vnstat_desired: >-
+  {{ {
+    'enabled': '1' if flow_vnstat.enabled | bool else '0',
+    'interface': flow_vnstat_interface_ids,
+    'month_rotate': flow_vnstat.month_rotate | int | string
+  } }}
+flow_vnstat_widget_enabled: "{{ flow_enabled | bool and flow_vnstat.enabled | bool and flow_vnstat.widget | bool }}"
+flow_netflow_targets: "{{ flow_netflow.capture.targets | join(',') }}"
 flow_netflow_targets_expected: >-
-  {{ (flow_netflow.targets + (['127.0.0.1:2056'] if flow_netflow.collect_locally | bool else [])) | unique | join(',') }}
-flow_netflow_interfaces: "{{ flow_netflow.interfaces | join(',') }}"
+  {{ (flow_netflow.capture.targets + (['127.0.0.1:2056'] if flow_netflow.collect.enable | bool else [])) | unique | join(',') }}
+flow_netflow_interfaces: "{{ flow_netflow.capture.interfaces | join(',') }}"

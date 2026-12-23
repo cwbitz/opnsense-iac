@@ -1,11 +1,11 @@
 ---
-# Interfaces, VLANs, PPPoE, IPv6 and the external_proxy transit leg.
+# Interfaces, VLANs, PPPoE, IPv6 and the xproxy transit leg.
 #
 # The REST API can create VLAN devices, but it cannot assign logical
-# interfaces, set per-interface addresses, or configure PPPoE. Those are
-# bootstrap actions on the console; the role creates the VLAN devices and then
-# asserts the declared plan against the running configuration before any other
-# slice changes anything.
+# interfaces or set per-interface addresses. The role creates the VLAN devices
+# through the API, applies the interface assignments/descriptions/static IPv4,
+# the PPPoE WAN and the IPv6 plan over SSH, and asserts the declared plan
+# against the running configuration before any other slice changes anything.
 
 network_defaults:
   enabled: true
@@ -15,7 +15,7 @@ network_defaults:
     mtu: 1492
     mss: 1452
     ipv6: true
-    pd_prefix_length: 62
+    pd_len: 60
   devices:
     # Resolve the physical NICs by MAC instead of a hard-coded igcN. An empty
     # value falls back to the declared device name.
@@ -31,103 +31,58 @@ network_defaults:
       interface_id: lan
       enabled: true
       ipv6: true
+      track6_prefix_id: 0
     kid:
       vlan: 20
       ipv4: 198.51.100.1/24
       interface_id: opt1
       enabled: true
       ipv6: true
+      track6_prefix_id: 1
     guest:
       vlan: 30
       ipv4: 203.0.113.1/24
       interface_id: opt2
       enabled: true
-      ipv6: true
-    prod:
-      vlan: 40
-      ipv4: 198.18.40.1/24
-      interface_id: opt3
-      enabled: true
-      ipv6: true
-    dev:
-      vlan: 50
-      ipv4: 198.18.50.1/24
-      interface_id: opt4
-      enabled: true
-      ipv6: true
-    iot:
-      vlan: 60
-      ipv4: 198.18.60.1/24
-      interface_id: opt5
-      enabled: true
-      ipv6: true
-    dmz:
-      vlan: 70
-      ipv4: 198.18.70.1/24
-      interface_id: opt6
-      enabled: true
-      ipv6: true
-    external_proxy:
-      vlan: 254
-      ipv4: 198.18.254.1/24
-      interface_id: opt7
-      enabled: false
-      ipv6: true
+      ipv6: false
   ipv6:
     enabled: true
     ra: true
-    dhcpv6: true
-    subnets:
-      lan: 2001:db8:10::/64
-      kid: 2001:db8:20::/64
-      guest: 2001:db8:30::/64
-      prod: 2001:db8:40::/64
-      dev: 2001:db8:50::/64
-      iot: 2001:db8:60::/64
-      dmz: 2001:db8:70::/64
-      external_proxy: 2001:db8:254::/64
-  external_proxy:
+  xproxy:
     enabled: true
     transit:
-      vlan: 254
-      ipv4: 198.18.254.1/24
       ipv6: 2001:db8:254::1/64
       interface_id: opt7
       peer_address: 198.18.254.2
       peer_address6: 2001:db8:254::2
     gateway:
-      name: external_proxy
-      name6: external_proxy_v6
+      name: XPROXY
+      name6: XPROXY_V6
+      group: XPROXY_FAILOVER
+      group6: XPROXY_V6_FAILOVER
+      backup: WAN_PPPOE
+      backup6: WAN_DHCP6
       monitor: true
       monitor_ip: 198.18.254.2
       monitor_ip6: 2001:db8:254::2
     policy_routing:
-      # Source VLANs whose internet-bound traffic is policy-routed to external_proxy.
+      # Source VLANs whose internet-bound traffic is policy-routed to xproxy.
       # Guest is intentionally absent: the captive portal owns it.
       sources:
         - lan
         - kid
-        - dev
-        - iot
       # IPv6 follows the same VLANs: the VM proxies both families, so an
       # AAAA answer never leaves the policy path.
       sources6:
         - lan
         - kid
-        - dev
-        - iot
-      # prod/dmz stay direct until the VM egress is SNATed or moved to a
-      # dedicated non-policy interface; marking the VM's own egress loops it.
-      # Local destinations are never sent to the external_proxy gateway.
+      # The VM's egress VLAN is never policy-routed; the host and QBT bypass
+      # rules keep the VM's own traffic and the forwarded BT port direct.
+      # Local destinations are never sent to the xproxy gateway.
       exclude_networks:
         - lan
         - kid
         - guest
-        - prod
-        - dev
-        - iot
-        - dmz
-        - external_proxy
   checks:
     require_wan: true
     require_ipv6: true
@@ -140,7 +95,41 @@ network_vlans: >-
   {{ network_cfg.interfaces | dict2items | selectattr('value.vlan', 'defined') | items2dict }}
 network_wan: "{{ network_cfg.wan }}"
 network_ipv6: "{{ network_cfg.ipv6 }}"
-network_external_proxy: "{{ network_cfg.external_proxy }}"
+network_xproxy: "{{ network_cfg.xproxy }}"
+network_xproxy_gateway_groups: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- if network_cfg.xproxy.enabled | bool -%}
+  {%-   set ns.items = ns.items + [{
+        'name': network_cfg.xproxy.gateway.group,
+        'primary': network_cfg.xproxy.gateway.name,
+        'backup': network_cfg.xproxy.gateway.backup,
+        'descr': 'xproxy policy-routing failover (IPv4)'
+      }] -%}
+  {%-   if network_cfg.ipv6.enabled | bool
+          and (network_cfg.xproxy.policy_routing.sources6 | default([], true) | length > 0) -%}
+  {%-     set ns.items = ns.items + [{
+          'name': network_cfg.xproxy.gateway.group6,
+          'primary': network_cfg.xproxy.gateway.name6,
+          'backup': network_cfg.xproxy.gateway.backup6,
+          'descr': 'xproxy policy-routing failover (IPv6)'
+        }] -%}
+  {%-   endif -%}
+  {%- endif -%}
+  {{ ns.items }}
+network_xproxy_gateway_group_names:
+  - "{{ network_cfg.xproxy.gateway.group }}"
+  - "{{ network_cfg.xproxy.gateway.group6 }}"
+network_xproxy_policy_exclude_networks: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- for item in network_xproxy.policy_routing.exclude_networks | default([], true) -%}
+  {%-   set ns.items = ns.items + [item] -%}
+  {%- endfor -%}
+  {%- if (netbird_enabled | default(false) | bool)
+         and (netbird_overlay_network | default('', true) | length > 0)
+         and (netbird_overlay_network not in ns.items) -%}
+  {%-   set ns.items = ns.items + [netbird_overlay_network] -%}
+  {%- endif -%}
+  {{ ns.items }}
 network_devices: "{{ network_cfg.devices }}"
 network_checks: "{{ network_cfg.checks }}"
 
@@ -163,17 +152,9 @@ network_router_addresses: >-
   {%- endfor -%}
   {{ ns.items }}
 
-network_external_proxy_network: "{{ network_external_proxy.transit.ipv4 | to_network }}"
-network_external_proxy_network6: "{{ network_external_proxy.transit.ipv6 | to_network }}"
-network_external_proxy_source_networks: >-
-  {{ network_external_proxy.policy_routing.sources
-     | map('extract', network_vlan_networks) | list }}
-network_external_proxy_exclude_networks: >-
-  {{ network_external_proxy.policy_routing.exclude_networks
-     | map('extract', network_vlan_networks) | list }}
-network_external_proxy_source_networks6: >-
-  {{ network_external_proxy.policy_routing.sources6
-     | map('extract', network_ipv6.subnets) | list }}
-network_external_proxy_exclude_networks6: >-
-  {{ network_external_proxy.policy_routing.exclude_networks
-     | map('extract', network_ipv6.subnets) | list }}
+network_vlan_domains: >-
+  {%- set ns = namespace(items={}) -%}
+  {%- for name, cfg in network_vlans.items() -%}
+  {%- set ns.items = ns.items | combine({name: name ~ '.' ~ system_cfg.domain}) -%}
+  {%- endfor -%}
+  {{ ns.items }}

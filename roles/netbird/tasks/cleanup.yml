@@ -1,0 +1,156 @@
+---
+- name: Probe the NetBird plugin package
+  ansible.builtin.command:
+    argv: "{{ netbird_ssh_prefix + ['pkg', 'info', '-e', 'os-netbird'] }}"
+  register: netbird_package_probe
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+
+- name: Report the disabled NetBird surface when the plugin is absent
+  ansible.builtin.debug:
+    msg: "os-netbird is not installed; no plugin state exists to clean up."
+  when: netbird_package_probe.rc | default(1) != 0
+
+- name: Clean up the disabled NetBird plugin state
+  when: netbird_package_probe.rc | default(1) == 0
+  block:
+    - name: Read the NetBird connection status before disconnecting
+      oxlorg.opnsense.raw:
+        module: netbird
+        controller: status
+        command: status
+        action: get
+      register: netbird_cleanup_status
+      changed_when: false
+      failed_when: false
+
+    - name: Disconnect the NetBird peer
+      oxlorg.opnsense.raw:
+        module: netbird
+        controller: authentication
+        command: down
+        action: post
+      when: >-
+        (netbird_cleanup_status.response is mapping) and
+        (((netbird_cleanup_status.response.management | default({})).connected | default(false)) | bool)
+      changed_when: true
+
+    - name: Read the current NetBird settings
+      oxlorg.opnsense.raw:
+        module: netbird
+        controller: settings
+        command: get
+        action: get
+      register: netbird_cleanup_settings
+      changed_when: false
+      failed_when: false
+
+    - name: Disable the NetBird plugin settings
+      oxlorg.opnsense.raw:
+        module: netbird
+        controller: settings
+        command: set
+        action: post
+        data:
+          settings: "{{ netbird_settings_desired }}"
+      when: >-
+        (netbird_cleanup_settings.response.settings.general.enable | default('0') | string) != '0'
+      changed_when: true
+      register: netbird_cleanup_settings_set
+
+    - name: Read the NetBird service status before stopping it
+      oxlorg.opnsense.raw:
+        module: netbird
+        controller: service
+        command: status
+        action: get
+      register: netbird_cleanup_service_status
+      changed_when: false
+      failed_when: false
+
+    - name: Stop the NetBird service and disable its rc.conf setting
+      oxlorg.opnsense.raw:
+        module: netbird
+        controller: service
+        command: reconfigure
+        action: post
+      when: >-
+        (netbird_cleanup_settings_set.changed | default(false)) or
+        ((netbird_cleanup_service_status.response.status | default('')) != 'disabled')
+      changed_when: true
+      register: netbird_cleanup_service_stop
+
+    - name: Remove the NetBird runtime state and interface assignment
+      ansible.builtin.command:
+        argv: "{{ netbird_ssh_prefix + [netbird_cleanup_remote] }}"
+      vars:
+        netbird_cleanup_script_b64: >-
+          {{ lookup('ansible.builtin.file', role_path ~ '/files/cleanup_netbird.php') | b64encode }}
+        netbird_cleanup_remote: >-
+          sudo -n sh -c "echo '{{ netbird_cleanup_script_b64 }}' | openssl base64 -d -A
+          | /usr/local/bin/php"
+      register: netbird_cleanup_runtime
+      changed_when: ((netbird_cleanup_runtime.stdout | default('{}', true)) | from_json).changed | default(false) | bool
+      when: not (ansible_check_mode | default(false))
+      delegate_to: localhost
+
+    - name: Remove the gated NetBird firewall rule
+      oxlorg.opnsense.rule:
+        description: WAN-Allow-NetBird
+        state: absent
+        match_fields:
+          - description
+        reload: false
+      register: netbird_cleanup_rule
+
+    - name: Remove the gated NetBird source-NAT rule
+      oxlorg.opnsense.nat_source:
+        description: NAT-NetBird
+        state: absent
+        match_fields:
+          - description
+        reload: false
+      register: netbird_cleanup_nat
+
+    - name: Read the live Unbound forwarders for NetBird cleanup
+      oxlorg.opnsense.list:
+        target: unbound_forward
+      register: netbird_cleanup_forwarders
+      changed_when: false
+
+    - name: Remove the NetBird Unbound forwarder
+      oxlorg.opnsense.unbound_forward:
+        domain: "{{ item.domain | default('') }}"
+        target: "{{ item.server | default('') }}"
+        port: "{{ item.port | default(53) | int }}"
+        type: forward
+        state: absent
+        reload: false
+      loop: "{{ netbird_cleanup_forwarders.data | default([]) }}"
+      loop_control:
+        label: "{{ item.domain | default('') }}"
+      when:
+        - netbird_dns_domain | length > 0
+        - (item.domain | default('')) == netbird_dns_domain
+      register: netbird_cleanup_forwarder_removed
+
+    - name: Apply the NetBird cleanup firewall and resolver changes
+      oxlorg.opnsense.reload:
+        target: rule
+      when: >-
+        (netbird_cleanup_rule.changed | default(false)) or
+        (netbird_cleanup_nat.changed | default(false))
+
+    - name: Reload the resolver after removing the NetBird forwarder
+      oxlorg.opnsense.reload:
+        target: unbound
+      when: >-
+        (netbird_cleanup_forwarder_removed.results | default([])
+         | selectattr('changed') | list | length > 0)
+
+- name: Report the disabled NetBird surface
+  ansible.builtin.debug:
+    msg:
+      - "NetBird: disabled (os-netbird retained)"
+      - "management: {{ netbird_management_url }}"

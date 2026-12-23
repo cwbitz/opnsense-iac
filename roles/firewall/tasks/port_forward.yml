@@ -2,38 +2,39 @@
 - name: Match the existing destination-NAT rule
   ansible.builtin.set_fact:
     firewall_dnat_existing: >-
-      {{ (firewall_dnat_existing_data.data.rows | default([]))
-         | selectattr('descr', 'eq', port_forward.description)
+      {{ (firewall_dnat_existing_data.response.rows | default([]))
+         | selectattr('descr', 'eq', port_forward.descr)
          | list | first | default({}) }}
 
 - name: Build the desired destination-NAT payload
   ansible.builtin.set_fact:
     firewall_dnat_desired:
-      disabled: "0"
-      sequence: "1"
+      disabled: "{{ '1' if port_forward.disabled | default(false) | bool else '0' }}"
+      sequence: "{{ port_forward.sequence | default(1) }}"
       interface: "{{ port_forward.interface | join(',') }}"
-      ipprotocol: "{{ port_forward.ip_protocol | default('inet') }}"
+      ipprotocol: "{{ port_forward.ipprotocol | default('inet') }}"
       protocol: "{{ port_forward.protocol | lower }}"
       source:
-        network: any
-        not: "0"
+        network: "{{ (port_forward.source | default({})).network | default('any') }}"
+        not: "{{ '1' if (port_forward.source | default({})).not | default(false) | bool else '0' }}"
       destination:
-        network: "{{ port_forward.destination_net | default('any') }}"
-        port: "{{ port_forward.destination_port }}"
+        network: "{{ (port_forward.destination | default({})).network | default('any') }}"
+        port: "{{ (port_forward.destination | default({})).port }}"
+        not: "{{ '1' if (port_forward.destination | default({})).not | default(false) | bool else '0' }}"
       target: "{{ port_forward.target }}"
-      local-port: "{{ port_forward.local_port | string }}"
-      descr: "{{ port_forward.description }}"
-      pass: "{{ port_forward.associated_rule | default('pass') }}"
-      natreflection: "{{ port_forward.nat_reflection | default('disable') }}"
-      log: "1"
+      local-port: "{{ (port_forward['local-port'] | default(port_forward.local_port)) | string }}"
+      descr: "{{ port_forward.descr }}"
+      pass: "{{ port_forward.pass | default('pass') }}"
+      natreflection: "{{ port_forward.natreflection | default('disable') }}"
+      log: "{{ '1' if port_forward.log | default(true) | bool else '0' }}"
 
 - name: Decide whether the existing rule already matches
   ansible.builtin.set_fact:
     firewall_dnat_matches: >-
       {{ firewall_dnat_existing | length > 0 and
          (firewall_dnat_existing.target | default('') | string) == (port_forward.target | string) and
-         (firewall_dnat_existing['local-port'] | default('') | string) == (port_forward.local_port | string) and
-         (firewall_dnat_existing['destination.port'] | default('') | string) == (port_forward.destination_port | string) and
+         (firewall_dnat_existing['local-port'] | default('') | string) == ((port_forward['local-port'] | default(port_forward.local_port)) | string) and
+         (firewall_dnat_existing['destination.port'] | default('') | string) == ((port_forward.destination | default({})).port | string) and
          (firewall_dnat_existing.protocol | default('') | lower) == (port_forward.protocol | lower) and
          (firewall_dnat_existing['interface'] | default('') | string) == (port_forward.interface | join(',')) }}
 

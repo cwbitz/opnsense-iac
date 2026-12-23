@@ -14,6 +14,17 @@ SECRET_KEY = re.compile(
     re.IGNORECASE,
 )
 VAULT_REF = re.compile(r"\bvault_[a-z0-9_]+\b")
+KEY_PATH = re.compile(r"""^\s*['"]?(/|~|[A-Za-z]:[\\/]|\.{1,2}[\\/])""")
+
+
+def is_plaintext_secret(name: str, value: str) -> bool:
+    """A secret-key entry is a violation unless it names a key file."""
+    text = value.strip()
+    if text in ('""', "''", ""):
+        return False
+    if name.lower() == "private_key" and KEY_PATH.match(text):
+        return False
+    return True
 
 
 def main() -> int:
@@ -28,7 +39,7 @@ def main() -> int:
             if VAULT_REF.search(line):
                 violations.append(f"{path}:{number}: host_vars must not reference vault_* values")
             match = SECRET_KEY.match(line)
-            if match and match.group(2).strip() not in ('""', "''", ""):
+            if match and is_plaintext_secret(match.group(1), match.group(2)):
                 violations.append(f"{path}:{number}: plaintext secret key {match.group(1)}")
     if violations:
         print("host key check failed:", file=sys.stderr)

@@ -1,0 +1,48 @@
+---
+acme_action_name: portal-restart
+acme_helper_path: /usr/local/lib/opnsense-iac/acme-config.php
+
+acme_dns_provider_fields:
+  dns_cf:
+    dns_cf_token: "{{ vault_acme_dns_api_key | default('', true) }}"
+    dns_cf_email: "{{ vault_acme_dns_api_email | default('', true) }}"
+    dns_cf_account_id: "{{ vault_acme_dns_api_account_id | default('', true) }}"
+  dns_ali:
+    dns_ali_key: "{{ vault_acme_dns_api_key | default('', true) }}"
+    dns_ali_secret: "{{ vault_acme_dns_api_secret | default('', true) }}"
+  dns_dp:
+    dns_dp_id: "{{ vault_acme_dns_api_key | default('', true) }}"
+    dns_dp_key: "{{ vault_acme_dns_api_secret | default('', true) }}"
+  dns_dgon:
+    dns_dgon_key: "{{ vault_acme_dns_api_key | default('', true) }}"
+  dns_aws:
+    dns_aws_id: "{{ vault_acme_dns_api_key | default('', true) }}"
+    dns_aws_secret: "{{ vault_acme_dns_api_secret | default('', true) }}"
+  dns_gd:
+    dns_gd_key: "{{ vault_acme_dns_api_key | default('', true) }}"
+    dns_gd_secret: "{{ vault_acme_dns_api_secret | default('', true) }}"
+  dns_duckdns:
+    dns_duckdns_token: "{{ vault_acme_dns_api_key | default('', true) }}"
+  dns_gandi_livedns:
+    dns_gandi_livedns_token: "{{ vault_acme_dns_api_key | default('', true) }}"
+  dns_hetzner:
+    dns_hetzner_token: "{{ vault_acme_dns_api_key | default('', true) }}"
+  dns_vultr:
+    dns_vultr_key: "{{ vault_acme_dns_api_key | default('', true) }}"
+  dns_linode_v4:
+    dns_linode_v4_key: "{{ vault_acme_dns_api_key | default('', true) }}"
+  dns_porkbun:
+    dns_porkbun_key: "{{ vault_acme_dns_api_key | default('', true) }}"
+    dns_porkbun_secret: "{{ vault_acme_dns_api_secret | default('', true) }}"
+  dns_desec:
+    dns_desec_token: "{{ vault_acme_dns_api_key | default('', true) }}"
+  dns_ionos:
+    dns_ionos_prefix: "{{ vault_acme_dns_api_key | default('', true) }}"
+    dns_ionos_secret: "{{ vault_acme_dns_api_secret | default('', true) }}"
+  dns_scaleway:
+    dns_scaleway_token: "{{ vault_acme_dns_api_key | default('', true) }}"
+  dns_me:
+    dns_me_key: "{{ vault_acme_dns_api_key | default('', true) }}"
+    dns_me_secret: "{{ vault_acme_dns_api_secret | default('', true) }}"
+  dns_bunny:
+    dns_bunny_api_key: "{{ vault_acme_dns_api_key | default('', true) }}"

@@ -18,10 +18,16 @@ make test
 - `yamllint` with the project configuration.
 - `validate-knobs` when `inventory/hosts.yml` exists:
   - the top-level knob contract (`inventory/knob_schema.yml`);
-  - the deep `validate_plan` filter: types, CIDR/port/MAC/enum formats, VLAN
-    uniqueness, pool containment, reservation containment, alias/port
-    references, unique rule descriptions, expected rule count and named
-    exceptions.
+  - the deep `validate_plan` filter: raw XML field names/hierarchy (for
+    example `dnsmasq.dhcp.domain`, `unbound.hosts.host[].rr`/`.server`,
+    `netbird.settings.general.enable`, `syslog.destinations.destination[]`);
+    project-only integration keys are `netbird.overlay_network`,
+    `netbird.dns_domain` and the `gate: netbird` rule/NAT selector, types, CIDR/port/MAC/enum formats,
+    VLAN and IPv6 prefix-id uniqueness, pool containment, reservation
+    containment, alias/port references, unique rule descriptions, expected
+    rule count and named exceptions. Boolean fields follow the native YAML
+    convention (`true`/`false`); the validator also accepts `0`/`1` as
+    XML-style booleans when a host uses them.
 - `scripts/audit_example_knobs.py` — example/schema coverage.
 - `scripts/check_host_keys.py` — no `vault_*` reference or plaintext secret
   in a real host_vars file.
@@ -36,26 +42,30 @@ make test
 - `tests/test_plan.py` resolves `inventory/host_vars/example/main.yml` through
   Ansible (group_vars and filters included) and asserts:
   - the example plan is valid;
-  - the rule count matches `expected_rule_count`;
-  - duplicate descriptions, unknown aliases, out-of-subnet pools, a wrong
-    count and a missing required description are rejected;
-  - the addressing helpers (`to_network`, `ip_address`, `ipv6_pool`,
-    `find_device_by_mac`, `interface_plan_errors`) behave.
+  - the rule count matches `expected_rule_count`, and gated NetBird firewall
+    rules/NAT/unbound forwarders/xproxy exclusions are inactive while disabled;
+  - duplicate descriptions, unknown aliases, out-of-subnet Dnsmasq ranges,
+    mismatched reservation domains, a wrong count and a missing required
+    description are rejected;
+  - overlapping Suricata ruleset sources (ET Open + ET Pro Telemetry) are
+    rejected before deployment, and `tests/test_suricata_duplicate_gate.py`
+    verifies that selected rule files repeating a `GID:SID` fail the role gate;
+  - the addressing helpers (`to_network`, `reverse_zone`, `ip_address`,
+    `ipv6_pool`, `find_device_by_mac`, `interface_plan_errors`) behave.
 - The test is stdlib-only (`unittest`); it needs `ansible-playbook` on the
   path, which `make install` provides.
 
 ## Live preflight
 
-```sh
-make preflight HOST=router-1
-```
+The read-only API preflight runs automatically before every `make deploy` and
+`make dry-run` (`playbooks/preflight.yml`).
 
 Read-only API checks:
 
 - firmware line matches `opnsense_version`;
 - the interface overview is readable;
-- the IDS, resolver, portal, syslog, vnstat and node-exporter service states
-  are reported.
+- the IDS, resolver, portal, syslog, vnstat, node-exporter and Monit service
+  states are reported.
 
 Console-side, run `scripts/console_preflight.sh` as root:
 
@@ -63,7 +73,7 @@ Console-side, run `scripts/console_preflight.sh` as root:
 - `unbound-checkconf /var/unbound/unbound.conf` — resolver syntax;
 - `suricata -T -c /usr/local/etc/suricata/suricata.yaml` — IDS syntax;
 - `pluginctl -c` where applicable;
-- service status for Unbound, Kea, Suricata and the portal.
+- service status for Unbound, Dnsmasq, Suricata and the portal.
 
 ## Acceptance tests
 
@@ -71,11 +81,15 @@ The full checklist is in [RUNBOOK.md](RUNBOOK.md). The minimum gate:
 
 - PPPoE up, IPv6 PD delegated, RA/DHCPv6 working;
 - every VLAN gateway reachable; the inter-VLAN matrix matches;
+- xproxy runtime failover: gateway group selects the WAN backup when the primary
+  is down, Unbound's `forward_first` fallback resolves public names, and Monit
+  raises/notifies the `gateway_alert` check; recovery returns the group to the
+  primary without re-running Ansible;
 - DNS resolution and DNSBL positive/negative on `lan` and `kid`;
 - guest portal redirects, grants access and times out;
 - IDS test signature alerts and EVE reaches Fluent Bit/OpenSearch;
 - NetFlow reaches the collector and Insight shows local traffic;
-- `os-vnstat` shows WAN totals; ntopng (if enabled) shows hosts/VLANs;
+- `Services → VnStat` shows WAN totals; ntopng (if enabled) shows hosts/VLANs;
 - Prometheus scrapes the exporter and Grafana alerts fire;
 - a second full run is idempotent;
 - a configuration backup/restore is verified on the lab VM.
@@ -90,8 +104,9 @@ guards:
 - the port-forward and captive-portal raw calls read the existing entry,
   compare the relevant fields and skip the write when it already matches.
 
-The network/VLAN creation is idempotent by description/tag. The only
-non-idempotent steps are the documented one-shot console bootstrap and the
+The network/VLAN creation and the interface plan are idempotent by
+description/tag and by comparing the assignment, IPv4 and IPv6 fields. The
+only non-idempotent steps are the documented one-shot console bootstrap and the
 first API-key creation, which are not part of the playbook.
 
 ## CI

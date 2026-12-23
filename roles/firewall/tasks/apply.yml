@@ -1,0 +1,521 @@
+---
+- name: Derive the live IPv6 subnets when the network slice did not run
+  ansible.builtin.include_role:
+    name: helpers
+    tasks_from: derive_ipv6
+  when: network_ipv6_subnets_effective is not defined
+
+- name: Read the Suricata service status before enabling divert
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: service
+    command: status
+    action: get
+  register: firewall_ids_status
+  changed_when: false
+  failed_when: false
+  when: firewall_suricata_divert_active | default(false) | bool
+
+- name: Gate divert on the Suricata service state
+  ansible.builtin.set_fact:
+    firewall_suricata_divert_active: >-
+      {{ suricata_divert_enabled | bool and
+         (firewall_ids_status.response.status | default('')) == 'running' }}
+  when: firewall_suricata_divert_active | default(false) | bool
+
+- name: Warn when divert is declared but Suricata is not running
+  ansible.builtin.debug:
+    msg: >-
+      suricata.general.mode is divert but the Suricata service is not running;
+      firewall rules for this run omit divert-to 8000. Run the suricata slice
+      before the firewall slice, or re-run firewall after Suricata starts.
+  when:
+    - suricata_divert_enabled | bool
+    - (firewall_ids_status.response.status | default('')) != 'running'
+
+- name: Ensure the aliases
+  oxlorg.opnsense.alias_multi:
+    aliases: "{{ firewall_aliases }}"
+    multi_control:
+      fail_verify: true
+    reload: false
+  register: firewall_alias_result
+
+- name: Read the live firewall aliases
+  oxlorg.opnsense.list:
+    target: alias
+  register: firewall_live_aliases
+  changed_when: false
+
+- name: Derive stale xproxy exclusion aliases
+  ansible.builtin.set_fact:
+    firewall_stale_xproxy_aliases: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for item in (firewall_live_aliases.data | default([])) -%}
+      {%-   set name = item.name | default('') -%}
+      {%-   if name is match('^XPROXY_EXCLUDE_') and name not in firewall_alias_names -%}
+      {%-     set ns.items = ns.items + [name] -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ ns.items }}
+
+- name: Remove stale xproxy exclusion aliases
+  oxlorg.opnsense.alias:
+    name: "{{ item }}"
+    state: absent
+    reload: false
+  loop: "{{ firewall_stale_xproxy_aliases }}"
+  register: firewall_xproxy_aliases_removed
+
+- name: Apply the aliases before the rules reference them
+  oxlorg.opnsense.reload:
+    target: alias
+  when:
+    - firewall_alias_result.changed or
+      (firewall_xproxy_aliases_removed.results | default([])
+       | selectattr('changed') | list | length > 0)
+
+- name: Ensure the local IPv6 network alias
+  ansible.builtin.include_tasks: v6_alias.yml
+
+- name: Remove firewall rules gated off
+  oxlorg.opnsense.rule:
+    description: "{{ item.description }}"
+    state: absent
+    match_fields:
+      - description
+    reload: false
+  loop: "{{ firewall_inactive_rules }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: firewall_inactive_rules_removed
+
+- name: Remove the default allow LAN rules
+  oxlorg.opnsense.rule:
+    description: "{{ item }}"
+    state: absent
+    match_fields:
+      - description
+    reload: false
+  loop:
+    - Default allow LAN to any rule
+    - Default allow LAN IPv6 to any rule
+  register: firewall_default_lan_rules_removed
+
+- name: Ensure the filter rules
+  oxlorg.opnsense.rule_multi:
+    rules: "{{ firewall_rules_rendered }}"
+    match_fields:
+      - description
+    multi_control:
+      fail_verify: true
+      output_info: false
+    reload: false
+  register: firewall_rule_result
+
+- name: Read the outbound NAT mode
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: source_nat
+    command: get
+    action: get
+  register: firewall_snat_mode_state
+  changed_when: false
+  when: firewall_outbound_nat | length > 0
+
+- name: Ensure the outbound NAT mode is hybrid
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: source_nat
+    command: set
+    action: post
+    data:
+      filter:
+        general:
+          snat_mode: hybrid
+  register: firewall_snat_mode_result
+  when:
+    - firewall_outbound_nat | length > 0
+    - (firewall_snat_mode_state.response.filter.general.snat_mode.hybrid.selected | default(0) | int) != 1
+
+- name: Remove outbound NAT rules gated off
+  oxlorg.opnsense.nat_source:
+    description: "{{ item.description }}"
+    state: absent
+    match_fields:
+      - description
+    reload: false
+  loop: "{{ firewall_inactive_outbound_nat }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: firewall_inactive_nat_removed
+
+- name: Ensure the outbound NAT rules
+  oxlorg.opnsense.nat_source:
+    description: "{{ item.description }}"
+    interface: "{{ item.interface }}"
+    source_net: "{{ item.source_net }}"
+    destination_net: "{{ item.destination_net | default('any') }}"
+    target: "{{ item.target }}"
+    ip_protocol: "{{ item.ipprotocol | default('inet') }}"
+    protocol: "{{ item.protocol | default('any') }}"
+    match_fields:
+      - description
+    reload: true
+  loop: "{{ firewall_outbound_nat }}"
+  loop_control:
+    label: "{{ item.description }}"
+
+- name: Read the existing destination-NAT rules
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: d_nat
+    command: searchRule
+    action: get
+  register: firewall_dnat_existing_data
+  changed_when: false
+
+- name: Ensure the inbound port forwards
+  ansible.builtin.include_tasks: port_forward.yml
+  loop: "{{ firewall_port_forwards }}"
+  loop_control:
+    loop_var: port_forward
+    label: "{{ port_forward.descr }}"
+
+- name: Remove xproxy rules when policy routing is disabled
+  oxlorg.opnsense.rule:
+    description: "{{ item }}"
+    state: absent
+    match_fields:
+      - description
+    reload: false
+  loop:
+    - XPROXY-Bypass-Host
+    - XPROXY-Bypass-QBT
+    - XPROXY-Policy-Route
+    - XPROXY-Bypass-Transit
+  when: >-
+    (not (network_xproxy.enabled | bool)) or
+    (not (firewall_policy_routing.enabled | bool))
+  register: firewall_xproxy_rules_removed
+
+- name: Bypass policy routing for the proxy host's own traffic
+  oxlorg.opnsense.rule:
+    description: XPROXY-Bypass-Host
+    interface: []
+    direction: in
+    action: pass
+    quick: true
+    sequence: 490
+    ip_protocol: inet
+    source_net: XPROXY_HOST
+    destination_net: any
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_xproxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+  register: firewall_xproxy_host_result
+
+- name: Bypass policy routing for the forwarded BT port
+  oxlorg.opnsense.rule:
+    description: XPROXY-Bypass-QBT
+    interface: []
+    direction: in
+    action: pass
+    quick: true
+    sequence: 491
+    ip_protocol: inet
+    source_net: QBT
+    destination_net: any
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_xproxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+  register: firewall_xproxy_qbt_result
+
+- name: Policy-route internet-bound VLAN traffic to xproxy
+  oxlorg.opnsense.rule:
+    description: XPROXY-Policy-Route
+    interface: []
+    direction: in
+    action: pass
+    quick: true
+    sequence: 500
+    ip_protocol: inet
+    protocol: TCP/UDP
+    source_net: XPROXY_SRC_nets
+    destination_invert: true
+    destination_net: XPROXY_EXCLUDE_nets
+    gateway: "{{ network_xproxy.gateway.group }}"
+    divert_to: "{{ suricata_divert_to if firewall_suricata_divert_active | default(suricata_divert_enabled) | bool else omit }}"
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_xproxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+  register: firewall_xproxy_policy_result
+
+- name: Policy-route the internet-bound IPv6 traffic to xproxy
+  oxlorg.opnsense.rule:
+    description: "XPROXY-Policy-Route-v6-{{ item | upper }}"
+    interface:
+      - "{{ network_interfaces[item].interface_id }}"
+    direction: in
+    action: pass
+    quick: true
+    ip_protocol: inet6
+    protocol: TCP/UDP
+    destination_invert: true
+    destination_net: LOCAL_v6nets
+    gateway: "{{ network_xproxy.gateway.group6 }}"
+    divert_to: "{{ suricata_divert_to if firewall_suricata_divert_active | default(suricata_divert_enabled) | bool else omit }}"
+    log: false
+    match_fields:
+      - description
+    reload: false
+  loop: "{{ network_xproxy.policy_routing.sources6 }}"
+  loop_control:
+    label: "{{ item }}"
+  when:
+    - network_xproxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+    - network_ipv6.enabled | bool
+    - network_xproxy.policy_routing.sources6 | length > 0
+  register: firewall_xproxy_policy6_result
+
+- name: Remove IPv6 policy routing when the proxy has no IPv6 path
+  oxlorg.opnsense.rule:
+    description: "XPROXY-Policy-Route-v6-{{ item | upper }}"
+    state: absent
+    match_fields:
+      - description
+    reload: false
+  loop: "{{ network_interfaces.keys() | list }}"
+  loop_control:
+    label: "{{ item }}"
+  when: >-
+    (not (network_xproxy.enabled | bool)) or
+    (not (firewall_policy_routing.enabled | bool)) or
+    (not (network_ipv6.enabled | bool)) or
+    (network_xproxy.policy_routing.sources6 | length == 0)
+  register: firewall_xproxy_policy6_removed
+
+- name: Reject the IPv6 internet path on VLANs the proxy cannot carry
+  oxlorg.opnsense.rule:
+    description: "XPROXY-No-IPv6-{{ item | upper }}"
+    interface:
+      - "{{ network_interfaces[item].interface_id }}"
+    direction: in
+    action: reject
+    quick: true
+    sequence: 1
+    ip_protocol: inet6
+    source_net: "{{ network_interfaces[item].interface_id }}"
+    destination_invert: true
+    destination_net: LOCAL_v6nets
+    log: false
+    match_fields:
+      - description
+    reload: false
+  loop: "{{ firewall_ipv6_reject_vlans }}"
+  loop_control:
+    label: "{{ item }}"
+  when:
+    - network_xproxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+    - network_ipv6.enabled | bool
+  register: firewall_xproxy_no_ipv6_result
+
+- name: Remove the IPv6 internet reject when the proxy carries IPv6
+  oxlorg.opnsense.rule:
+    description: "XPROXY-No-IPv6-{{ item | upper }}"
+    state: absent
+    match_fields:
+      - description
+    reload: false
+  loop: "{{ network_interfaces.keys() | list }}"
+  loop_control:
+    label: "{{ item }}"
+  when: >-
+    (not (network_xproxy.enabled | bool)) or
+    (not (firewall_policy_routing.enabled | bool)) or
+    (not (network_ipv6.enabled | bool)) or
+    (firewall_ipv6_reject_vlans | length == 0)
+  register: firewall_xproxy_no_ipv6_removed
+
+- name: Keep xproxy's own egress on the direct path
+  oxlorg.opnsense.rule:
+    description: XPROXY-Bypass-Transit
+    interface:
+      - "{{ network_xproxy.transit.interface_id }}"
+    direction: in
+    action: pass
+    quick: true
+    ip_protocol: inet
+    source_net: XPROXY_net
+    destination_net: any
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_xproxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+  register: firewall_xproxy_bypass_result
+
+- name: Keep xproxy's own IPv6 egress on the direct path
+  oxlorg.opnsense.rule:
+    description: XPROXY-Bypass-Transit-v6
+    interface:
+      - "{{ network_xproxy.transit.interface_id }}"
+    direction: in
+    action: pass
+    quick: true
+    ip_protocol: inet6
+    source_net: "{{ network_xproxy.transit.interface_id }}"
+    destination_net: any
+    log: false
+    match_fields:
+      - description
+    reload: false
+  when:
+    - network_xproxy.enabled | bool
+    - firewall_policy_routing.enabled | bool
+    - network_ipv6.enabled | bool
+    - network_xproxy.policy_routing.sources6 | length > 0
+  register: firewall_xproxy_bypass6_result
+
+- name: Remove the xproxy IPv6 transit bypass when IPv6 policy routing is inactive
+  oxlorg.opnsense.rule:
+    description: XPROXY-Bypass-Transit-v6
+    state: absent
+    match_fields:
+      - description
+    reload: false
+  when: >-
+    (not (network_xproxy.enabled | bool)) or
+    (not (firewall_policy_routing.enabled | bool)) or
+    (not (network_ipv6.enabled | bool)) or
+    (network_xproxy.policy_routing.sources6 | length == 0)
+  register: firewall_xproxy_bypass6_removed
+
+- name: Require the MaxMind license key for an official MaxMind GeoIP URL
+  ansible.builtin.assert:
+    that:
+      - vault_maxmind_license_key | default('') | length > 0
+    fail_msg: >-
+      firewall.geoip.url uses an official MaxMind URL but
+      vault_maxmind_license_key is empty; set the key or use another URL.
+    quiet: true
+  no_log: true
+  when:
+    - firewall_enabled | bool
+    - firewall_geoip_uses_maxmind | bool
+
+- name: Read the GeoIP source settings
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: alias
+    command: get_geo_ip
+    action: get
+  register: firewall_geoip_state
+  changed_when: false
+  no_log: true
+  when: firewall_enabled | bool
+
+- name: Converge the OPNsense GeoIP source URL
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: alias
+    command: set_geo_ip
+    action: post
+    data:
+      alias:
+        geoip:
+          url: "{{ firewall_geoip_url }}"
+  when:
+    - firewall_enabled | bool
+    - (firewall_geoip_state.response.alias.geoip.url | default('')) != firewall_geoip_url
+  register: firewall_geoip_configured
+  no_log: true
+
+- name: Regenerate the filter configuration after a GeoIP source change
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: alias
+    command: reconfigure
+    action: post
+  when:
+    - firewall_enabled | bool
+    - firewall_geoip_configured.changed | default(false)
+  changed_when: false
+
+- name: Update the GeoIP database when configured or empty
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: alias
+    command: update/geoip
+    action: post
+  when:
+    - firewall_enabled | bool
+    - firewall_geoip_url | length > 0
+    - >-
+      (firewall_geoip_configured.changed | default(false)) or
+      ((firewall_geoip_state.response.alias.geoip.address_count | default(0) | int) == 0)
+  changed_when: true
+
+- name: Apply the filter changes once
+  oxlorg.opnsense.reload:
+    target: rule
+  when: >-
+    (firewall_rule_result | default({'changed': false})).changed or
+    (firewall_default_lan_rules_removed | default({'changed': false})).changed or
+    (firewall_snat_mode_result | default({'changed': false})).changed or
+    (firewall_xproxy_rules_removed | default({'changed': false})).changed or
+    (firewall_xproxy_host_result | default({'changed': false})).changed or
+    (firewall_xproxy_qbt_result | default({'changed': false})).changed or
+    (firewall_xproxy_policy_result | default({'changed': false})).changed or
+    (firewall_xproxy_policy6_result | default({'changed': false})).changed or
+    (firewall_xproxy_policy6_removed | default({'changed': false})).changed or
+    (firewall_xproxy_no_ipv6_result | default({'changed': false})).changed or
+    (firewall_xproxy_no_ipv6_removed | default({'changed': false})).changed or
+    (firewall_xproxy_bypass_result | default({'changed': false})).changed or
+    (firewall_xproxy_bypass6_result | default({'changed': false})).changed or
+    (firewall_xproxy_bypass6_removed | default({'changed': false})).changed or
+    (firewall_inactive_rules_removed | default({'changed': false})).changed or
+    (firewall_inactive_nat_removed | default({'changed': false})).changed
+
+- name: Read the live filter rules
+  oxlorg.opnsense.list:
+    target: rule
+  register: firewall_live_rules
+
+- name: Assert the live rule surface
+  ansible.builtin.assert:
+    that:
+      - firewall_live_rules.data | entry_descriptions | length >= firewall_expected_rule_count
+      - (firewall_required_descriptions | difference(firewall_live_rules.data | entry_descriptions)) | length == 0
+      - "'Default allow LAN to any rule' not in (firewall_live_rules.data | entry_descriptions)"
+      - "'Default allow LAN IPv6 to any rule' not in (firewall_live_rules.data | entry_descriptions)"
+    fail_msg: >-
+      Live rules do not match the declared plan: expected at least
+      {{ firewall_expected_rule_count }} rules and the named exceptions.
+    quiet: true
+
+- name: Report the firewall surface
+  ansible.builtin.debug:
+    msg:
+      - "aliases: {{ firewall_aliases | length }}"
+      - "declared rules: {{ firewall_rule_count }}"
+      - "outbound NAT: {{ firewall_outbound_nat | length }}"
+      - "port forwards: {{ firewall_port_forwards | length }}"
+      - "xproxy policy routing: {{ network_xproxy.enabled | bool and firewall_policy_routing.enabled | bool }}"
+      - "IPv6 without a proxy path (rejected): {{ firewall_ipv6_reject_vlans | join(', ') if firewall_ipv6_reject_vlans else 'none' }}"

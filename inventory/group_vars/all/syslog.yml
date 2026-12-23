@@ -1,0 +1,57 @@
+---
+# Remote syslog to the central receivers. The firewall, Dnsmasq, Unbound and
+# Suricata logs are forwarded over UDP, matching the existing receivers. Keys
+# mirror the OPNsense Syslog plugin XML model (general/destinations).
+
+syslog_defaults:
+  general:
+    enabled: true
+    loglocal: true
+    maxpreserve: 30
+    maxfilesize: ""
+  destinations:
+    destination:
+      - enabled: true
+        transport: udp4
+        program:
+          - filterlog
+          - dnsmasq
+          - unbound
+          - suricata
+        level:
+          - info
+          - notice
+          - warn
+          - err
+          - crit
+          - alert
+          - emerg
+        facility: []
+        hostname: "192.0.2.31"
+        certificate: ""
+        port: 5514
+        rfc5424: false
+        description: Central Fluent Bit receiver
+      - enabled: true
+        transport: udp4
+        program:
+          - suricata
+        level:
+          - info
+          - notice
+          - warn
+          - err
+          - crit
+          - alert
+          - emerg
+        facility: []
+        hostname: "192.0.2.31"
+        certificate: ""
+        port: 5515
+        rfc5424: false
+        description: OpenSearch Suricata EVE receiver
+
+syslog_cfg: "{{ syslog_defaults | combine(syslog | default({}, true), recursive=True) }}"
+syslog_enabled: "{{ syslog_cfg.general.enabled | bool }}"
+syslog_destinations: "{{ syslog_cfg.destinations.destination }}"
+syslog_maxpreserve: "{{ syslog_cfg.general.maxpreserve | int }}"

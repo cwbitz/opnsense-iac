@@ -4,6 +4,7 @@
   connection: local
   gather_facts: false
   vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
     backup_dir: "{{ playbook_dir }}/../backups"
     backup_stamp: "{{ lookup('pipe', 'date +%Y%m%dT%H%M%S') }}"
   tasks:
@@ -15,7 +16,7 @@
 
     - name: Download the encrypted configuration backup
       ansible.builtin.uri:
-        url: "https://{{ ansible_host }}:{{ opnsense_api_port }}/api/core/backup/download"
+        url: "https://{{ ansible_host }}:{{ opnsense_api_port }}/api/core/backup/download/this"
         method: GET
         url_username: "{{ vault_api_key }}"
         url_password: "{{ vault_api_secret }}"

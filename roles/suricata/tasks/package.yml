@@ -1,0 +1,21 @@
+---
+- name: "Suricata | Install ruleset plugin {{ suricata_package }}"
+  oxlorg.opnsense.package:
+    name: "{{ suricata_package }}"
+    action: install
+
+- name: "Suricata | Wait for ruleset plugin {{ suricata_package }}"
+  oxlorg.opnsense.raw:
+    module: core
+    controller: firmware
+    command: info
+    action: get
+  register: suricata_package_info
+  until: >-
+    (suricata_package_info.response.package | default([])
+     | selectattr('name', 'equalto', suricata_package)
+     | selectattr('installed', 'equalto', '1')
+     | list | length) > 0
+  retries: 30
+  delay: 5
+  changed_when: false

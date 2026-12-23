@@ -21,30 +21,40 @@
       ansible.builtin.assert:
         that:
           - (network_cfg | validate_plan(
-               dhcp=dhcp_cfg,
+               dnsmasq=dnsmasq_cfg,
                firewall=firewall_cfg,
                shaper=shaper_cfg,
-               dns=dns_cfg,
-               portal=portal_cfg,
-               ids=ids_cfg,
+               unbound=unbound_cfg,
+               mdns_repeater=mdns_repeater_cfg,
+               captiveportal=captiveportal_cfg,
+               suricata=suricata_cfg,
                flow=flow_cfg,
                ntopng=ntopng_cfg,
-               monitoring=monitoring_cfg,
-               logs=logs_cfg,
-               system=system_cfg)) | length == 0
+               node_exporter=node_exporter_cfg,
+               monit=monit_cfg,
+               syslog=syslog_cfg,
+               system=system_cfg,
+               theme=theme,
+               acme=acme_cfg,
+               netbird=netbird_cfg)) | length == 0
         fail_msg: >-
           {{ network_cfg | validate_plan(
-               dhcp=dhcp_cfg,
+               dnsmasq=dnsmasq_cfg,
                firewall=firewall_cfg,
                shaper=shaper_cfg,
-               dns=dns_cfg,
-               portal=portal_cfg,
-               ids=ids_cfg,
+               unbound=unbound_cfg,
+               mdns_repeater=mdns_repeater_cfg,
+               captiveportal=captiveportal_cfg,
+               suricata=suricata_cfg,
                flow=flow_cfg,
                ntopng=ntopng_cfg,
-               monitoring=monitoring_cfg,
-               logs=logs_cfg,
-               system=system_cfg) | join('\n') }}
+               node_exporter=node_exporter_cfg,
+               monit=monit_cfg,
+               syslog=syslog_cfg,
+               system=system_cfg,
+               theme=theme,
+               acme=acme_cfg,
+               netbird=netbird_cfg) | join('\n') }}
         quiet: true
 
     - name: Report the validated plan
@@ -53,5 +63,5 @@
           - "host: {{ inventory_hostname }}"
           - "firewall rules: {{ firewall_rule_count }} (expected {{ firewall_expected_rule_count }})"
           - "network VLANs: {{ network_vlans | length }}"
-          - "DHCP subnets: {{ dhcp_subnets | length }}"
-          - "DNSBL policies: {{ dns_blocklist_policies | length }}"
+          - "Dnsmasq ranges: {{ dnsmasq_ranges | length }}"
+          - "DNSBL policies: {{ unbound_blocklist_entries | length }}"

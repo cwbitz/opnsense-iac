@@ -1,0 +1,262 @@
+---
+- name: Require the iac SSH key for the GUI settings
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      The GUI, timezone, NTP, resolver and sshd settings are config.xml
+      settings without REST endpoints; set users.iac.ssh.private_key so they
+      can be applied over SSH. The initial SSH server enablement and iac
+      account/key are a console bootstrap step (docs/RUNBOOK.md).
+    quiet: true
+
+- name: Build the iac SSH command prefix for the GUI settings
+  ansible.builtin.set_fact:
+    system_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "{{ 'iac' }}@{{ ansible_host }}"
+
+- name: Ensure the GUI theme matches the knob
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_theme_command] }}"
+  vars:
+    system_theme_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("/usr/local/opnsense/mvc/script/load_phalcon.php");
+      $config = OPNsense\Core\Config::getInstance();
+      $want = $argv[1];
+      $config->lock();
+      $root = $config->object();
+      if ((string)$root->theme === $want) {
+          $config->unlock();
+          echo "unchanged";
+          exit(0);
+      }
+      if (isset($root->theme)) {
+          $root->theme = $want;
+      } else {
+          $root->addChild("theme", $want);
+      }
+      $config->save();
+      $config->unlock();
+      echo "changed";
+      ' '{{ system_theme }}'
+  register: system_theme_result
+  changed_when: system_theme_result.stdout | trim == 'changed'
+  delegate_to: localhost
+
+- name: Ensure the GUI language matches the knob
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_language_command] }}"
+  vars:
+    system_language_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("/usr/local/opnsense/mvc/script/load_phalcon.php");
+      $config = OPNsense\Core\Config::getInstance();
+      $want = $argv[1];
+      $config->lock();
+      $root = $config->object();
+      if ((string)$root->system->language === $want) {
+          $config->unlock();
+          echo "unchanged";
+          exit(0);
+      }
+      if (isset($root->system->language)) {
+          $root->system->language = $want;
+      } else {
+          $root->system->addChild("language", $want);
+      }
+      $config->save();
+      $config->unlock();
+      echo "changed";
+      ' '{{ system_language }}'
+  register: system_language_result
+  changed_when: system_language_result.stdout | trim == "changed"
+  delegate_to: localhost
+
+- name: Ensure the GUI session timeout matches the knob
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_session_timeout_command] }}"
+  vars:
+    system_session_timeout_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("/usr/local/opnsense/mvc/script/load_phalcon.php");
+      $config = OPNsense\Core\Config::getInstance();
+      $want = (string)$argv[1];
+      $config->lock();
+      $root = $config->object();
+      if (!isset($root->system->webgui)) {
+          $root->system->addChild("webgui");
+      }
+      $webgui = $root->system->webgui;
+      if ((string)$webgui->session_timeout === $want) {
+          $config->unlock();
+          echo "unchanged";
+          exit(0);
+      }
+      if (isset($webgui->session_timeout)) {
+          $webgui->session_timeout = $want;
+      } else {
+          $webgui->addChild("session_timeout", $want);
+      }
+      $config->save();
+      $config->unlock();
+      echo "changed";
+      ' '{{ system_webgui.session_timeout | int }}'
+  register: system_session_timeout_result
+  changed_when: system_session_timeout_result.stdout | trim == "changed"
+  delegate_to: localhost
+
+- name: Ensure the system hostname and domain match the knobs
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_identity_command] }}"
+  vars:
+    system_identity_command: >-
+      sudo -n /usr/local/bin/php -r '
+      require_once("/usr/local/opnsense/mvc/script/load_phalcon.php");
+      $config = OPNsense\Core\Config::getInstance();
+      $want_host = (string)$argv[1];
+      $want_domain = (string)$argv[2];
+      $config->lock();
+      $root = $config->object();
+      $changed = false;
+      if ((string)$root->system->hostname !== $want_host) {
+          $root->system->hostname = $want_host;
+          $changed = true;
+      }
+      if ((string)$root->system->domain !== $want_domain) {
+          $root->system->domain = $want_domain;
+          $changed = true;
+      }
+      if (!$changed) {
+          $config->unlock();
+          echo "unchanged";
+          exit(0);
+      }
+      $config->save();
+      $config->unlock();
+      echo "changed";
+      ' '{{ system_hostname }}' '{{ system_domain }}'
+  register: system_identity_result
+  changed_when: system_identity_result.stdout | trim == "changed"
+  delegate_to: localhost
+
+- name: Restart the hostname service after an identity change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'service', 'restart', 'hostname'] }}"
+  when: system_identity_result.changed | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Refresh the WebGui template after a session timeout change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'template', 'reload', 'OPNsense/WebGui'] }}"
+  when: system_session_timeout_result.changed | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Apply the system timezone, NTP, resolver and sshd settings
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + [system_settings_remote] }}"
+  vars:
+    system_settings_script_b64: "{{ lookup('ansible.builtin.file', role_path ~ '/files/apply_system.php') | b64encode }}"
+    system_settings_payload_b64: >-
+      {{ {
+        'timezone': system_timezone,
+        'ntp_servers': system_ntp_servers,
+        'dns_servers': system_dns_servers,
+        'prefer_ipv4': system_cfg.prefer_ipv4 | default(false) | bool,
+        'ssh_enabled': system_ssh.enabled | bool,
+        'sshd_port': system_ssh.port | int,
+        'permit_root_login': system_ssh.permitrootlogin,
+        'password_authentication': system_ssh.passwordauth | bool,
+        'kbd_interactive_authentication': system_ssh.kbdinteractive | bool,
+        'webgui_protocol': system_webgui.protocol,
+        'webgui_disablehttpredirect': system_webgui.disablehttpredirect | default(false) | bool
+      } | to_json | b64encode }}
+    system_settings_remote: >-
+      sudo -n sh -c "echo '{{ system_settings_script_b64 }}' | openssl base64 -d -A
+      | /usr/local/bin/php -- '{{ system_settings_payload_b64 }}'"
+  register: system_settings_result
+  changed_when: ((system_settings_result.stdout | default('{}', true)) | from_json).changed | default(false) | bool
+  delegate_to: localhost
+
+- name: Record the applied system setting changes
+  ansible.builtin.set_fact:
+    system_settings_changes: "{{ (system_settings_result.stdout | default('{}', true)) | from_json }}"
+
+- name: Restart the timezone service after a timezone change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'service', 'restart', 'timezone'] }}"
+  when: system_settings_changes.timezone | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Restart ntpd after an NTP server change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'service', 'restart', 'ntpd'] }}"
+  when: system_settings_changes.ntp | default(false)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Reload the system resolver after a DNS server or IPv4 preference change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'dns', 'reload'] }}"
+  when: >-
+    (system_settings_changes.dns | default(false) | bool) or
+    (system_settings_changes.prefer_ipv4 | default(false) | bool)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Restart OpenSSH after an sshd setting change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'service', 'restart', 'openssh'] }}"
+  when: >-
+    (system_settings_changes.ssh_config | default(false) | bool) or
+    (system_settings_changes.sshd_dropin | default(false) | bool)
+  changed_when: true
+  delegate_to: localhost
+
+- name: Restart the web GUI after a transport setting change
+  ansible.builtin.command:
+    argv: "{{ system_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'webgui', 'restart'] }}"
+  when: system_settings_changes.webgui_config | default(false) | bool
+  changed_when: true
+  delegate_to: localhost
+
+- name: Wait for the web GUI after a transport change
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host }}"
+    port: >-
+      {{ system_webgui.port
+         if system_webgui.port | default('') | string | length > 0
+         else (443 if system_webgui.protocol == 'https' else 80) }}
+    delay: 2
+    timeout: 60
+  when: system_settings_changes.webgui_config | default(false) | bool
+  delegate_to: localhost
+
+- name: Report the system surface
+  ansible.builtin.debug:
+    msg:
+      - "timezone={{ system_timezone }} ntp={{ system_ntp_servers | join(',') }} resolvers={{ system_dns_servers | join(',') }}"
+      - >-
+        ssh enabled={{ system_ssh.enabled }} port={{ system_ssh.port }}
+        permitrootlogin={{ system_ssh.permitrootlogin }}
+        passwordauth={{ system_ssh.passwordauth }}
+        kbdinteractive={{ system_ssh.kbdinteractive }}
+      - >-
+        hostname={{ system_hostname }} domain={{ system_domain }}
+        prefer_ipv4={{ system_cfg.prefer_ipv4 | default(false) | bool }} webgui
+        protocol={{ system_webgui.protocol }}
+        disablehttpredirect={{ system_webgui.disablehttpredirect | default(false) | bool }}
+        theme={{ system_theme }} language={{ system_language }}
+        session_timeout={{ system_webgui.session_timeout }}m (applied over SSH)

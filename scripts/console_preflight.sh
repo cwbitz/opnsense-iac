@@ -4,7 +4,7 @@
 set -eu
 
 echo "== firmware"
-configctl firmware version || true
+opnsense-version || true
 
 echo "== interface assignments"
 ifconfig -l
@@ -18,7 +18,7 @@ fi
 
 echo "== unbound syntax"
 if command -v unbound-checkconf >/dev/null 2>&1; then
-    unbound-checkconf /var/unbound/unbound.conf
+    (cd /var/unbound && unbound-checkconf /var/unbound/unbound.conf)
 fi
 
 echo "== suricata syntax"
@@ -32,6 +32,6 @@ if command -v pluginctl >/dev/null 2>&1; then
 fi
 
 echo "== service state"
-for service in unbound kea dhcpd suricata captiveportal; do
+for service in unbound dnsmasq ids captiveportal; do
     configctl "${service}" status 2>/dev/null || true
 done

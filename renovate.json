@@ -1,0 +1,66 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard",
+    ":semanticCommits"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "osvVulnerabilityAlerts": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Control-node toolchain pins in .tool-versions (asdf/mise single source of truth); python is handled by the built-in asdf manager",
+      "managerFilePatterns": [
+        "/(^|/)\\.tool-versions$/"
+      ],
+      "matchStrings": [
+        "ansible-core (?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "packageNameTemplate": "ansible/ansible"
+    },
+    {
+      "customType": "regex",
+      "description": "lint tools pinned through mise's pipx backend in .tool-versions",
+      "managerFilePatterns": [
+        "/(^|/)\\.tool-versions$/"
+      ],
+      "matchStrings": [
+        "pipx:(?<depName>\\S+) (?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "pypi"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Toolchain / CI dependencies (mise, asdf, Galaxy, GitHub Actions): manual review, never automerge",
+      "matchManagers": [
+        "mise",
+        "asdf",
+        "ansible-galaxy",
+        "github-actions"
+      ],
+      "automerge": false,
+      "addLabels": [
+        "review-required"
+      ]
+    },
+    {
+      "description": "lint tools (PyPI, via mise's pipx backend): manual review, never automerge",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchPackageNames": [
+        "ansible-lint",
+        "yamllint"
+      ],
+      "automerge": false,
+      "addLabels": [
+        "review-required"
+      ]
+    }
+  ]
+}

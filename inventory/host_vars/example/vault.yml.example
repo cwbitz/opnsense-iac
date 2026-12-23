@@ -17,15 +17,46 @@ vault_pppoe_username: ""
 vault_pppoe_password: ""
 
 # --- Console / recovery accounts ---------------------------------------------
-# Break-glass only; SSH password authentication stays disabled.
-vault_root_password: ""
-vault_admin_password: ""
+# Root OS/PAM password used by the console and su. SSH password
+# authentication stays disabled; the console bootstrap needs shell access
+# before the first deploy.
+vault_user_root_pam_password: ""
+
+# --- Managed identities ------------------------------------------------------
+# GUI and PAM are separate stores: the GUI password is the OPNsense login, the
+# PAM password is the OS account used by su/sudo.
+vault_user_admin_gui_password: ""
+vault_user_admin_pam_password: ""
+vault_user_iac_pam_password: ""
+
+# --- ACME DNS-01 credentials (optional) --------------------------------------
+# Used when acme.enabled is true. The acme role maps these generic fields onto
+# the selected DNS provider's API fields; see docs/services.md.
+vault_acme_dns_api_key: ""
+vault_acme_dns_api_secret: ""
+vault_acme_dns_api_email: ""
+vault_acme_dns_api_account_id: ""
 
 # --- Suricata rulesets (optional) --------------------------------------------
-# Oinkcode for the Snort VRT ruleset loaded by Suricata's Snort-compatibility
-# parser. Leave empty to use the free ET Open ruleset only.
-vault_snort_vrt_oinkcode: ""
-vault_et_pro_oinkcode: ""
+# OPNsense's Suricata ruleset metadata uses `snort_vrt.oinkcode` for Snort VRT
+# and `etpro.oinkcode` for commercial ET Pro. The free ET Pro Telemetry
+# Edition uses a separate `et_telemetry.token` from the OPNsense shop.
+# Leave them empty to use the free ET Open ruleset only.
+vault_suricata_snort_vrt_oinkcode: ""
+vault_suricata_etpro_telemetry_token: ""
+vault_suricata_etpro_oinkcode: ""
 
 # --- Optional ntopng web login -----------------------------------------------
 vault_ntopng_admin_password: ""
+
+# --- NetBird client enrollment -----------------------------------------------
+# Home-router setup key created by netbird-management-iac; the plugin clears it
+# after this firewall registers as a peer.
+vault_netbird_setup_key: ""
+
+
+# MaxMind GeoLite2 license key (used only when ntopng.geoip or firewall.geoip.url uses an official MaxMind URL)
+vault_maxmind_license_key: ""
+
+# ntfy administrator password for ntopng alert delivery
+vault_ntfy_admin_password: ""

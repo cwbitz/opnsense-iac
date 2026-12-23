@@ -1,0 +1,8 @@
+---
+- name: Converge the enabled resolver
+  ansible.builtin.import_tasks: apply.yml
+  when: unbound_enabled | bool
+
+- name: Converge the disabled resolver slice off
+  ansible.builtin.import_tasks: cleanup.yml
+  when: not unbound_enabled | bool

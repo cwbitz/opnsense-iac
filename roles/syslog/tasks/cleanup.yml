@@ -1,0 +1,74 @@
+---
+- name: Read the current syslog general settings for cleanup
+  oxlorg.opnsense.raw:
+    module: syslog
+    controller: settings
+    command: get
+    action: get
+  register: syslog_cleanup_settings
+  changed_when: false
+
+- name: Disable the syslog plugin setting
+  oxlorg.opnsense.raw:
+    module: syslog
+    controller: settings
+    command: set
+    action: post
+    data:
+      syslog:
+        general:
+          enabled: "0"
+  when: (syslog_cleanup_settings.response.syslog.general.enabled | default('0') | string) != '0'
+  changed_when: true
+  register: syslog_cleanup_disabled
+
+- name: Read the live syslog destinations for cleanup
+  oxlorg.opnsense.list:
+    target: syslog
+  register: syslog_cleanup_live
+  changed_when: false
+
+- name: Remove the syslog destinations
+  oxlorg.opnsense.syslog:
+    target: "{{ item.target }}"
+    port: "{{ item.port | default(514) | int }}"
+    transport: "{{ item.transport | default('udp4') }}"
+    certificate: "{{ item.certificate | default('') }}"
+    description: "{{ item.description | default('') }}"
+    state: absent
+    match_fields:
+      - target
+      - port
+      - description
+    reload: false
+  loop: "{{ syslog_cleanup_live.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description | default(item.target) }}"
+  register: syslog_cleanup_destinations
+
+- name: Read the syslog service status before stopping it
+  oxlorg.opnsense.raw:
+    module: syslog
+    controller: service
+    command: status
+    action: get
+  register: syslog_cleanup_status
+  changed_when: false
+  failed_when: false
+
+- name: Stop the disabled syslog service and regenerate its configuration
+  oxlorg.opnsense.raw:
+    module: syslog
+    controller: service
+    command: reconfigure
+    action: post
+  when: >-
+    (syslog_cleanup_disabled.changed | default(false)) or
+    (syslog_cleanup_destinations.results | default([])
+     | selectattr('changed') | list | length > 0) or
+    ((syslog_cleanup_status.response.status | default('')) != 'disabled')
+  changed_when: true
+
+- name: Report the disabled log surface
+  ansible.builtin.debug:
+    msg: "syslog: disabled (syslog-ng retained)"

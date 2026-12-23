@@ -6,6 +6,33 @@
 - name: Validate the operator knob set
   import_playbook: validate_knobs.yml
 
+- name: Update firmware before the API convergence
+  hosts: opnsense
+  connection: ssh
+  gather_facts: false
+  vars:
+    ansible_user: "iac"
+    ansible_ssh_private_key_file: "{{ users.iac.ssh.private_key }}"
+    ansible_become: true
+    ansible_become_method: sudo
+    ansible_become_flags: -n
+  roles:
+    - role: firmware
+      tags: [firmware, always]
+
+- name: Ensure the SSH-managed system transport settings
+  hosts: opnsense
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+    - name: Apply the system transport settings over SSH
+      ansible.builtin.import_role:
+        name: system
+        tasks_from: transport.yml
+      tags: [system, always]
+
 - name: Preflight the API read-only
   import_playbook: preflight.yml
 
@@ -13,6 +40,8 @@
   hosts: opnsense
   connection: local
   gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   module_defaults:
     group/oxlorg.opnsense.all:
       firewall: "{{ ansible_host }}"
@@ -22,6 +51,7 @@
       ssl_verify: "{{ opnsense_api_ssl_verify }}"
       ssl_ca_file: "{{ opnsense_api_ssl_ca_file | default(omit, true) }}"
       api_retries: "{{ opnsense_api_retries }}"
+      api_timeout: 60
   roles:
     - role: helpers
       tags: [helpers, always]
@@ -29,25 +59,35 @@
       tags: [secrets, always]
     - role: system
       tags: [system]
+    - role: os
+      tags: [os]
     - role: network
       tags: [network]
-    - role: dhcp
-      tags: [dhcp]
-    - role: dns
-      tags: [dns]
+    - role: dnsmasq
+      tags: [dnsmasq]
+    - role: unbound
+      tags: [unbound]
+    - role: mdns_repeater
+      tags: [mdns_repeater]
+    - role: netbird
+      tags: [netbird]
+    - role: suricata
+      tags: [suricata]
     - role: firewall
       tags: [firewall]
     - role: shaper
       tags: [shaper]
-    - role: portal
-      tags: [portal]
-    - role: ids
-      tags: [ids]
+    - role: acme
+      tags: [acme]
+    - role: captiveportal
+      tags: [captiveportal]
     - role: flow
       tags: [flow]
-    - role: monitoring
-      tags: [monitoring]
-    - role: logs
-      tags: [logs]
+    - role: node_exporter
+      tags: [node_exporter]
+    - role: syslog
+      tags: [syslog]
     - role: ntopng
       tags: [ntopng]
+    - role: monit
+      tags: [monit]

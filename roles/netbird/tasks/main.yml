@@ -1,0 +1,274 @@
+---
+- name: Require the iac SSH key for the NetBird interface cleanup and assignment
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      Managing the wt0/opt9 interface assignment and NetBird runtime state
+      needs SSH access as iac; set users.iac.ssh.private_key.
+    quiet: true
+
+- name: Build the iac SSH command prefix for the NetBird interface
+  ansible.builtin.set_fact:
+    netbird_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "{{ 'iac' }}@{{ ansible_host }}"
+
+- name: Converge the disabled NetBird state off
+  ansible.builtin.include_tasks: cleanup.yml
+  when: not netbird_enabled | bool
+
+- name: Install the NetBird plugin
+  oxlorg.opnsense.package:
+    name: os-netbird
+    action: install
+  when: netbird_enabled | bool
+
+- name: Read the current NetBird settings
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: settings
+    command: get
+    action: get
+  register: netbird_settings_state
+  changed_when: false
+  until: netbird_settings_state is succeeded
+  retries: 30
+  delay: 5
+  when: netbird_enabled | bool
+
+- name: Derive the current NetBird settings
+  ansible.builtin.set_fact:
+    netbird_settings_current: >-
+      {%- set s = netbird_settings_state.response.settings | default({}) -%}
+      {%- set levels = namespace(value='') -%}
+      {%- for key, entry in (s.syslog.logLevel | default({})).items() -%}
+      {%-   if entry is mapping and (entry.selected | default(0) | int) == 1 -%}
+      {%-     set levels.value = key -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ {
+        'general': {
+          'enable': s.general.enable | default('0') | string,
+          'wireguardPort': s.general.wireguardPort | default('51820') | string,
+          'ipmapping': s.general.ipmapping | default('') | string
+        },
+        'firewall': {
+          'allowConfig': s.firewall.allowConfig | default('0') | string,
+          'blockInboundConnection': s.firewall.blockInboundConnection | default('0') | string
+        },
+        'ssh': {
+          'enable': s.ssh.enable | default('0') | string,
+          'enableRoot': s.ssh.enableRoot | default('0') | string,
+          'enableSFTP': s.ssh.enableSFTP | default('0') | string,
+          'enableLocalPortForwarding': s.ssh.enableLocalPortForwarding | default('0') | string,
+          'enableRemotePortForwarding': s.ssh.enableRemotePortForwarding | default('0') | string,
+          'enableAuth': s.ssh.enableAuth | default('1') | string
+        },
+        'dns': {
+          'enable': s.dns.enable | default('0') | string
+        },
+        'routing': {
+          'accessLan': s.routing.accessLan | default('0') | string,
+          'acceptClientRoutes': s.routing.acceptClientRoutes | default('0') | string,
+          'acceptServerRoutes': s.routing.acceptServerRoutes | default('0') | string
+        },
+        'postquantum': {
+          'enableRosenpass': s.postquantum.enableRosenpass | default('0') | string,
+          'rosenpassPermissive': s.postquantum.rosenpassPermissive | default('0') | string
+        },
+        'syslog': {
+          'logLevel': levels.value
+        }
+      } }}
+  when: netbird_enabled | bool
+
+- name: Configure the NetBird settings
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: settings
+    command: set
+    action: post
+    data:
+      settings: "{{ netbird_settings_desired }}"
+  when:
+    - netbird_enabled | bool
+    - netbird_settings_current != netbird_settings_desired
+  register: netbird_settings_set
+
+- name: Read the NetBird service status
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: service
+    command: status
+    action: get
+  register: netbird_service_state
+  changed_when: false
+  when: netbird_enabled | bool
+
+- name: Reconfigure NetBird after a setting change
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: service
+    command: reconfigure
+    action: post
+  when:
+    - netbird_enabled | bool
+    - netbird_settings_set.changed | default(false)
+  changed_when: false
+
+- name: Start NetBird when enabled but not running
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: service
+    command: start
+    action: post
+  register: netbird_service_start
+  when:
+    - netbird_enabled | bool
+    - (netbird_service_state.response.status | default('')) != 'running'
+  changed_when: true
+
+- name: Read the NetBird authentication settings
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: authentication
+    command: get
+    action: get
+  register: netbird_auth_state
+  changed_when: false
+  when: netbird_enabled | bool
+
+- name: Read the NetBird connection status
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: status
+    command: status
+    action: get
+  register: netbird_status_state
+  changed_when: false
+  failed_when: false
+  when: netbird_enabled | bool
+
+- name: Derive whether NetBird needs authentication
+  ansible.builtin.set_fact:
+    netbird_current_management_url: >-
+      {{ netbird_auth_state.response.authentication.managementUrl | default('') }}
+    netbird_connected: >-
+      {{ (netbird_status_state.response is mapping) and
+         (((netbird_status_state.response.management | default({})).connected | default(false)) | bool) }}
+  when: netbird_enabled | bool
+
+- name: Require a setup key when NetBird must connect
+  ansible.builtin.assert:
+    that:
+      - netbird_setup_key | default('') | length > 0
+    fail_msg: >-
+      NetBird is enabled but not connected and vault_netbird_setup_key is empty.
+      Store the home-router setup key in the encrypted host vault.
+    quiet: true
+  when:
+    - netbird_enabled | bool
+    - (not netbird_connected | bool) or (netbird_current_management_url != netbird_management_url)
+  no_log: true
+
+- name: Configure the NetBird authentication
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: authentication
+    command: set
+    action: post
+    data:
+      authentication:
+        managementUrl: "{{ netbird_management_url }}"
+        setupKey: "{{ netbird_setup_key }}"
+  when:
+    - netbird_enabled | bool
+    - (not netbird_connected | bool) or (netbird_current_management_url != netbird_management_url)
+  register: netbird_auth_set
+  no_log: true
+
+- name: Connect NetBird
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: authentication
+    command: up
+    action: post
+  when:
+    - netbird_enabled | bool
+    - (not netbird_connected | bool) or (netbird_current_management_url != netbird_management_url)
+  register: netbird_up_result
+  no_log: true
+
+- name: Wait for the NetBird peer to connect
+  oxlorg.opnsense.raw:
+    module: netbird
+    controller: status
+    command: status
+    action: get
+  register: netbird_status_probe
+  changed_when: false
+  until: >-
+    (netbird_status_probe.response is mapping) and
+    ((((netbird_status_probe.response | default({})).management | default({})).connected | default(false)) | bool)
+  retries: 36
+  delay: 5
+  when:
+    - netbird_enabled | bool
+    - (not netbird_connected | bool) or (netbird_current_management_url != netbird_management_url)
+
+- name: Record the final NetBird status payload
+  ansible.builtin.set_fact:
+    netbird_status_final: "{{ netbird_status_probe.response | default(netbird_status_state.response) }}"
+  when: netbird_enabled | bool
+
+- name: Record the final NetBird connection state
+  ansible.builtin.set_fact:
+    netbird_connected_final: >-
+      {{ (netbird_status_final is mapping) and
+         ((((netbird_status_final | default({})).management | default({})).connected | default(false)) | bool) }}
+  when: netbird_enabled | bool
+
+- name: Ensure the NetBird interface is assigned to opt9
+  ansible.builtin.command:
+    argv: "{{ netbird_ssh_prefix + [netbird_interface_remote] }}"
+  vars:
+    netbird_interface_script_b64: "{{ lookup('ansible.builtin.file', role_path ~ '/files/apply_netbird_interface.php') | b64encode }}"
+    netbird_interface_remote: >-
+      sudo -n sh -c "echo '{{ netbird_interface_script_b64 }}' | openssl base64 -d -A
+      | /usr/local/bin/php"
+  register: netbird_interface_result
+  changed_when: ((netbird_interface_result.stdout | default('{}', true)) | from_json).changed | default(false) | bool
+  when:
+    - netbird_enabled | bool
+    - netbird_connected_final | default(false) | bool
+  delegate_to: localhost
+
+- name: Reconfigure the NetBird interface after an assignment change
+  ansible.builtin.command:
+    argv: "{{ netbird_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'interface', 'reconfigure', 'opt9'] }}"
+  when:
+    - netbird_enabled | bool
+    - netbird_interface_result.changed | default(false) | bool
+  changed_when: true
+  delegate_to: localhost
+
+- name: Report the NetBird surface
+  ansible.builtin.debug:
+    msg:
+      - "management: {{ netbird_management_url }}"
+      - "connected: {{ netbird_connected_final | default(false) | bool }}"
+      - >-
+        traffic handling: netbird firewall={{ netbird_cfg.settings.firewall.allowConfig }}
+        routing={{ netbird_cfg.settings.routing.acceptServerRoutes }}
+        accessLan={{ netbird_cfg.settings.routing.accessLan }}
+      - "host DNS management: {{ netbird_cfg.settings.dns.enable }}"
+  when: netbird_enabled | bool

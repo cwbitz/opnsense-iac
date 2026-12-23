@@ -1,67 +1,215 @@
 ---
 # Minimal placeholder template. `make prep` copies it to a real host; replace
 # every value with the site plan. Addresses are TEST-NET/benchmark placeholders.
-opnsense_version: "26.7.11"
+opnsense_version: 26.7.11
 opnsense_api_ssl_verify: true
+theme: opnsense-dark
 is_test_host: true
-
 users:
   root:
-    gui:
-      login: false
-    api:
-      access: false
     ssh:
-      public_key: ""
-      private_key: ""
+      public_key: ''
   iac:
-    gui:
+    webgui:
       login: false
-    api:
-      access: true
     ssh:
-      public_key: ""
-      private_key: ""
+      public_key: ''
+      private_key: ''
   admin:
     create: false
     name: operator
-    gui:
+    webgui:
       login: true
       privileges:
         - page-all
-    api:
-      access: false
     ssh:
-      public_key: ""
-
+      public_key: ''
 system:
-  hostname: router
+  hostname: router-1
   domain: internal
   timezone: Asia/Shanghai
-  ntp_servers:
-    - 192.0.2.123
-  dns_servers:
+  language: en_US
+  timeservers: 192.0.2.123
+  dnsserver:
     - 127.0.0.1
+  prefer_ipv4: false
   ssh:
+    enabled: true
     port: 22
-    permit_root_login: false
-    password_authentication: false
-    key_only: true
+    permitrootlogin: false
+    passwordauth: false
+    kbdinteractive: false
   webgui:
     protocol: https
-    port: 443
-  backup:
-    enabled: true
-    keep: 30
-  ssh_guard:
-    require_key_before_disable: true
+    disablehttpredirect: false
+    session_timeout: 15
+    dashboard:
+      widgets:
+        - id: systeminformation
+          x: 0
+          y: 0
+          w: 2
+          h: 467
+          minW: 2
+        - id: memory
+          x: 2
+          y: 0
+          w: 1
+          h: 114
+          minW: 1
+        - id: disk
+          x: 3
+          y: 0
+          w: 1
+          h: 114
+          minW: 1
+        - id: interfacestatistics
+          x: 4
+          y: 0
+          w: 4
+          h: 289
+          minW: 2
+        - id: firewall
+          x: 8
+          y: 629
+          w: 4
+          h: 289
+          minW: 2
+          widget:
+            colorscheme: contrast
+        - id: cpu
+          x: 2
+          y: 228
+          w: 2
+          h: 377
+          minW: 2
+          widget:
+            graphs:
+              - total
+              - intr
+              - user
+              - sys
+        - id: gateways
+          x: 2
+          y: 724
+          w: 2
+          h: 422
+          minW: 2
+          sizeToContent: 650
+        - id: interfaces
+          x: 4
+          y: 289
+          w: 4
+          h: 728
+          minW: 2
+          sizeToContent: 733
+        - id: traffic
+          x: 8
+          y: 0
+          w: 4
+          h: 445
+          minW: 2
+          widget:
+            interfaces:
+              - lan
+              - wan
+        - id: vnstat
+          x: 8
+          y: 445
+          w: 4
+          h: 184
+          minW: 2
+          sizeToContent: 1000
+          widget:
+            excluded_interfaces: []
+            refresh_interval: '300'
+            show_avg_rate: 'no'
+        - id: services
+          x: 0
+          y: 467
+          w: 2
+          h: 783
+          minW: 2
+          sizeToContent: 934
+        - id: firewallstates
+          x: 8
+          y: 918
+          w: 2
+          h: 172
+          minW: 1
+        - id: announcements
+          x: 9
+          y: 1122
+          w: 3
+          h: 1063
+          minW: 2
+          sizeToContent: 1123
+        - id: certificates
+          x: 6
+          y: 1017
+          w: 2
+          h: 236
+          minW: 2
+          sizeToContent: 650
+          widget:
+            hiddenItems: []
+        - id: kealeases
+          x: 10
+          y: 918
+          w: 2
+          h: 204
+          minW: 2
+          sizeToContent: 650
+          widget:
+            leasesToShow: '2'
+        - id: livelog
+          x: 0
+          y: 1253
+          w: 9
+          h: 999
+          minW: 2
+          sizeToContent: 1169
+          widget:
+            lineCount: '25'
+            searchFilter: ''
+            severity: Notice
+            source: system
+        - id: mbuf
+          x: 2
+          y: 114
+          w: 1
+          h: 114
+          minW: 1
+        - id: monit
+          x: 2
+          y: 1146
+          w: 2
+          h: 102
+          minW: 2
+        - id: swap
+          x: 3
+          y: 114
+          w: 1
+          h: 114
+          minW: 1
+        - id: etpro_telemetry
+          x: 4
+          y: 1017
+          w: 2
+          h: 203
+          minW: 2
+        - id: thermalsensors
+          x: 2
+          y: 605
+          w: 2
+          h: 119
+          minW: 2
   pkg:
     ip_version: 4
   firmware:
     auto_update: false
     reboot: true
   tunables: {}
-
 network:
   enabled: true
   wan:
@@ -70,12 +218,12 @@ network:
     mtu: 1492
     mss: 1452
     ipv6: true
-    pd_prefix_length: 62
+    pd_len: 60
   devices:
-    wan_mac: "02:00:00:00:00:01"
-    trunk_mac: "02:00:00:00:00:02"
-    wan_device: ""
-    trunk_device: ""
+    wan_mac: 02:00:00:00:00:01
+    trunk_mac: 02:00:00:00:00:02
+    wan_device: ''
+    trunk_device: ''
   interfaces:
     lan:
       vlan: 10
@@ -84,12 +232,14 @@ network:
       interface_id: lan
       enabled: true
       ipv6: true
+      track6_prefix_id: 0
     kid:
       vlan: 20
       ipv4: 198.51.100.1/24
       interface_id: opt1
       enabled: true
       ipv6: true
+      track6_prefix_id: 1
     guest:
       vlan: 30
       ipv4: 203.0.113.1/24
@@ -101,23 +251,24 @@ network:
       ipv4: 198.18.254.1/24
       interface_id: opt7
       enabled: true
-      ipv6: true
+      ipv6: false
   ipv6:
     enabled: true
     ra: true
-    dhcpv6: true
   xproxy:
     enabled: true
     transit:
-      vlan: 254
-      ipv4: 198.18.254.1/24
       ipv6: 2001:db8:254::1/64
       interface_id: opt7
       peer_address: 198.18.254.2
       peer_address6: 2001:db8:254::2
     gateway:
-      name: xproxy
-      name6: xproxy_v6
+      name: XPROXY
+      name6: XPROXY_V6
+      group: XPROXY_FAILOVER
+      group6: XPROXY_V6_FAILOVER
+      backup: WAN_PPPOE
+      backup6: WAN_DHCP6
       monitor: true
       monitor_ip: 198.18.254.2
       monitor_ip6: 2001:db8:254::2
@@ -131,204 +282,477 @@ network:
         - kid
         - guest
         - xproxy
+        - 198.19.0.0/16
   checks:
     require_wan: true
     require_ipv6: true
     require_addresses: true
-
-dhcp:
-  enabled: true
-  backend: kea
-  socket_type: raw
-  fw_rules: false
-  lease_lifetime: 4000
-  vlans:
-    - lan
-    - kid
-    - guest
-  domain: internal
-  domain_search:
-    - internal
-  dns_servers: []
-  ntp_servers: []
-  pools:
-    lan:
-      start: 192.0.2.100
-      end: 192.0.2.200
-    kid:
-      start: 198.51.100.100
-      end: 198.51.100.200
-    guest:
-      start: 203.0.113.100
-      end: 203.0.113.200
-  reservations: []
-  ipv6:
-    enabled: false
-    pool_offset: 1000
-    pool_size: 1000
-
+dnsmasq:
+  enable: true
+  port: 53053
+  strictbind: false
+  dnssec: false
+  no_hosts: false
+  log_queries: false
+  strict_order: false
+  domain_needed: false
+  no_resolv: true
+  no_private_reverse: true
+  add_mac: ''
+  add_subnet: false
+  strip_subnet: false
+  dhcp:
+    fqdn: true
+    domain: internal
+    local: true
+    authoritative: true
+    default_fw_rules: false
+    enable_ra: false
+    host_ping: false
+  dhcp_ranges:
+    - description: DHCP lan
+      interface: lan
+      start_addr: 192.0.2.100
+      end_addr: 192.0.2.200
+      lease_time: 4000
+      domain_type: range
+      domain: lan.internal
+    - description: DHCP kid
+      interface: opt1
+      start_addr: 198.51.100.100
+      end_addr: 198.51.100.200
+      lease_time: 4000
+      domain_type: range
+      domain: kid.internal
+    - description: DHCP guest
+      interface: opt2
+      start_addr: 203.0.113.100
+      end_addr: 203.0.113.200
+      lease_time: 4000
+      domain_type: range
+      domain: guest.internal
+  hosts:
+    - descr: Example reservation
+      host: example-host
+      domain: lan.internal
+      local: false
+      ip:
+        - 192.0.2.30
+      hwaddr:
+        - 02:00:00:00:00:30
 firewall:
   enabled: true
+  geoip:
+    url: ''
   hosts:
     EXAMPLE_HOST: 192.0.2.10
   port_aliases:
-    dns: [53]
-    dhcp: [67]
-    ssh: [22]
-    http: [80]
-    https: [443]
-  aliases: []
+    dns:
+      - 53
+    dhcp:
+      - 67
+    ssh:
+      - 22
+    http:
+      - 80
+    https:
+      - 443
   rules:
-    - { description: WAN-Allow-ICMP, interface: [wan], ip_protocol: inet, protocol: ICMP, destination_net: "(self)", icmp_type: [echoreq] }
-    - { description: LAN-to-WAN-All, interface: [lan], source_net: LAN_net, destination_net: any }
-    - { description: KID-to-WAN-TCP-UDP, interface: [kid], protocol: TCP/UDP, source_net: KID_net, destination_net: any }
-    - { description: LAN-Allow-DNS, interface: [lan], ip_protocol: inet46, protocol: TCP/UDP, destination_net: "(self)", destination_port: dns }
-    - { description: LAN-Allow-SSH, interface: [lan], protocol: TCP, destination_net: "(self)", destination_port: ssh }
-    - { description: GUEST-Allow-DHCP, interface: [guest], ip_protocol: inet, protocol: UDP, destination_net: "(self)", destination_port: dhcp }
-    - { description: GUEST-Allow-DNS, interface: [guest], ip_protocol: inet46, protocol: TCP/UDP, destination_net: "(self)", destination_port: dns }
+    - description: WAN-Allow-ICMP
+      interface:
+        - wan
+      ipprotocol: inet
+      protocol: ICMP
+      destination_net: (self)
+      icmptype:
+        - echoreq
+    - description: WAN-Allow-NetBird
+      gate: netbird
+      interface:
+        - wan
+      protocol: UDP
+      destination_net: (self)
+      destination_port: "51820"
+    - description: LAN-to-WAN-All
+      interface:
+        - lan
+      source_net: LAN_net
+      destination_not: true
+      destination_net: LOCAL_nets
+    - description: KID-to-WAN-TCP-UDP
+      interface:
+        - kid
+      protocol: TCP/UDP
+      source_net: KID_net
+      destination_not: true
+      destination_net: LOCAL_nets
+    - description: LAN-Allow-DNS
+      interface:
+        - lan
+      ipprotocol: inet46
+      protocol: TCP/UDP
+      destination_net: (self)
+      destination_port: dns
+    - description: LAN-Allow-SSH
+      interface:
+        - lan
+      protocol: TCP
+      destination_net: (self)
+      destination_port: ssh
+    - description: GUEST-Allow-DHCP
+      interface:
+        - guest
+      ipprotocol: inet
+      protocol: UDP
+      destination_net: any
+      destination_port: dhcp
+    - description: GUEST-Allow-DNS
+      interface:
+        - guest
+      ipprotocol: inet
+      protocol: TCP/UDP
+      destination_net: (self)
+      destination_port: dns
   nat:
-    mode: hybrid
     outbound:
-      - { description: NAT-LAN, interface: wan, source_net: LAN_net, target: wanip }
-      - { description: NAT-KID, interface: wan, source_net: KID_net, target: wanip }
-      - { description: NAT-GUEST, interface: wan, source_net: GUEST_net, target: wanip }
+      - description: NAT-LAN
+        interface: wan
+        source_net: LAN_net
+        target: wanip
+      - description: NAT-KID
+        interface: wan
+        source_net: KID_net
+        target: wanip
+      - description: NAT-GUEST
+        interface: wan
+        source_net: GUEST_net
+        target: wanip
+      - description: NAT-NetBird
+        gate: netbird
+        interface: opt9
+        source_net: LAN_net
+        target: ""
     port_forwards: []
   policy_routing:
     enabled: true
   checks:
-    expected_rule_count: 7
+    expected_rule_count: 8
     required_descriptions:
       - WAN-Allow-ICMP
+      - WAN-Allow-NetBird
       - KID-to-WAN-TCP-UDP
-
 shaper:
   enabled: false
-
-dns:
-  unbound:
+  pipes:
+    pipe: []
+  queues:
+    queue: []
+  rules:
+    rule: []
+unbound:
+  general:
     enabled: true
     port: 53
-    interfaces:
-      - all
+    stats: true
+    active_interface:
+      - lan
+      - opt1
+      - opt2
+      - opt7
     dnssec: false
     dns64: false
-    register_dhcp_leases: true
-    register_dhcp_static_mappings: true
-    register_ipv6_link_local: false
-    register_system_records: true
-    flush_dns_cache: true
-    local_zone_type: static
-    outgoing_interfaces: []
-  local_zone:
-    enabled: true
-    fqdn: router.example.com
-    address: 192.0.2.1
-    ttl: 3600
-    wildcard: true
-  hosts:
-    - { hostname: router, domain: lan.example, address: 192.0.2.1 }
-  blocklists:
-    enabled: true
-    nxdomain: false
-    address: 0.0.0.0
-    cache_ttl: 72000
-    update_hours: "4"
-    policies:
-      - name: default
-        providers:
+    regdhcp: false
+    regdhcpdomain: internal
+    regdhcpstatic: false
+    noreglladdr6: true
+    noregrecords: true
+    cacheflush: true
+    local_zone_type: transparent
+    outgoing_interface: []
+    enable_wpad: false
+  advanced:
+    logqueries: false
+  acls:
+    default_action: allow
+    acl:
+      - enabled: true
+        name: allow-local
+        action: allow
+        networks: []
+        description: Local VLANs only; WAN DNS is blocked by the firewall
+  dnsbl:
+    blocklist:
+      - enabled: true
+        description: default
+        type:
           - oisd0
-        download_urls: []
-        domains_allow: []
-        domains_block: []
-        wildcard_domains_block: []
-        source_networks: []
-  acl:
-    enabled: true
+        lists: []
+        allowlists: []
+        blocklists: []
+        wildcards: []
+        source_nets: []
+        address: 0.0.0.0
+        nxdomain: false
+        cache_ttl: 72000
+  hosts:
+    host:
+      - enabled: true
+        hostname: '*'
+        domain: router.example.com
+        rr: A
+        server: 192.0.2.1
+        description: Internal service endpoint
+        addptr: false
+      - enabled: true
+        hostname: router-1
+        domain: internal
+        rr: A
+        server: 192.0.2.1
+        description: Static host
+        addptr: true
+      - enabled: true
+        hostname: ntopng
+        domain: example.com
+        rr: A
+        server: 192.0.2.1
+        description: Static host
+        addptr: false
+  dots:
+    dot:
+      - enabled: true
+        type: forward
+        domain: ''
+        server: ''
+        port: 53535
+        verify: ''
+        forward_tcp_upstream: false
+        forward_first: true
+        description: Proxy-side DNS resolver
+      - enabled: true
+        type: forward
+        domain: netbird.selfhosted
+        server: 192.0.2.53
+        port: 53
+        verify: ''
+        forward_tcp_upstream: false
+        forward_first: false
+        description: NetBird embedded DNS
   cron:
     enabled: true
     description: Update Unbound DNSBLs
     command: unbound dnsbl
-    minutes: "17"
-
-portal:
+    minutes: '17'
+    hours: '4'
+mdns_repeater:
   enabled: false
-  zone:
-    description: Guest
-    interface: guest
-    idletimeout: 60
-    hardtimeout: 1440
-    concurrentlogins: true
-    roaming: true
-    disable_rules: false
-    servername: ""
-    certificate: ""
-    template: ""
-    authservers: []
-    allowed_addresses: []
-    allowed_mac_addresses: []
+  interfaces: []
+  blocklist: []
+# --- ACME certificate (ACME Client plugin, DNS-01) ---------------------------
+# Issues and renews the captive portal certificate through acme.sh; DNS API
+# credentials live only in the encrypted host vault.
+acme:
+  settings:
+    enabled: false
+    autoRenewal: true
+    logLevel: normal
+  accounts:
+    account:
+      - enabled: true
+        name: opnsense-iac
+        email: ''
+        ca: letsencrypt
+  validations:
+    validation:
+      - enabled: true
+        name: acme-dns01
+        method: dns01
+        http_service: opnsense
+        tlsalpn_service: acme
+        dns_service: dns_cf
+        dns_sleep: 0
+  certificates:
+    certificate: []
+captiveportal:
+  zones:
+    zone:
+      - enabled: false
+        description: Guest
+        interfaces:
+          - guest
+        idletimeout: 60
+        hardtimeout: 1440
+        concurrentlogins: true
+        roaming: true
+        disableRules: false
+        servername: ''
+        certificate: ''
+        template: Voucher
+        allowedAddresses: []
+        allowedMACAddresses: []
+  voucher:
+    enabled: true
+    refid: vouchers
+    type: voucher
+    name: Vouchers
+    simplePasswords: true
+    usernameLength: 8
+    passwordLength: 0
+  local_auth:
+    enabled: false
+    authEnforceGroup: ''
+  hostwatch:
+    general:
+      enabled: true
   walled_garden:
     addresses: []
-    domains: []
-
-ids:
-  enabled: false
-  mode: pcap
-  promiscuous: true
-  interfaces: []
-  homenetworks: []
-  packet_size: 0
-  pattern_matcher: hs
-  profile: medium
-  syslog_alerts: true
-  log_level: info
-  log_retention: 30
-  log_rotate: daily
+suricata:
+  general:
+    enabled: false
+    mode: divert
+    divert_listeners: 4
+    promisc: true
+    homenet: []
+    defaultPacketSize: 0
+    MPMAlgo: hs
+    detect:
+      Profile: medium
+      toclient_groups: ''
+      toserver_groups: ''
+    syslog: true
+    syslog_eve: false
+    LogPayload: false
+    verbosity: v
+    AlertSaveLogs: 30
+    AlertLogrotate: D0
+    UpdateCron: ids rule updates
   rulesets:
-    et_open: true
-    snort_vrt: false
-    et_pro: false
-  ruleset_schedule: true
+    et_open:
+      enabled: true
+      disabled_rulesets: []
+    snort_vrt:
+      enabled: false
+      disabled_rulesets: []
+    et_pro:
+      enabled: false
+      disabled_rulesets: []
+    etpro_telemetry:
+      enabled: false
+      disabled_rulesets: []
   disabled_sids: []
   policies: []
-
 flow:
   enabled: false
   netflow:
     enabled: false
-    interfaces:
-      - wan
-    version: v9
-    targets: []
-    active_timeout: 60
-    inactive_timeout: 15
-    collect_locally: true
-  insight: false
+    capture:
+      interfaces:
+        - lan
+      egress_only: []
+      version: v9
+      targets: []
+    collect:
+      enable: true
+    activeTimeout: 60
+    inactiveTimeout: 15
   vnstat:
     enabled: false
-    interface: wan
-    package: os-vnstat
-    service: vnstat
-
+    interface:
+      - wan
+    month_rotate: 1
+    widget: true
 ntopng:
-  enabled: false
-  offline: false
-
-monitoring:
-  enabled: false
-  node_exporter:
+  general:
     enabled: false
-  suricata_stats: false
-  scrape_networks: []
-
-logs:
+    interface:
+      - lan
+    httpport: 3000
+    httpsport: ''
+    cert: ''
+    dnsmode: 1
+  offline: false
+  geoip: https://github.com/P3TERX/GeoLite.mmdb
+netbird:
+  settings:
+    general:
+      enable: false
+      wireguardPort: 51820
+      ipmapping: ''
+    firewall:
+      allowConfig: true
+      blockInboundConnection: false
+    ssh:
+      enable: false
+      enableRoot: false
+      enableSFTP: false
+      enableLocalPortForwarding: false
+      enableRemotePortForwarding: false
+      enableAuth: true
+    dns:
+      enable: false
+    routing:
+      accessLan: true
+      acceptClientRoutes: false
+      acceptServerRoutes: true
+    postquantum:
+      enableRosenpass: false
+      rosenpassPermissive: false
+    syslog:
+      logLevel: info
+  authentication:
+    managementUrl: https://netbird.example.com
+  overlay_network: 198.51.100.0/24
+  dns_domain: netbird.selfhosted
+node_exporter:
   enabled: false
-  syslog:
-    target: 192.0.2.31
-    port: 5514
-    transport: udp4
-    level:
-      - info
-    programs:
-      - filterlog
-  retention_days: 30
-  query_logging: false
+monit:
+  general:
+    enabled: true
+    interval: 60
+    startdelay: 15
+  thresholds:
+    cpu_percent: 85
+    memory_percent: 85
+    space_percent: 85
+    load1: 8
+    load5: 6
+    load15: 4
+  restart_limit:
+    restarts: 5
+    cycles: 5
+  ntfy:
+    enabled: false
+    url: https://ntfy.example.com
+    topic: monit_alerts
+    username: admin
+syslog:
+  general:
+    enabled: false
+    loglocal: true
+    maxpreserve: 30
+    maxfilesize: ''
+  destinations:
+    destination:
+      - enabled: false
+        transport: udp4
+        program:
+          - filterlog
+        level:
+          - info
+        facility: []
+        hostname: 192.0.2.31
+        certificate: ''
+        port: 5514
+        rfc5424: false
+        description: Central Fluent Bit receiver
+      - enabled: true
+        transport: udp4
+        program:
+          - suricata
+        level:
+          - info
+        facility: []
+        hostname: 192.0.2.31
+        certificate: ''
+        port: 5515
+        rfc5424: false
+        description: OpenSearch Suricata EVE receiver

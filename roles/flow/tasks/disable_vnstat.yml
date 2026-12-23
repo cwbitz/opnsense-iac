@@ -1,0 +1,72 @@
+---
+- name: Build the iac SSH command prefix for vnstat cleanup
+  ansible.builtin.set_fact:
+    flow_vnstat_cleanup_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+  when: users.iac.ssh.private_key | default('') | length > 0
+
+- name: Probe the os-vnstat package for disabled cleanup
+  ansible.builtin.command:
+    argv: "{{ flow_vnstat_cleanup_ssh_prefix + ['pkg', 'info', '-e', 'os-vnstat'] }}"
+  register: flow_vnstat_package_probe
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  when: users.iac.ssh.private_key | default('') | length > 0
+
+- name: Disable the vnstat plugin when it is installed
+  when:
+    - "(flow_vnstat_package_probe | default({'rc': 1})).rc == 0"
+  block:
+    - name: Read the current vnstat settings for cleanup
+      oxlorg.opnsense.raw:
+        module: vnstat
+        controller: general
+        command: get
+        action: get
+      register: flow_vnstat_disable_current
+      changed_when: false
+      failed_when: false
+
+    - name: Disable the vnstat plugin settings
+      oxlorg.opnsense.raw:
+        module: vnstat
+        controller: general
+        command: set
+        action: post
+        data:
+          general:
+            enabled: "0"
+      when: (flow_vnstat_disable_current.response.general.enabled | default('0') | string) != '0'
+      changed_when: true
+      register: flow_vnstat_disable_set
+
+    - name: Read the vnstat service status before stopping it
+      oxlorg.opnsense.raw:
+        module: vnstat
+        controller: service
+        command: status
+        action: get
+      register: flow_vnstat_disable_status
+      changed_when: false
+      failed_when: false
+
+    - name: Stop the disabled vnstat service
+      oxlorg.opnsense.raw:
+        module: vnstat
+        controller: service
+        command: reconfigure
+        action: post
+      when: >-
+        (flow_vnstat_disable_set.changed | default(false)) or
+        ((flow_vnstat_disable_status.response.status | default('')) != 'disabled')
+      changed_when: true

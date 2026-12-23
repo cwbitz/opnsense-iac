@@ -1,31 +1,8 @@
 ---
-- name: Skip ntopng unless the operator enabled it
-  ansible.builtin.debug:
-    msg: "ntopng.enabled is false; no package is installed."
+- name: Converge the enabled ntopng stack
+  ansible.builtin.import_tasks: apply.yml
+  when: ntopng_enabled | bool
+
+- name: Converge the disabled ntopng stack off
+  ansible.builtin.import_tasks: cleanup.yml
   when: not ntopng_enabled | bool
-
-- name: Install ntopng and Redis
-  oxlorg.opnsense.package:
-    name:
-      - os-ntopng
-      - os-redis
-    action: install
-  when: ntopng_enabled | bool
-
-- name: Ensure the Redis and ntopng services are running
-  oxlorg.opnsense.service:
-    name: "{{ item }}"
-    action: start
-  loop:
-    - redis
-    - ntopng
-  when: ntopng_enabled | bool
-
-- name: Report the ntopng boundary
-  ansible.builtin.debug:
-    msg:
-      - "ntopng UI: https://{{ ansible_host }}:{{ ntopng_listen_port }}"
-      - "capture interfaces: {{ ntopng_interfaces | join(', ') }}"
-      - "retention: {{ ntopng_cfg.retention_days }} days; memory cap: {{ ntopng_cfg.max_memory_mb }} MB"
-      - "Restrict the UI to the management VLAN with the LAN-Allow-ntopng rule; enable it only when the shared ntopng is not preferred."
-  when: ntopng_enabled | bool

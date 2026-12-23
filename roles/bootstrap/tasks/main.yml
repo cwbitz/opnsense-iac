@@ -1,0 +1,160 @@
+---
+- name: Require the iac key paths
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.public_key | default('') | length > 0
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      Bootstrap needs both users.iac.ssh key paths to probe the existing iac
+      account or create it over root SSH.
+    quiet: true
+  no_log: true
+
+- name: Read the iac public key
+  ansible.builtin.set_fact:
+    bootstrap_public_key: "{{ lookup('ansible.builtin.file', users.iac.ssh.public_key) | trim }}"
+
+- name: Build the root SSH command prefix
+  ansible.builtin.set_fact:
+    bootstrap_ssh_prefix:
+      - sshpass
+      - -e
+      - ssh
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - -o
+      - PreferredAuthentications=password
+      - -o
+      - PubkeyAuthentication=no
+      - "root@{{ ansible_host }}"
+
+- name: Build the iac SSH command prefix
+  ansible.builtin.set_fact:
+    bootstrap_iac_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=10
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "{{ 'iac' }}@{{ ansible_host }}"
+
+- name: Probe the existing iac SSH account
+  ansible.builtin.command:
+    argv: "{{ bootstrap_iac_prefix + ['true'] }}"
+  register: bootstrap_iac_probe
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+
+- name: Require the bootstrap password when root SSH is needed
+  ansible.builtin.assert:
+    that:
+      - vault_user_root_pam_password | default('') | length > 0
+    fail_msg: >-
+      The iac SSH account is unreachable; bootstrapping it over root SSH needs
+      vault_user_root_pam_password (the console/root password set on the fresh
+      install).
+    quiet: true
+  when: bootstrap_iac_probe.rc != 0
+  no_log: true
+
+- name: Rotate the API credentials over the existing iac SSH account
+  ansible.builtin.include_role:
+    name: rotate
+  when: bootstrap_iac_probe.rc == 0
+
+- name: Ensure the iac user and API key over root SSH
+  ansible.builtin.command:
+    argv: "{{ bootstrap_ssh_prefix + [bootstrap_php_remote] }}"
+  vars:
+    bootstrap_script_b64: "{{ lookup('ansible.builtin.file', role_path ~ '/files/bootstrap_iac.php') | b64encode }}"
+    bootstrap_payload_b64: "{{ bootstrap_payload | to_json | b64encode }}"
+    bootstrap_php_remote: >-
+      sh -c "echo '{{ bootstrap_script_b64 }}' | openssl base64 -d -A
+      | /usr/local/bin/php -- '{{ bootstrap_payload_b64 }}'"
+    bootstrap_payload:
+      name: iac
+      shell: /bin/sh
+      descr: Automation API user
+      public_key: "{{ bootstrap_public_key }}"
+      force_api_key: >-
+        {{ (vault_api_key | default('') | length == 0)
+           or (vault_api_secret | default('') | length == 0) }}
+  environment:
+    SSHPASS: "{{ vault_user_root_pam_password }}"
+  register: bootstrap_result
+  changed_when: ((bootstrap_result.stdout | default('{}', true)) | from_json).changed | default(false) | bool
+  when: bootstrap_iac_probe.rc != 0
+  no_log: true
+  delegate_to: localhost
+
+- name: Record the bootstrap result
+  ansible.builtin.set_fact:
+    bootstrap_state: "{{ (bootstrap_result.stdout | default('{}', true)) | from_json }}"
+  when: bootstrap_iac_probe.rc != 0
+  no_log: true
+
+- name: Sync the iac OS account and authorized key
+  ansible.builtin.command:
+    argv: "{{ bootstrap_ssh_prefix + ['/usr/local/sbin/configctl', 'auth', 'sync', 'user', 'iac'] }}"
+  environment:
+    SSHPASS: "{{ vault_user_root_pam_password }}"
+  changed_when: false
+  when: bootstrap_iac_probe.rc != 0
+  no_log: true
+  delegate_to: localhost
+
+- name: Install the initial NOPASSWD sudoers drop-in for iac
+  ansible.builtin.command:
+    argv: "{{ bootstrap_ssh_prefix + [bootstrap_sudoers_remote] }}"
+  vars:
+    bootstrap_sudoers_b64: "{{ 'iac ALL=(ALL) NOPASSWD: ALL\n' | b64encode }}"
+    bootstrap_sudoers_remote: >-
+      sh -c "mkdir -p /usr/local/etc/sudoers.d;
+      echo '{{ bootstrap_sudoers_b64 }}' | openssl base64 -d -A
+      > /usr/local/etc/sudoers.d/90-opnsense-iac;
+      chmod 0440 /usr/local/etc/sudoers.d/90-opnsense-iac;
+      /usr/local/sbin/visudo -cf /usr/local/etc/sudoers.d/90-opnsense-iac"
+  environment:
+    SSHPASS: "{{ vault_user_root_pam_password }}"
+  changed_when: true
+  when: bootstrap_iac_probe.rc != 0
+  no_log: true
+  delegate_to: localhost
+
+- name: Persist the generated iac API credentials in the vault
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ playbook_dir }}/../scripts/set_vault.py"
+      - "{{ playbook_dir }}/../inventory/host_vars/{{ inventory_hostname }}/vault.yml"
+      - --overwrite
+    stdin: "{{ {'vault_api_key': bootstrap_state.api_key, 'vault_api_secret': bootstrap_state.api_secret} | to_json }}"
+  when: bootstrap_iac_probe.rc != 0 and bootstrap_state.api_key | default('') | length > 0
+  changed_when: true
+  no_log: true
+  delegate_to: localhost
+
+- name: Report the rotation outcome
+  ansible.builtin.debug:
+    msg:
+      - "existing iac SSH account reused; API credentials rotated and stored in vault"
+      - "next: make deploy HOST={{ inventory_hostname }}"
+  when: bootstrap_iac_probe.rc == 0
+
+- name: Report the bootstrap outcome
+  ansible.builtin.debug:
+    msg:
+      - "iac user created: {{ bootstrap_state.created | default(false) }}"
+      - "iac changed: {{ bootstrap_state.changed | default(false) }}"
+      - "API credentials generated and stored in vault: {{ (bootstrap_state.api_key | default('') | length > 0) | bool }}"
+      - "next: make deploy HOST={{ inventory_hostname }}"
+  when: bootstrap_iac_probe.rc != 0

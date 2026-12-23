@@ -1,0 +1,70 @@
+---
+- name: Look up the local IPv6 network alias
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: alias
+    command: get_alias_uuid
+    parameters:
+      - "{{ firewall_local_v6_alias }}"
+    action: get
+  register: firewall_v6_alias_lookup
+  changed_when: false
+
+- name: Read the local IPv6 network alias members
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: alias
+    command: "get_item/{{ firewall_v6_alias_lookup.response.uuid }}"
+    action: get
+  register: firewall_v6_alias_item
+  when: firewall_v6_alias_lookup.response.uuid | default('', true) | length > 0
+
+- name: Collect the current alias members
+  ansible.builtin.set_fact:
+    firewall_v6_alias_current: >-
+      {{ ((firewall_v6_alias_item.response.alias.content | default({}, true))
+          | dict2items | selectattr('value.selected', 'equalto', 1)
+          | map(attribute='key') | list)
+         if (firewall_v6_alias_lookup.response.uuid | default('', true) | length > 0)
+         else [] }}
+
+- name: Create the local IPv6 network alias
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: alias
+    command: add_item
+    action: post
+    data:
+      alias:
+        enabled: "1"
+        name: "{{ firewall_local_v6_alias }}"
+        type: networkgroup
+        content: "{{ firewall_local_v6_networks | join('\n') }}"
+        description: Local IPv6 prefixes, link-local, multicast and ULA
+  when: firewall_v6_alias_lookup.response.uuid | default('', true) | length == 0
+  register: firewall_v6_alias_added
+
+- name: Update the local IPv6 network alias
+  oxlorg.opnsense.raw:
+    module: firewall
+    controller: alias
+    command: "set_item/{{ firewall_v6_alias_lookup.response.uuid }}"
+    action: post
+    data:
+      alias:
+        enabled: "1"
+        name: "{{ firewall_local_v6_alias }}"
+        type: networkgroup
+        content: "{{ firewall_local_v6_networks | join('\n') }}"
+        description: Local IPv6 prefixes, link-local, multicast and ULA
+  when:
+    - firewall_v6_alias_lookup.response.uuid | default('', true) | length > 0
+    - (firewall_v6_alias_current | sort) != (firewall_local_v6_networks | sort)
+  register: firewall_v6_alias_updated
+
+- name: Apply the local IPv6 network alias
+  oxlorg.opnsense.reload:
+    target: alias
+  when: >-
+    (firewall_v6_alias_added | default({'changed': false})).changed or
+    (firewall_v6_alias_updated | default({'changed': false})).changed

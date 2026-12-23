@@ -1,0 +1,191 @@
+---
+- name: Build the iac SSH command prefix for mDNS repeater cleanup
+  ansible.builtin.set_fact:
+    mdns_repeater_cleanup_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+  when:
+    - not mdns_repeater_enabled
+    - users.iac.ssh.private_key | default('') | length > 0
+
+- name: Probe the os-mdns-repeater package for disabled cleanup
+  ansible.builtin.command:
+    argv: "{{ mdns_repeater_cleanup_ssh_prefix + ['pkg', 'info', '-e', 'os-mdns-repeater'] }}"
+  register: mdns_repeater_package_probe
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  when:
+    - not mdns_repeater_enabled
+    - users.iac.ssh.private_key | default('') | length > 0
+
+- name: Clean up the disabled mDNS repeater plugin state
+  when:
+    - not mdns_repeater_enabled
+    - "(mdns_repeater_package_probe | default({'rc': 1})).rc == 0"
+  block:
+    - name: Read the current mDNS repeater settings for cleanup
+      oxlorg.opnsense.raw:
+        module: mdnsrepeater
+        controller: settings
+        command: get
+        action: get
+      register: mdns_repeater_cleanup_settings
+      changed_when: false
+      failed_when: false
+
+    - name: Disable the mDNS repeater plugin settings
+      oxlorg.opnsense.raw:
+        module: mdnsrepeater
+        controller: settings
+        command: set
+        action: post
+        data:
+          mdnsrepeater:
+            enabled: "0"
+            enablecarp: "0"
+            blocklist: ""
+      when: >-
+        (mdns_repeater_cleanup_settings.response.mdnsrepeater.enabled | default('0') | string) != '0' or
+        (mdns_repeater_cleanup_settings.response.mdnsrepeater.enablecarp | default('0') | string) != '0'
+      changed_when: true
+      register: mdns_repeater_cleanup_set
+
+    - name: Read the mDNS repeater service status before stopping it
+      oxlorg.opnsense.raw:
+        module: mdnsrepeater
+        controller: service
+        command: status
+        action: get
+      register: mdns_repeater_cleanup_status
+      changed_when: false
+      failed_when: false
+
+    - name: Stop the disabled mDNS repeater service
+      oxlorg.opnsense.raw:
+        module: mdnsrepeater
+        controller: service
+        command: reconfigure
+        action: post
+      when: >-
+        (mdns_repeater_cleanup_set.changed | default(false)) or
+        ((mdns_repeater_cleanup_status.response.status | default('')) != 'disabled')
+      changed_when: true
+
+- name: Assert the mDNS repeater has 2..5 interfaces when enabled
+  ansible.builtin.assert:
+    that:
+      - mdns_repeater_interfaces | length >= 2
+      - mdns_repeater_interfaces | length <= 5
+    fail_msg: "mdns_repeater.interfaces must name 2..5 OPNsense interfaces."
+    quiet: true
+  when: mdns_repeater_enabled
+
+- name: Install the OPNsense mDNS repeater plugin
+  oxlorg.opnsense.package:
+    name: os-mdns-repeater
+    action: install
+  when: mdns_repeater_enabled
+
+- name: Read the current mDNS repeater settings
+  oxlorg.opnsense.raw:
+    module: mdnsrepeater
+    controller: settings
+    command: get
+    action: get
+  register: mdns_repeater_current
+  changed_when: false
+  until: mdns_repeater_current is succeeded
+  retries: 12
+  delay: 5
+  when: mdns_repeater_enabled
+
+- name: Normalize the current mDNS repeater settings
+  ansible.builtin.set_fact:
+    mdns_repeater_current_state: >-
+      {{
+        {
+          'enabled': (mdns_repeater_current.response.mdnsrepeater.enabled | default('0')) | string,
+          'enablecarp': (mdns_repeater_current.response.mdnsrepeater.enablecarp | default('0')) | string,
+          'interfaces': (mdns_repeater_current.response.mdnsrepeater.interfaces | default({}, true) | dict2items
+                         | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | sort | join(',')),
+          'blocklist': (mdns_repeater_current.response.mdnsrepeater.blocklist | default({}, true) | dict2items
+                        | selectattr('value.selected', 'equalto', 1) | map(attribute='value.value')
+                        | reject('equalto', '') | sort | join(','))
+        }
+      }}
+  when: mdns_repeater_enabled
+
+- name: Configure the mDNS repeater
+  oxlorg.opnsense.raw:
+    module: mdnsrepeater
+    controller: settings
+    command: set
+    action: post
+    data:
+      mdnsrepeater:
+        enabled: "{{ '1' if mdns_repeater_enabled else '0' }}"
+        enablecarp: "{{ mdns_repeater_desired.enablecarp }}"
+        interfaces: "{{ mdns_repeater_desired.interfaces }}"
+        blocklist: "{{ mdns_repeater_desired.blocklist }}"
+  when:
+    - mdns_repeater_enabled
+    - mdns_repeater_current_state != mdns_repeater_desired
+  register: mdns_repeater_set
+
+- name: Read the mDNS repeater service status
+  oxlorg.opnsense.raw:
+    module: mdnsrepeater
+    controller: service
+    command: status
+    action: get
+  register: mdns_repeater_status
+  changed_when: false
+  when: mdns_repeater_enabled
+
+- name: Reconfigure the mDNS repeater
+  oxlorg.opnsense.raw:
+    module: mdnsrepeater
+    controller: service
+    command: reconfigure
+    action: post
+  when:
+    - mdns_repeater_enabled
+    - (mdns_repeater_set.changed | default(false)) or
+      (mdns_repeater_status | default({}, true)).get('response', {}).get('status', '') != 'running'
+  changed_when: false
+
+- name: Re-read the mDNS repeater service status
+  oxlorg.opnsense.raw:
+    module: mdnsrepeater
+    controller: service
+    command: status
+    action: get
+  register: mdns_repeater_status_after
+  changed_when: false
+  when: mdns_repeater_enabled
+
+- name: Start the mDNS repeater when it is still stopped
+  oxlorg.opnsense.raw:
+    module: mdnsrepeater
+    controller: service
+    command: start
+    action: post
+  when:
+    - mdns_repeater_enabled
+    - (mdns_repeater_status_after | default({}, true)).get('response', {}).get('status', '') != 'running'
+  changed_when: false
+
+- name: Report the mDNS repeater surface
+  ansible.builtin.debug:
+    msg:
+      - "mDNS repeater: {{ ('enabled on ' ~ (mdns_repeater_cfg.interfaces | join(', '))) if mdns_repeater_enabled else 'disabled' }}"
+      - "blocklist entries: {{ mdns_repeater_cfg.blocklist | length }}"

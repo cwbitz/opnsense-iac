@@ -1,0 +1,98 @@
+---
+- name: Read the current Dnsmasq settings for cleanup
+  oxlorg.opnsense.raw:
+    module: dnsmasq
+    controller: settings
+    command: get
+    action: get
+  register: dnsmasq_cleanup_settings
+  changed_when: false
+
+- name: Disable the Dnsmasq setting
+  oxlorg.opnsense.raw:
+    module: dnsmasq
+    controller: settings
+    command: set
+    action: post
+    data:
+      dnsmasq:
+        enable: "0"
+  when: (dnsmasq_cleanup_settings.response.dnsmasq.enable | default('0') | string) != '0'
+  changed_when: true
+  register: dnsmasq_cleanup_disabled
+
+- name: Read the live Dnsmasq ranges for cleanup
+  oxlorg.opnsense.list:
+    target: dnsmasq_range
+  register: dnsmasq_cleanup_live_ranges
+  changed_when: false
+
+- name: Remove the Dnsmasq DHCP ranges
+  oxlorg.opnsense.dnsmasq_range:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ dnsmasq_cleanup_live_ranges.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: dnsmasq_cleanup_ranges
+
+- name: Read the live Dnsmasq host reservations for cleanup
+  oxlorg.opnsense.list:
+    target: dnsmasq_host
+  register: dnsmasq_cleanup_live_hosts
+  changed_when: false
+
+- name: Remove the Dnsmasq DHCP host reservations
+  oxlorg.opnsense.dnsmasq_host:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ dnsmasq_cleanup_live_hosts.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: dnsmasq_cleanup_hosts
+
+- name: Read the live Dnsmasq options for cleanup
+  oxlorg.opnsense.list:
+    target: dnsmasq_option
+  register: dnsmasq_cleanup_live_options
+  changed_when: false
+
+- name: Remove the Dnsmasq DHCP options
+  oxlorg.opnsense.dnsmasq_option:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ dnsmasq_cleanup_live_options.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: dnsmasq_cleanup_options
+
+- name: Read the Dnsmasq service status before stopping it
+  oxlorg.opnsense.raw:
+    module: dnsmasq
+    controller: service
+    command: status
+    action: get
+  register: dnsmasq_cleanup_status
+  changed_when: false
+  failed_when: false
+
+- name: Stop the disabled Dnsmasq service
+  oxlorg.opnsense.raw:
+    module: dnsmasq
+    controller: service
+    command: reconfigure
+    action: post
+  when: >-
+    (dnsmasq_cleanup_disabled.changed | default(false)) or
+    (dnsmasq_cleanup_ranges.results | default([]) | selectattr('changed') | list | length > 0) or
+    (dnsmasq_cleanup_hosts.results | default([]) | selectattr('changed') | list | length > 0) or
+    (dnsmasq_cleanup_options.results | default([]) | selectattr('changed') | list | length > 0) or
+    ((dnsmasq_cleanup_status.response.status | default('')) != 'disabled')
+  changed_when: true
+
+- name: Report the disabled Dnsmasq surface
+  ansible.builtin.debug:
+    msg: "Dnsmasq: disabled (base package retained)"

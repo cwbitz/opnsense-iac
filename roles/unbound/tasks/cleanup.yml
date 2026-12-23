@@ -1,0 +1,152 @@
+---
+- name: Read the current Unbound settings for cleanup
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: settings
+    command: get
+    action: get
+  register: unbound_cleanup_settings
+  changed_when: false
+
+- name: Disable the Unbound resolver setting
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: settings
+    command: set
+    action: post
+    data:
+      unbound:
+        general:
+          enabled: "0"
+  when: (unbound_cleanup_settings.response.unbound.general.enabled | default('0') | string) != '0'
+  changed_when: true
+  register: unbound_cleanup_general
+
+- name: Remove the declared Unbound cron jobs
+  oxlorg.opnsense.cron:
+    description: "{{ item }}"
+    state: absent
+    reload: false
+  loop:
+    - "{{ unbound_cron.description }}"
+    - "{{ unbound_cron_restart.description }}"
+  register: unbound_cleanup_cron
+
+- name: Read the live Unbound forwarders for cleanup
+  oxlorg.opnsense.list:
+    target: unbound_forward
+  register: unbound_cleanup_live_forwards
+  changed_when: false
+
+- name: Remove the Unbound forwarders
+  oxlorg.opnsense.unbound_forward:
+    domain: "{{ item.domain | default('') }}"
+    target: "{{ item.server | default(item.target | default('')) }}"
+    port: "{{ item.port | default(53) | int }}"
+    type: forward
+    state: absent
+    reload: false
+  loop: "{{ unbound_cleanup_live_forwards.data | default([]) }}"
+  loop_control:
+    label: "{{ item.domain | default('catch-all') }}"
+  register: unbound_cleanup_forwards
+
+- name: Read the live Unbound DNSBL policies for cleanup
+  oxlorg.opnsense.list:
+    target: unbound_dnsbl
+  register: unbound_cleanup_live_dnsbl
+  changed_when: false
+
+- name: Remove the Unbound DNSBL policies
+  oxlorg.opnsense.unbound_dnsbl:
+    name: "{{ item.description | default(item.name | default('')) }}"
+    state: absent
+    reload: false
+  loop: "{{ unbound_cleanup_live_dnsbl.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description | default(item.name | default('')) }}"
+  register: unbound_cleanup_dnsbl
+
+- name: Read the live Unbound ACLs for cleanup
+  oxlorg.opnsense.list:
+    target: unbound_acl
+  register: unbound_cleanup_live_acls
+  changed_when: false
+
+- name: Remove the Unbound ACLs
+  oxlorg.opnsense.unbound_acl:
+    name: "{{ item.name }}"
+    state: absent
+    reload: false
+  loop: "{{ unbound_cleanup_live_acls.data | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: unbound_cleanup_acls
+
+- name: Read the live Unbound host overrides for cleanup
+  oxlorg.opnsense.list:
+    target: unbound_host
+  register: unbound_cleanup_live_hosts
+  changed_when: false
+
+- name: Remove the Unbound host overrides
+  oxlorg.opnsense.unbound_host:
+    hostname: "{{ item.hostname }}"
+    domain: "{{ item.domain }}"
+    record_type: "{{ item.rr | default(item.record_type | default('A')) }}"
+    state: absent
+    match_fields:
+      - hostname
+      - domain
+      - record_type
+    reload: false
+  loop: "{{ unbound_cleanup_live_hosts.data | default([]) }}"
+  loop_control:
+    label: "{{ item.hostname }}.{{ item.domain }}"
+  register: unbound_cleanup_hosts
+
+- name: Read the live Unbound DoT entries for cleanup
+  oxlorg.opnsense.list:
+    target: unbound_dot
+  register: unbound_cleanup_live_dots
+  changed_when: false
+
+- name: Remove the Unbound DoT entries
+  oxlorg.opnsense.unbound_dot:
+    domain: "{{ item.domain | default('') }}"
+    target: "{{ item.server | default(item.target | default('')) }}"
+    port: "{{ item.port | default(853) | int }}"
+    type: dot
+    state: absent
+    reload: false
+  loop: "{{ unbound_cleanup_live_dots.data | default([]) }}"
+  loop_control:
+    label: "{{ item.domain | default('catch-all') }}"
+  register: unbound_cleanup_dots
+
+- name: Read the Unbound service status before stopping it
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: service
+    command: status
+    action: get
+  register: unbound_cleanup_service_status
+  changed_when: false
+  failed_when: false
+
+- name: Stop the disabled Unbound service
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: service
+    command: reconfigure
+    action: post
+  when: >-
+    (unbound_cleanup_general.changed | default(false)) or
+    ((unbound_cleanup_service_status.response.status | default('')) == 'running')
+  changed_when: true
+  register: unbound_cleanup_service_stop
+
+- name: Report the disabled resolver surface
+  ansible.builtin.debug:
+    msg:
+      - "Unbound: disabled (package and binaries retained)"

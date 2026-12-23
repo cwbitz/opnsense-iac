@@ -1,0 +1,9 @@
+---
+- name: Bootstrap the iac user and API key over root SSH
+  hosts: opnsense
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  roles:
+    - role: bootstrap

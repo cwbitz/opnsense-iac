@@ -3,6 +3,8 @@
   hosts: opnsense
   connection: local
   gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   module_defaults:
     group/oxlorg.opnsense.all:
       firewall: "{{ ansible_host }}"
@@ -27,8 +29,9 @@
           {{ item.device | default('-') }}
           id={{ item.identifier | default('-') }}
           mac={{ item.macaddr | default('-') }}
-          ipv4={{ item.ipv4 | default([]) | join(',') }}
+          ipv4={{ item.ipv4 | default([]) | map(attribute='ipaddr', default='') | join(',') }}
+          ipv6={{ item.ipv6 | default([]) | map(attribute='ipaddr', default='') | join(',') }}
           status={{ item.status | default('-') }}
-      loop: "{{ interfaces_info.data }}"
+      loop: "{{ interfaces_info.response.rows | default([]) }}"
       loop_control:
         label: "{{ item.device | default('') }}"

@@ -3,6 +3,8 @@
   hosts: opnsense
   connection: local
   gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   module_defaults:
     group/oxlorg.opnsense.all:
       firewall: "{{ ansible_host }}"
@@ -12,12 +14,13 @@
       ssl_verify: "{{ opnsense_api_ssl_verify }}"
       ssl_ca_file: "{{ opnsense_api_ssl_ca_file | default(omit, true) }}"
       api_retries: "{{ opnsense_api_retries }}"
+      api_timeout: 60
   tasks:
     - name: Read the firmware identity
       oxlorg.opnsense.raw:
         module: core
         controller: firmware
-        command: info
+        command: status
         action: get
       register: preflight_firmware
       retries: 3
@@ -26,18 +29,16 @@
 
     - name: Record the running firmware version
       ansible.builtin.set_fact:
-        preflight_firmware_version: >-
-          {{ preflight_firmware.data.product_version
-             | default(preflight_firmware.data.version | default('')) }}
+        preflight_firmware_version: "{{ preflight_firmware.response.product.product_version | default('') }}"
 
     - name: Assert the firmware line
       ansible.builtin.assert:
         that:
-          - preflight_firmware.data is defined
+          - preflight_firmware.response is defined
           - preflight_firmware_version is string
           - preflight_firmware_version is match('^' ~ (opnsense_version.split('.')[0:2] | join('.')))
         fail_msg: >-
-          firmware {{ preflight_firmware.data.product_version | default('unknown') }}
+          firmware {{ preflight_firmware.response.product.product_version | default('unknown') }}
           does not match the pinned {{ opnsense_version }}
         quiet: true
 
@@ -52,8 +53,8 @@
     - name: Assert the interface overview is readable
       ansible.builtin.assert:
         that:
-          - preflight_interfaces.data is defined
-          - preflight_interfaces.data | length > 0
+          - preflight_interfaces.response is defined
+          - preflight_interfaces.response | length > 0
         fail_msg: "the API returned no interface information"
         quiet: true
 
@@ -68,6 +69,7 @@
         - syslog
         - vnstat
         - node_exporter
+        - monit
       register: preflight_services
       failed_when: false
       changed_when: false
@@ -75,6 +77,6 @@
     - name: Report the preflight summary
       ansible.builtin.debug:
         msg:
-          - "firmware: {{ preflight_firmware.data.product_version | default('unknown') }}"
-          - "interfaces: {{ preflight_interfaces.data | length }}"
-          - "services: {{ preflight_services.results | map(attribute='name') | list | join(', ') }}"
+          - "firmware: {{ preflight_firmware.response.product.product_version | default('unknown') }}"
+          - "interfaces: {{ preflight_interfaces.response | length }}"
+          - "services: {{ preflight_services.results | map(attribute='item') | list | join(', ') }}"
