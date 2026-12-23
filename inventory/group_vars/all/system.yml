@@ -109,27 +109,32 @@ system_pkg: "{{ system_cfg.pkg }}"
 system_firmware: "{{ system_cfg.firmware }}"
 
 system_users_cfg: >-
+  {%- set admin = (users | default({}, true)).get('admin') | default({}, true) -%}
+  {%- set admin_username = admin.get('username', '') | default('', true) | string | trim -%}
+  {%- set iac_cfg = (users | default({}, true)).get('iac') | default({}, true) -%}
   {{ ({'iac': {
         'account': true,
         'shell': '/bin/sh',
         'password_authentication': false,
-        'gui_login': users.iac.webgui.login,
+        'gui_login': (iac_cfg.get('webgui', {}) | default({}, true)).get('login', false),
         'privileges': ['page-all']
       }}
-     | combine({(users.admin.name): {
-          'account': users.admin.create,
+     | combine(({(admin_username): {
+          'account': true,
           'shell': '/bin/sh',
           'password_authentication': false,
-          'gui_login': users.admin.webgui.login,
-          'privileges': users.admin.webgui.privileges
-        }}
-        if users.admin.create | bool else {})) }}
+          'gui_login': (admin.get('webgui', {}) | default({}, true)).get('login', false),
+          'privileges': (admin.get('webgui', {}) | default({}, true)).get('privileges', ['page-all'])
+        }} if admin_username | length > 0 else {}))) }}
 
 system_users: >-
+  {%- set admin_username = (((users | default({}, true)).get('admin') | default({}, true))
+      .get('username', '') | default('', true) | string | trim) -%}
   {%- set ns = namespace(items={}) -%}
   {%- for name, cfg in system_users_cfg.items() -%}
-  {%-   set ident = 'iac' if name == 'iac' else ('admin' if name == users.admin.name else 'root') -%}
-  {%-   set path = users[ident].ssh.public_key | default('') -%}
+  {%-   set ident = 'iac' if name == 'iac' else ('admin' if name == admin_username else 'root') -%}
+  {%-   set ssh_cfg = (((users | default({}, true)).get(ident) | default({}, true)).get('ssh') | default({}, true)) -%}
+  {%-   set path = ssh_cfg.get('public_key', '') -%}
   {%-   set key = (lookup('ansible.builtin.file', path, errors='ignore')
                    if path | length > 0 else '') | default('', true) | trim -%}
   {%-   set ns.items = ns.items | combine({name: cfg | combine({'authorized_keys': ([key] if key | length > 0 else [])})}) -%}

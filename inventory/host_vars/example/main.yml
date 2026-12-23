@@ -15,15 +15,6 @@ users:
     ssh:
       public_key: ''
       private_key: ''
-  admin:
-    create: false
-    name: operator
-    webgui:
-      login: true
-      privileges:
-        - page-all
-    ssh:
-      public_key: ''
 system:
   hostname: router-1
   domain: internal

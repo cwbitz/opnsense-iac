@@ -11,7 +11,7 @@
   when:
     - not (system_ssh.passwordauth | default(true) | bool)
 
-- name: Require admin credentials when admin.create is true
+- name: Require admin credentials when an admin account is configured
   ansible.builtin.assert:
     that:
       - >-
@@ -19,10 +19,11 @@
         or (vault_user_admin_pam_password | default('') | length > 0)
         or (vault_user_admin_gui_password | default('') | length > 0)
     fail_msg: >-
-      users.admin.create is true but users.admin.ssh.public_key,
+      An admin account is configured but users.admin.ssh.public_key,
       vault_user_admin_pam_password and vault_user_admin_gui_password are all empty.
     quiet: true
-  when: users.admin.create | default(false) | bool
+  when:
+    - (((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string | trim | length) > 0
 
 - name: Apply the NIC tunables
   oxlorg.opnsense.tunable:
@@ -103,7 +104,7 @@
     name: admins
     description: Administrators
     member: "{{ system_users | dict2items | map(attribute='key') | list }}"
-    privilege: "{{ users.admin.webgui.privileges | default(['page-all']) }}"
+    privilege: "{{ (((users | default({}, true)).get('admin') | default({}, true)).get('webgui', {}) | default({}, true)).get('privileges', ['page-all']) }}"
 
 - name: Read the OPNsense users for dashboard management
   oxlorg.opnsense.raw:

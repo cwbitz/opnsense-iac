@@ -14,13 +14,15 @@ operator_knob_schema:
   theme: "theme is not defined or theme in ['opnsense', 'opnsense-dark', 'opnsense-auto']"
   users: >-
     users is mapping and
-    (['root', 'iac', 'admin'] | difference(users.keys() | list) | length == 0) and
-    (users.root.name is not defined) and
-    (users.iac.name is not defined) and
-    (users.admin.name is defined) and
-    (users.admin.create is boolean) and
-    (users.root.ssh.public_key is defined) and
-    (users.iac.ssh.private_key is defined)
+    (users.keys() | difference(['root', 'iac', 'admin']) | length == 0) and
+    ((users.root | default({}, true)) is mapping) and
+    (users.iac is mapping) and
+    ((((users.iac.ssh | default({}, true)).private_key | default('', true))) is string) and
+    ((users.admin | default({}, true)) is mapping) and
+    (((((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string | trim) | length) == 0
+     or ((((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string) is match('^[a-z_][a-z0-9_-]*$'))) and
+    (((((users.root | default({}, true)).ssh | default({}, true)).public_key | default('', true))) is string) and
+    ((((users.iac.ssh | default({}, true)).public_key | default('', true))) is string)
   system: >-
     system is mapping and
     (['hostname', 'domain', 'timezone', 'language', 'timeservers', 'dnsserver',

@@ -44,10 +44,14 @@
 - name: Derive the managed PAM accounts
   ansible.builtin.set_fact:
     os_pam_accounts: >-
-      {{ [{'user': 'root', 'password': vault_user_root_pam_password}] +
-         ([{'user': users.admin.name, 'password': vault_user_admin_pam_password}]
-          if users.admin.create | default(false) | bool else []) +
-         [{'user': 'iac', 'password': vault_user_iac_pam_password}] }}
+      {{ ([{'user': 'root', 'password': vault_user_root_pam_password | default('', true)}] +
+          ([{'user': (((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string | trim),
+           'password': vault_user_admin_pam_password | default('', true)}]
+           if ((((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string | trim) | length) > 0 else []) +
+          [{'user': 'iac', 'password': vault_user_iac_pam_password | default('', true)}])
+         | selectattr('password', 'string')
+         | rejectattr('password', 'equalto', '')
+         | list }}
 
 - name: Set the OS/PAM passwords
   ansible.builtin.include_tasks: pam_account.yml
@@ -63,8 +67,8 @@
   ansible.builtin.set_fact:
     os_sudoers_content: |
       iac ALL=(ALL) NOPASSWD: ALL
-      {% if users.admin.create | default(false) | bool %}
-      {{ users.admin.name }} ALL=(ALL) ALL
+      {% if ((((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string | trim) | length) > 0 %}
+      {{ ((users | default({}, true)).get('admin') | default({}, true)).get('username', '') }} ALL=(ALL) ALL
       {% endif %}
 
 - name: Read the managed sudoers file
@@ -98,6 +102,6 @@
     msg:
       - "pkg IP_VERSION: {{ system_pkg.ip_version }}"
       - >-
-        sudo: iac
-        NOPASSWD; {{ users.admin.name if users.admin.create | default(false) | bool else 'admin disabled' }}
+        sudo: iac NOPASSWD;
+        {{ ((((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string | trim) or 'admin disabled') }}
         passworded
