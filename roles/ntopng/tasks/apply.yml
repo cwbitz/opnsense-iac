@@ -491,12 +491,12 @@
   ansible.builtin.include_tasks: alerts.yml
   when: ntopng_enable | bool
 
-- name: Patch the ntopng external-link redirect confirmation
+- name: Patch ntopng external links and the About page MaxMind link
   ansible.builtin.command:
     argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'python3', '-'] }}"
-    stdin: "{{ ntopng_redirect_patch_script }}"
+    stdin: "{{ ntopng_external_link_patch_script }}"
   vars:
-    ntopng_redirect_patch_script: |
+    ntopng_external_link_patch_script: |
       import gzip
       import os
       import pathlib
@@ -505,13 +505,37 @@
       import tempfile
 
       path = pathlib.Path('/usr/local/share/ntopng/httpdocs/dist/ntopng.js')
-      dismiss_old = (
+      handler_old = (
+          'function Ps(Fe){const Ge=Fe.target.closest("a.ntopng-external-link");'
+          'if(!Ge)return;Fe.preventDefault();'
+          'const $t=Ge.href,ht=document.getElementById("url_ext_link_dialog"),'
+          'on=document.getElementById("btn-confirm-action_ext_link_dialog");'
+          'ht&&(ht.textContent=$t),on&&(on.href=$t);'
+          'const On=document.getElementById("ext_link_dialog");'
+          'On&&window.bootstrap&&bootstrap.Modal.getOrCreateInstance(On).show()}'
+      )
+      handler_new = (
+          'function Ps(Fe){const Ge=Fe.target.closest("a.ntopng-external-link");'
+          'if(!Ge)return;Ge.target="_blank",Ge.rel="noopener noreferrer"}'
+      )
+      button_orig = (
           'nxt={id:"btn-confirm-action_ext_link_dialog",class:"btn btn-primary btn-sm",'
           'href:"#",target:"_blank",rel:"noopener","data-bs-dismiss":"modal"}'
       )
-      dismiss_new = (
+      button_mid = (
           'nxt={id:"btn-confirm-action_ext_link_dialog",class:"btn btn-primary btn-sm",'
           'href:"#",target:"_blank",rel:"noopener"}'
+      )
+      button_prev = (
+          'nxt={id:"btn-confirm-action_ext_link_dialog",class:"btn btn-primary btn-sm",'
+          'href:"#",target:"_blank",rel:"noopener",'
+          'onClick:()=>{const e=document.getElementById("ext_link_dialog");'
+          'e&&window.bootstrap&&bootstrap.Modal.getOrCreateInstance(e).hide()}}'
+      )
+      url_orig = 'c("span",{id:"url_ext_link_dialog"},null,-1)'
+      url_wrapped = (
+          'c("span",{id:"url_ext_link_dialog",'
+          'style:{display:"block",overflowWrap:"anywhere",wordBreak:"break-word"}},null,-1)'
       )
       maxmind_new = 'innerHTML:e("about.maxmind").replace("%{maxmind_url}","https://www.maxmind.com")'
       maxmind_pattern = re.compile(
@@ -519,10 +543,30 @@
       )
       data = path.read_text(encoding='utf-8')
       updated = data
-      if dismiss_old in updated:
-          if updated.count(dismiss_old) != 1:
-              raise SystemExit('unexpected ntopng redirect marker count')
-          updated = updated.replace(dismiss_old, dismiss_new, 1)
+      if updated.count(handler_new) == 1:
+          pass
+      elif updated.count(handler_old) == 1:
+          updated = updated.replace(handler_old, handler_new, 1)
+      else:
+          raise SystemExit('unexpected ntopng external-link handler marker count')
+      if updated.count(button_orig) == 1:
+          pass
+      elif updated.count(button_mid) == 1:
+          updated = updated.replace(button_mid, button_orig, 1)
+      elif updated.count(button_prev) == 1:
+          updated = updated.replace(button_prev, button_orig, 1)
+      else:
+          raise SystemExit('unexpected ntopng redirect marker count')
+      if updated.count('id:"btn-confirm-action_ext_link_dialog"') != 1:
+          raise SystemExit('unexpected ntopng redirect marker count')
+      if updated.count(url_orig) == 1:
+          pass
+      elif updated.count(url_wrapped) == 1:
+          updated = updated.replace(url_wrapped, url_orig, 1)
+      else:
+          raise SystemExit('unexpected ntopng external-link URL marker count')
+      if updated.count('id:"url_ext_link_dialog"') != 1:
+          raise SystemExit('unexpected ntopng external-link URL marker count')
       if len(maxmind_pattern.findall(updated)) != 1:
           raise SystemExit('unexpected ntopng MaxMind marker count')
       updated = maxmind_pattern.sub(maxmind_new, updated, count=1)
@@ -549,10 +593,34 @@
       if gz.exists():
           atomic_write(gz, gzip.compress(updated.encode('utf-8'), compresslevel=9, mtime=0))
       print('changed')
-  register: ntopng_redirect_patch
-  changed_when: ntopng_redirect_patch.stdout | trim == 'changed'
+  register: ntopng_external_link_patch
+  changed_when: ntopng_external_link_patch.stdout | trim == 'changed'
   delegate_to: localhost
   when: ntopng_enable | bool
+
+- name: Restart ntopng to apply the external-link patch
+  ansible.builtin.command:
+    argv: "{{ ntopng_ssh_prefix + ['sudo', '-n', 'configctl', 'ntopng', 'restart'] }}"
+  changed_when: true
+  delegate_to: localhost
+  when:
+    - ntopng_enable | bool
+    - ntopng_external_link_patch.changed | default(false)
+
+- name: Wait for the ntopng HTTP endpoint after the external-link patch restart
+  ansible.builtin.uri:
+    validate_certs: false
+    url: "{{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}/"
+    status_code: [200, 302, 503]
+    timeout: 10
+  register: ntopng_patch_ready
+  until: ntopng_patch_ready.status | default(-1) in [200, 302]
+  retries: 60
+  delay: 5
+  changed_when: false
+  when:
+    - ntopng_enable | bool
+    - ntopng_external_link_patch.changed | default(false)
 
 - name: Read the ntopng GeoIP database state
   ansible.builtin.command:
