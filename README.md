@@ -120,7 +120,7 @@ inventory/
   group_vars/all/           nested defaults and derived names per subsystem
   host_vars/example/        complete, desensitized knob set and vault schema
 playbooks/
-  site.yml                  validate -> preflight -> converge
+  site.yml                  validate -> firmware -> transport -> preflight -> converge
   validate_knobs.yml        type, format and cross-reference validation
   preflight.yml             read-only API checks
   backup.yml                configuration export
