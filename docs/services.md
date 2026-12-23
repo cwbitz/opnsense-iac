@@ -196,11 +196,12 @@ catch-all entry disabled) the entry is removed and Unbound falls back to
 direct recursion, which resolves domestic names and returns `SERVFAIL` for the
 censored set again.
 
-DNSSEC validation is off (`unbound.general.dnssec: false`), the same as the
-fw4 AdGuard (`enable_dnssec: false`): for unsigned delegations the proxy DNS
-service returns a NODATA answer without the NSEC3 proof, and Unbound's
-validator rejects forwarded answers it cannot prove insecure (`NSEC3s for the
-referral did not prove no DS` -> `SERVFAIL`). The upstream integrity comes
+DNSSEC validation follows `unbound.general.dnssec` (group default `true`; the
+committed example host sets `false`, matching its fw4 AdGuard
+`dnsmasq.dnssec: false`). With validation off, for unsigned delegations the
+proxy DNS service returns a NODATA answer without the NSEC3 proof, and Unbound's
+validator would reject forwarded answers it cannot prove insecure (`NSEC3s for
+the referral did not prove no DS` -> `SERVFAIL`). The upstream integrity comes
 from the DoH transports instead, and local zones stay authoritative.
 
 Query logging is off by default (`unbound.advanced.logqueries: false`). Enable
@@ -214,13 +215,15 @@ repeater bridges multicast DNS between subnets without routing unicast
 traffic; it is used so LAN clients can discover services (for example
 AirPrint printers) on the `iot` VLAN. The interface list is resolved through
 the VLAN plan (`lan` and `iot` map to the live OPNsense interface ids), must
-contain 2..5 distinct interfaces, and is applied together with an optional
-IPv4 blocklist of up to 16 client networks. Because the repeater uses normal
-UDP sockets to the IPv4 mDNS multicast group on port 5353, the firewall slice
-also allows UDP 5353 from each selected VLAN to the `MDNS` alias; without
-those rules the packets are dropped before the daemon can receive or repeat
-them. When disabled, the slice leaves the plugin unmanaged;
-`Services → mDNS Repeater` shows the live state.
+contain 2..5 distinct interfaces, and is applied together with
+`mdns_repeater.enablecarp` (default `false`) and an optional IPv4 blocklist of
+up to 16 client networks. Because the repeater uses normal UDP sockets to the
+IPv4 mDNS multicast group on port 5353, the firewall slice also allows UDP 5353
+from each selected VLAN to the `MDNS` alias; without those rules the packets are
+dropped before the daemon can receive or repeat them. When disabled and the
+plugin package is installed, the slice clears the plugin's enabled/enablecarp/
+blocklist settings, reconfigures the service to disabled and stops it; the
+plugin package stays installed.
 
 ### ACME certificate
 
@@ -294,7 +297,10 @@ provider needs one). It signs each enabled certificate through DNS-01, imports
 it into the trust store and attaches the captive portal restart automation only
 to the certificate selected by `captiveportal.zones.zone[].certificate`. A
 wildcard certificate (`name: "*.example.com"`) can be shared by the captive
-portal, ntopng HTTPS, and the operator-owned WebGUI certificate.
+portal, ntopng HTTPS, and the operator-owned WebGUI certificate; the ntopng
+binding resolves the Trust certificate by exact `refid` or the certificate's
+exact name/description (including `<name> (ACME Client)`), so the portal and
+ntopng references must match that certificate name.
 
 Captive Portal binding is explicit through the certificate `name`:
 
@@ -582,8 +588,9 @@ options (the selected gateway list and thermal sensor name) live in
 
 Existing per-widget options such as the vnstat refresh interval and the live
 log source/severity are preserved across layout updates. The `vnstat` entry is
-included only while `flow.vnstat.enabled` and `flow.vnstat.widget` are both
-true; `etpro_telemetry` follows `suricata.rulesets.etpro_telemetry.enabled`. Set
+included only while `flow.enabled`, `flow.vnstat.enabled` and
+`flow.vnstat.widget` are all true (`flow_vnstat_widget_enabled`);
+`etpro_telemetry` follows `suricata.rulesets.etpro_telemetry.enabled`. Set
 `dashboard.widgets: []` to leave the user layout unmanaged and keep the
 built-in OPNsense default. The layout is applied by the `system` role; the
 `flow` role also ensures the vnstat widget is present on every matching GUI
@@ -685,9 +692,10 @@ behavior:
 - `acme`: clears ACME accounts, validations, actions and certificates, removes
   the auto-renewal cron job and stops the challenge server (`os-acme-client`
   stays installed).
-- `flow`: disabling `flow` or either sub-slice disables NetFlow capture/collection
-  and the vnstat plugin (retaining `os-vnstat`) and removes the vnstat dashboard
-  widget.
+- `flow`: `flow.netflow.enabled: false` disables NetFlow capture/collection while
+  leaving vnstat running; `flow.vnstat.enabled: false` disables the vnstat plugin
+  (retaining `os-vnstat`) and removes the dashboard widget while leaving NetFlow
+  running; `flow.enabled: false` disables both sub-slices.
 - `suricata`: disables the engine and rulesets, removes IDS policies and stops
   the service while retaining the engine and ruleset content packages.
 - `node_exporter`, `mdns_repeater`, `ntopng`/Redis and `syslog`: stop and disable

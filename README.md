@@ -30,6 +30,7 @@ tracks the OPNsense release). The GUI is for inspection and break-glass only.
 | Interfaces and VLANs | `network` | VLAN devices and gateways via API; interface assignments/descriptions, static IPv4, PPPoE, per-interface IPv6 tracking/static transit and assertions via SSH/API |
 | DHCP and local DNS | `dnsmasq` | Dnsmasq ranges, host reservations and captive portal API option |
 | DNS and blocklists | `unbound`, `mdns_repeater` | Unbound, local zone, DNSBL, ACL, refresh cron, mDNS repeater |
+| ACME certificates | `acme` | `os-acme-client` DNS-01 account/validations, certificate catalogue and trust-store binding |
 | Firewall and NAT | `firewall` | aliases, 1:1 filter rules, outbound NAT (Hybrid mode), 6881 forward, xproxy policy routing |
 | NetBird client | `netbird` | `os-netbird` plugin raw config, `wt0` assigned as `opt9` over SSH, NetBird DNS forwarder and `NAT-NetBird` |
 | Shaper | `shaper` | FQ-CoDel pipes and rules (no CAKE) |
