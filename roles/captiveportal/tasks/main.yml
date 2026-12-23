@@ -157,7 +157,7 @@
   when:
     - captiveportal_enable | bool
     - captiveportal_hostwatch_set.changed | default(false) or
-      (captiveportal_hostwatch.enabled | bool and (captiveportal_hostwatch_status.response.status | default('')) != 'running')
+      (captiveportal_hostwatch.enable | bool and (captiveportal_hostwatch_status.response.status | default('')) != 'running')
   changed_when: false
 
 - name: Read the Hostwatch service status after reconfigure
