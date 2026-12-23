@@ -38,11 +38,13 @@
   next run and excluded from the rendered rule count and required descriptions.
   Each rule is applied on its
   source VLAN (`interface`), with `destination_net: "(self)"` for router
-  input and `destination_net: any` for internet egress. The `*-Allow-DHCP`
-  rules are an exception: initial DHCPDISCOVER/REQUEST goes to the limited
-  broadcast `255.255.255.255`, which `(self)` does not match, so they use
-  `destination_net: any` with `destination_port: dhcp` (unicast renewals to
-  the router address still match). The module is
+  input and `destination_not: true` with `destination_net: LOCAL_nets`
+  (`LOCAL_v6nets` for IPv6) for internet egress, so the priority-ordered
+  rules never bypass the later inter-VLAN allows and explicit blocks. The
+  `*-Allow-DHCP` rules are an exception: initial DHCPDISCOVER/REQUEST goes to
+  the limited broadcast `255.255.255.255`, which `(self)` does not match, so
+  they use `destination_net: any` with `destination_port: dhcp` (unicast
+  renewals to the router address still match). The module is
   `rule_multi`; rules are matched by their unique `description`.
 - **Sequences** — assigned deterministically (`10, 20, …`) in list order. The
   OPNsense default-deny is implicit; the explicit `BLOCK-*` rules are at the

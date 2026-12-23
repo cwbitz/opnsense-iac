@@ -373,13 +373,15 @@ firewall:
       interface:
         - lan
       source_net: LAN_net
-      destination_net: any
+      destination_not: true
+      destination_net: LOCAL_nets
     - description: KID-to-WAN-TCP-UDP
       interface:
         - kid
       protocol: TCP/UDP
       source_net: KID_net
-      destination_net: any
+      destination_not: true
+      destination_net: LOCAL_nets
     - description: LAN-Allow-DNS
       interface:
         - lan
