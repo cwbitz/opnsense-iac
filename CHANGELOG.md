@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.0](https://github.com/cwbitz/opnsense-iac/compare/v0.2.1...v0.3.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **users:** migrate admin account schema and make bootstrap idempotent
+* **config:** standardize project enable switches to enable
+
+### Features
+
+* **users:** migrate admin account schema and make bootstrap idempotent ([a54a4e1](https://github.com/cwbitz/opnsense-iac/commit/a54a4e11eedba12e9537c65d72df4fa1d16f4cdc))
+
+
+### Bug Fixes
+
+* **ntopng:** open external links directly and restart after patch ([374ccbb](https://github.com/cwbitz/opnsense-iac/commit/374ccbba332040e1a8c9ec31025811ed61b64c3a))
+
+
+### Code Refactoring
+
+* **config:** standardize project enable switches to enable ([99a4301](https://github.com/cwbitz/opnsense-iac/commit/99a430197348f18c12a11562cc7652731ccf940d))
+
 ## [0.2.1](https://github.com/cwbitz/opnsense-iac/compare/v0.2.0...v0.2.1) (2026-12-23)
 
 
