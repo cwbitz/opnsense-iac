@@ -1,0 +1,26 @@
+# Changelog
+
+## [0.2.0](https://github.com/cwbitz/opnsense-iac/compare/v0.1.0...v0.2.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* migrate OPNsense router IaC to 26.7.11 ([#1](https://github.com/cwbitz/opnsense-iac/issues/1))
+* **network:** `network.honk` is now `network.external_proxy`, the gateway is `external_proxy`, and the firewall aliases are `EXTERNAL_PROXY`, `EXTERNAL_PROXY_HOST`, `EXTERNAL_PROXY_SRC_nets` and `EXTERNAL_PROXY_EXCLUDE_nets`. Existing host_vars must be renamed; there is no compatibility alias.
+
+### Features
+
+* bootstrap OPNsense main-router IaC ([22227b2](https://github.com/cwbitz/opnsense-iac/commit/22227b24e6f1d57bede49c6c9256f649ef9ca581))
+* **external_proxy:** carry IPv6 through the transit gateway ([929cc5f](https://github.com/cwbitz/opnsense-iac/commit/929cc5f8b7771a4a929492045529747bccdfaf9c))
+* **firewall:** allow LAN-to-VLANs ICMPv6 ([82628f1](https://github.com/cwbitz/opnsense-iac/commit/82628f1c0b4973dfdd2d0dda351690847aa5f8f8))
+* migrate OPNsense router IaC to 26.7.11 ([#1](https://github.com/cwbitz/opnsense-iac/issues/1)) ([7d06dd4](https://github.com/cwbitz/opnsense-iac/commit/7d06dd4b6ee7edf17cadb870f1ba012c55552e6e))
+
+
+### Bug Fixes
+
+* **external_proxy:** match the IPv6 policy rule by interface ([65c607f](https://github.com/cwbitz/opnsense-iac/commit/65c607f0afeaf8c6c273bc19fbb8471f69478114))
+
+
+### Code Refactoring
+
+* **network:** rename the honk transit slice to external_proxy ([3f460e8](https://github.com/cwbitz/opnsense-iac/commit/3f460e89bcd1fd2dd5870099fefac974b2c6e6d0))
