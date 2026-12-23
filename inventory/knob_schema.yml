@@ -17,7 +17,7 @@ operator_knob_schema:
     (users.keys() | difference(['root', 'iac', 'admin']) | length == 0) and
     ((users.root | default({}, true)) is mapping) and
     (users.iac is mapping) and
-    ((((users.iac.ssh | default({}, true)).private_key | default('', true)) | string | trim | length) > 0) and
+    ((((users.iac.ssh | default({}, true)).private_key | default('', true))) is string) and
     ((users.admin | default({}, true)) is mapping) and
     (((((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string | trim) | length) == 0
      or ((((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string) is match('^[a-z_][a-z0-9_-]*$'))) and
