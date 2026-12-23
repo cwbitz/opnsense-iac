@@ -120,6 +120,13 @@ monit_service_node_exporter:
   start: /usr/local/etc/rc.d/node_exporter start
   stop: /usr/local/etc/rc.d/node_exporter stop
 
+monit_service_gateway_alert:
+  name: gateway_alert
+  description: xproxy gateway group health
+  type: custom
+  path: /usr/local/opnsense/scripts/monit/gateway_alert.php
+  tests: [GatewayAlertNotify]
+
 monit_service_vnstat:
   name: vnstat
   description: vnStat WAN accounting
@@ -150,6 +157,7 @@ monit_services: >-
      + ([monit_service_captiveportal] if captiveportal_enabled | default(false) | bool else [])
      + ([monit_service_ntopng, monit_service_redis] if ntopng_cfg.general.enabled | default(false) | bool else [])
      + ([monit_service_node_exporter] if node_exporter_cfg.enabled | default(false) | bool else [])
+     + ([monit_service_gateway_alert] if network_xproxy.enabled | default(false, true) | bool else [])
      + ([monit_service_vnstat] if flow_vnstat.enabled | default(false) | bool else []) }}
 
 monit_tests:
@@ -195,6 +203,11 @@ monit_tests:
   - name: ServiceDownNotify
     type: Custom
     condition: does not exist
+    action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
+    path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
+  - name: GatewayAlertNotify
+    type: ProgramStatus
+    condition: status != 0
     action: "{{ 'exec' if monit_ntfy_enabled else 'alert' }}"
     path: "{{ monit_notify_path if monit_ntfy_enabled else '' }}"
   - name: RestartLimit

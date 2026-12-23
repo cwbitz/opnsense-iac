@@ -81,6 +81,10 @@ The full checklist is in [RUNBOOK.md](RUNBOOK.md). The minimum gate:
 - DNS resolution and DNSBL positive/negative on `lan` and `kid`;
 - guest portal redirects, grants access and times out;
 - IDS test signature alerts and EVE reaches Fluent Bit/OpenSearch;
+- xproxy runtime failover: gateway group selects the WAN backup when the primary
+  is down, Unbound's `forward_first` fallback resolves public names, and Monit
+  raises/notifies the `gateway_alert` check; recovery returns the group to the
+  primary without re-running Ansible;
 - NetFlow reaches the collector and Insight shows local traffic;
 - `Services → VnStat` shows WAN totals; ntopng (if enabled) shows hosts/VLANs;
 - Prometheus scrapes the exporter and Grafana alerts fire;

@@ -493,6 +493,33 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         _append(errors, isinstance(ipv6.get("ra", True), bool), "network.ipv6.ra: must be a boolean")
     xproxy = network.get("xproxy", {})
     if isinstance(xproxy, Mapping):
+        gateway = xproxy.get("gateway", {})
+        if isinstance(gateway, Mapping):
+            gateway_keys = {"name", "name6", "group", "group6", "backup", "backup6", "monitor", "monitor_ip", "monitor_ip6"}
+            _append(errors, gateway.keys() - gateway_keys == set(), "network.xproxy.gateway: unknown keys")
+            names = []
+            for key in ("name", "name6", "group", "group6", "backup", "backup6"):
+                value = gateway.get(key)
+                _append(
+                    errors,
+                    isinstance(value, str) and re.match(r"^[A-Za-z0-9_-]{1,32}$", value) is not None,
+                    f"network.xproxy.gateway.{key}: expected a gateway name",
+                )
+                if isinstance(value, str):
+                    names.append(value)
+            _append(
+                errors,
+                len(names) == len(set(names)),
+                "network.xproxy.gateway: gateway and group names must be unique",
+            )
+            _append(errors, isinstance(gateway.get("monitor", True), bool), "network.xproxy.gateway.monitor: must be a boolean")
+            for key in ("monitor_ip", "monitor_ip6"):
+                value = gateway.get(key)
+                if value not in ("", None):
+                    address = _interface(value)
+                    _append(errors, address is not None, f"network.xproxy.gateway.{key}: expected an IP address")
+        elif gateway:
+            _append(errors, False, "network.xproxy.gateway: must be a mapping")
         transit = xproxy.get("transit", {})
         if isinstance(transit, Mapping):
             transit6 = _interface(transit.get("ipv6"))

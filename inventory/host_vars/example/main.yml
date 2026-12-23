@@ -265,6 +265,10 @@ network:
     gateway:
       name: XPROXY
       name6: XPROXY_V6
+      group: XPROXY_FAILOVER
+      group6: XPROXY_V6_FAILOVER
+      backup: WAN_PPPOE
+      backup6: WAN_DHCP6
       monitor: true
       monitor_ip: 198.18.254.2
       monitor_ip6: 2001:db8:254::2
@@ -522,7 +526,7 @@ unbound:
         port: 53535
         verify: ''
         forward_tcp_upstream: false
-        forward_first: false
+        forward_first: true
         description: Proxy-side DNS resolver
       - enabled: true
         type: forward

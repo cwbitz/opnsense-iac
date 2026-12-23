@@ -252,7 +252,7 @@
     source_net: XPROXY_SRC_nets
     destination_invert: true
     destination_net: XPROXY_EXCLUDE_nets
-    gateway: "{{ network_xproxy.gateway.name }}"
+    gateway: "{{ network_xproxy.gateway.group }}"
     divert_to: "{{ suricata_divert_to if firewall_suricata_divert_active | default(suricata_divert_enabled) | bool else omit }}"
     log: false
     match_fields:
@@ -275,7 +275,7 @@
     protocol: TCP/UDP
     destination_invert: true
     destination_net: LOCAL_v6nets
-    gateway: "{{ network_xproxy.gateway.name6 }}"
+    gateway: "{{ network_xproxy.gateway.group6 }}"
     divert_to: "{{ suricata_divert_to if firewall_suricata_divert_active | default(suricata_divert_enabled) | bool else omit }}"
     log: false
     match_fields:

@@ -258,6 +258,34 @@
          + (unbound_domain_forwarders | map(attribute='domain') | list)
          + (unbound_local_forward_zones if dnsmasq_enabled | bool else []) }}
 
+- name: Find the proxy-side Unbound forwarders with the wrong fallback flag
+  ansible.builtin.set_fact:
+    unbound_forward_first_mismatches: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for item in unbound_live_forwards.data | default([]) -%}
+      {%-   if (item.domain | default('')) == ''
+              and (item.forward_first | default('0') | string)
+                  != ('1' if unbound_forward_first else '0') -%}
+      {%-     set ns.items = ns.items + [item] -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ ns.items }}
+  when: unbound_forward_enabled | bool
+
+- name: Align the proxy-side Unbound forwarder fallback flag
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: settings
+    command: "setForward/{{ item.uuid }}"
+    action: post
+    data:
+      dot:
+        forward_first: "{{ '1' if unbound_forward_first else '0' }}"
+  loop: "{{ unbound_forward_first_mismatches | default([]) }}"
+  loop_control:
+    label: "{{ item.domain | default('catch-all') }}"
+  register: unbound_forward_first_result
+
 - name: Remove Unbound forwarders not declared in the plan
   oxlorg.opnsense.unbound_forward:
     domain: "{{ item.domain }}"
@@ -289,13 +317,17 @@
     (unbound_domain_forward_result | default({'changed': false})).changed or
     (unbound_forward_removed | default({'changed': false})).changed or
     (unbound_local_forward_result | default({'changed': false})).changed or
-    (unbound_forward_pruned | default({'changed': false})).changed
+    (unbound_forward_pruned | default({'changed': false})).changed or
+    (unbound_forward_first_result | default({'changed': false})).changed
 
 - name: Report the resolver surface
   ansible.builtin.debug:
     msg:
       - "host overrides: {{ unbound_hosts | length }}"
-      - "forwarder: {{ (unbound_forward_target ~ ':' ~ unbound_forward_port ~ ' (proxy-side)') if unbound_forward_enabled else 'off (direct recursion)' }}"
+      - >-
+        forwarder: {{ (unbound_forward_target ~ ':' ~ unbound_forward_port ~
+        ' (proxy-side, fallback ' ~ ('enabled' if unbound_forward_first else 'disabled') ~ ')')
+        if unbound_forward_enabled else 'off (direct recursion)' }}
       - "domain forwarders: {{ unbound_domain_forwarders | map(attribute='domain') | join(', ') }}"
       - "local DHCP DNS forwarders: {{ unbound_local_forward_zones | join(', ') }} -> 127.0.0.1:{{ unbound_local_forward_port }}"
       - "DNSBL policies: {{ unbound_blocklist_entries | map(attribute='description') | list | join(', ') }}"

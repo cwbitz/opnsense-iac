@@ -149,6 +149,14 @@ addresses.
       site over IPv6 through the proxy (`curl -6
       https://www.cloudflare.com/cdn-cgi/trace` reports a foreign `loc=`).
 - [ ] Every VLAN gateway answers from a client on that VLAN.
+- [ ] xproxy failover is live: with the proxy unreachable, `configctl interface
+      gateways status` marks `XPROXY` down while `/usr/local/opnsense/scripts/
+      routes/gateways.php -g` keeps `XPROXY_FAILOVER` active with `WAN_PPPOE`;
+      a policy-routed VLAN reaches public IPv4/IPv6 directly through WAN and
+      public DNS resolves via Unbound's `forward_first` fallback (slow first
+      query while the forward times out). `/usr/local/opnsense/scripts/monit/
+      gateway_alert.php` exits 1 and Monit's `gateway_alert` service records
+      the failure / notifies ntfy.
 - [ ] RA and DHCPv6 work on a client on `lan`/`kid` while the VLAN has an IPv6
       path; with `policy_routing.sources6` empty the VLANs stay IPv4-only and
       the prober must fall back to IPv4 in well under a second.
@@ -331,10 +339,17 @@ the console.
 ## 6. xproxy boundary
 
 The proxy host is managed outside this repository; this project creates only the
-transit interface, gateway and policy rules. To take the proxy out of the path:
+transit interface, gateway and policy rules. The proxy path fails over automatically at runtime: dpinger moves
+`XPROXY_FAILOVER`/`XPROXY_V6_FAILOVER` to the WAN backup, Unbound's catch-all
+forwarder retries with `forward_first`, and Monit's `gateway_alert` check
+notifies ntfy. Ansible only configures those layers; no deploy is needed when
+the proxy goes down. Failover is fail-open to the direct WAN path while the
+proxy is unavailable. To take the proxy out of the path permanently:
 
 1. set `network.xproxy.enabled: false`;
-2. re-run `make deploy TAGS=network,firewall`;
+2. run `make deploy TAGS=network,firewall` (the firewall pass drops the rules
+   that reference the failover groups; a following run removes the groups and
+   transit gateways);
 3. verify that public traffic takes the WAN default again.
 
 Do not add proxy installation, subscriptions or proxy configuration to this

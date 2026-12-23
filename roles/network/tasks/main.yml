@@ -409,6 +409,133 @@
     - network_ipv6.enabled | bool
     - network_xproxy.policy_routing.sources6 | length > 0
 
+- name: Read the existing gateway groups
+  oxlorg.opnsense.raw:
+    module: routing
+    controller: group_settings
+    command: search
+    action: get
+  register: network_gateway_groups_current
+  changed_when: false
+
+- name: Create the xproxy failover gateway groups
+  oxlorg.opnsense.raw:
+    module: routing
+    controller: group_settings
+    command: add
+    action: post
+    data:
+      gateway_group:
+        name: "{{ item.name }}"
+        item: "{{ item.primary }}"
+        item2: "{{ item.backup }}"
+        item3: ""
+        item4: ""
+        item5: ""
+        trigger: down
+        poolopts: ""
+        descr: "{{ item.descr }}"
+  loop: "{{ network_xproxy_gateway_groups }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - item.name not in (network_gateway_groups_current.response.rows | default([]) | map(attribute='name') | list)
+  register: network_gateway_groups_created
+
+- name: Align the xproxy failover gateway groups
+  oxlorg.opnsense.raw:
+    module: routing
+    controller: group_settings
+    command: "set/{{ network_gateway_group_existing.uuid }}"
+    action: post
+    data:
+      gateway_group:
+        name: "{{ item.name }}"
+        item: "{{ item.primary }}"
+        item2: "{{ item.backup }}"
+        item3: ""
+        item4: ""
+        item5: ""
+        trigger: down
+        poolopts: ""
+        descr: "{{ item.descr }}"
+  vars:
+    network_gateway_group_existing: >-
+      {{ network_gateway_groups_current.response.rows | default([])
+         | selectattr('name', 'equalto', item.name) | list | first | default({}) }}
+  loop: "{{ network_xproxy_gateway_groups }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - network_gateway_group_existing | length > 0
+    - >-
+      (network_gateway_group_existing.get('item', '') | default('') | string) != item.primary or
+      (network_gateway_group_existing.get('item2', '') | default('') | string) != item.backup or
+      (network_gateway_group_existing.get('item3', '') | default('') | string) != '' or
+      (network_gateway_group_existing.get('item4', '') | default('') | string) != '' or
+      (network_gateway_group_existing.get('item5', '') | default('') | string) != '' or
+      (network_gateway_group_existing.get('trigger', '') | default('') | string) != 'down' or
+      (network_gateway_group_existing.get('poolopts', '') | default('') | string) != '' or
+      (network_gateway_group_existing.get('descr', '') | default('') | string) != item.descr
+  register: network_gateway_groups_updated
+
+- name: Derive the stale managed gateway groups
+  ansible.builtin.set_fact:
+    network_gateway_groups_to_remove: >-
+      {{ network_gateway_groups_current.response.rows | default([])
+         | selectattr('name', 'in', network_xproxy_gateway_group_names)
+         | rejectattr('name', 'in', network_xproxy_gateway_groups | map(attribute='name') | list)
+         | list }}
+
+- name: Read the live firewall rules before removing a gateway group
+  oxlorg.opnsense.list:
+    target: rule
+  register: network_gateway_group_rules
+  changed_when: false
+  when: network_gateway_groups_to_remove | length > 0
+
+- name: Derive the gateway group names still referenced by firewall rules
+  ansible.builtin.set_fact:
+    network_referenced_gateway_groups: >-
+      {{ network_gateway_group_rules.data | default([])
+         | map(attribute='gateway', default='') | select('in', network_xproxy_gateway_group_names)
+         | unique | list }}
+
+- name: Remove unused xproxy failover gateway groups
+  oxlorg.opnsense.raw:
+    module: routing
+    controller: group_settings
+    command: del
+    action: post
+    parameters:
+      - "{{ item.uuid }}"
+  loop: "{{ network_gateway_groups_to_remove }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.name not in network_referenced_gateway_groups
+  register: network_gateway_groups_removed
+
+- name: Reconfigure routing after a gateway group change
+  oxlorg.opnsense.raw:
+    module: routing
+    controller: group_settings
+    command: reconfigure
+    action: post
+  when: >-
+    (network_gateway_groups_created.results | default([]) | selectattr('changed') | list | length > 0) or
+    (network_gateway_groups_updated.results | default([]) | selectattr('changed') | list | length > 0) or
+    (network_gateway_groups_removed.results | default([]) | selectattr('changed') | list | length > 0)
+  changed_when: true
+
+- name: Derive the remaining managed gateway groups
+  ansible.builtin.set_fact:
+    network_remaining_managed_gateway_groups: >-
+      {{ (network_gateway_groups_current.response.rows | default([])
+          | selectattr('name', 'in', network_xproxy_gateway_group_names)
+          | map(attribute='name') | list)
+         | difference(network_gateway_groups_removed.results | default([])
+                      | selectattr('changed') | map(attribute='item.name') | list) }}
+
 - name: Remove the xproxy transit gateway when disabled
   oxlorg.opnsense.gateway:
     name: "{{ network_xproxy.gateway.name }}"
@@ -416,7 +543,9 @@
     match_fields:
       - name
     reload: true
-  when: not (network_xproxy.enabled | bool)
+  when:
+    - not (network_xproxy.enabled | bool)
+    - network_remaining_managed_gateway_groups | length == 0
 
 - name: Remove the xproxy transit gateway (IPv6) when disabled
   oxlorg.opnsense.gateway:
@@ -425,10 +554,11 @@
     match_fields:
       - name
     reload: true
-  when: >-
-    (not (network_xproxy.enabled | bool)) or
-    (not (network_ipv6.enabled | bool)) or
-    (network_xproxy.policy_routing.sources6 | length == 0)
+  when:
+    - (not (network_xproxy.enabled | bool)) or
+      (not (network_ipv6.enabled | bool)) or
+      (network_xproxy.policy_routing.sources6 | length == 0)
+    - network_remaining_managed_gateway_groups | length == 0
 
 - name: Report the resolved topology
   ansible.builtin.debug:
@@ -438,4 +568,5 @@
       - "VLANs: {{ network_vlans | dict2items | map(attribute='value.vlan') | list | join(',') }}"
       - "xproxy gateway: {{ network_xproxy.gateway.name }} -> {{ network_xproxy.transit.peer_address }}"
       - "xproxy gateway6: {{ network_xproxy.gateway.name6 }} -> {{ network_xproxy.transit.peer_address6 }}"
+      - "xproxy gateway groups: {{ network_xproxy_gateway_groups | map(attribute='name') | join(', ') if network_xproxy_gateway_groups else 'none' }}"
       - "IPv6 subnets: {{ network_ipv6_subnets_effective | to_json }}"

@@ -297,6 +297,25 @@ class PlanTest(unittest.TestCase):
         plan["unbound"]["dots"]["dot"][0]["port"] = 0
         self.assertTrue(any("unbound.dots.dot[0].port" in error for error in self.validate(plan)))
 
+    def test_unbound_proxy_forwarder_falls_back_by_default(self) -> None:
+        dots = self.plan["unbound"]["dots"]["dot"]
+        catchall = next(dot for dot in dots if dot["domain"] == "")
+        self.assertTrue(catchall["forward_first"])
+        plan = copy.deepcopy(self.plan)
+        next(dot for dot in plan["unbound"]["dots"]["dot"] if dot["domain"] == "")["forward_first"] = "yes"
+        self.assertTrue(any("unbound.dots.dot[0].forward_first" in error for error in self.validate(plan)))
+
+    def test_xproxy_gateway_group_fields_are_validated(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["network"]["xproxy"]["gateway"]["group"] = plan["network"]["xproxy"]["gateway"]["name"]
+        self.assertTrue(any("gateway and group names must be unique" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["network"]["xproxy"]["gateway"]["backup"] = "bad name!"
+        self.assertTrue(any("network.xproxy.gateway.backup" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["network"]["xproxy"]["gateway"]["unexpected"] = "X"
+        self.assertTrue(any("network.xproxy.gateway: unknown keys" in error for error in self.validate(plan)))
+
     def test_invalid_wan_mtu_and_mss_are_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["network"]["wan"]["mtu"] = 500

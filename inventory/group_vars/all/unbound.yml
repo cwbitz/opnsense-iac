@@ -44,7 +44,7 @@ unbound_defaults:
         port: 53535
         verify: ""
         forward_tcp_upstream: false
-        forward_first: false
+        forward_first: true
         description: Proxy-side DNS resolver
   cron:
     enabled: true
@@ -94,6 +94,9 @@ unbound_forward_target: >-
      if (unbound_forward_dot.server | default('', true)) | length > 0
      else network_xproxy.transit.peer_address }}
 unbound_forward_port: "{{ unbound_forward_dot.port | default(53535) | int }}"
+unbound_forward_first: >-
+  {{ (unbound_forward_enabled | bool)
+     and (unbound_forward_dot.forward_first | default(false) | bool) }}
 
 unbound_domain_forwarders: >-
   {%- set ns = namespace(items=[]) -%}

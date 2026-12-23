@@ -58,6 +58,10 @@ network_defaults:
     gateway:
       name: XPROXY
       name6: XPROXY_V6
+      group: XPROXY_FAILOVER
+      group6: XPROXY_V6_FAILOVER
+      backup: WAN_PPPOE
+      backup6: WAN_DHCP6
       monitor: true
       monitor_ip: 198.18.254.2
       monitor_ip6: 2001:db8:254::2
@@ -92,6 +96,29 @@ network_vlans: >-
 network_wan: "{{ network_cfg.wan }}"
 network_ipv6: "{{ network_cfg.ipv6 }}"
 network_xproxy: "{{ network_cfg.xproxy }}"
+network_xproxy_gateway_groups: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- if network_cfg.xproxy.enabled | bool -%}
+  {%-   set ns.items = ns.items + [{
+        'name': network_cfg.xproxy.gateway.group,
+        'primary': network_cfg.xproxy.gateway.name,
+        'backup': network_cfg.xproxy.gateway.backup,
+        'descr': 'xproxy policy-routing failover (IPv4)'
+      }] -%}
+  {%-   if network_cfg.ipv6.enabled | bool
+          and (network_cfg.xproxy.policy_routing.sources6 | default([], true) | length > 0) -%}
+  {%-     set ns.items = ns.items + [{
+          'name': network_cfg.xproxy.gateway.group6,
+          'primary': network_cfg.xproxy.gateway.name6,
+          'backup': network_cfg.xproxy.gateway.backup6,
+          'descr': 'xproxy policy-routing failover (IPv6)'
+        }] -%}
+  {%-   endif -%}
+  {%- endif -%}
+  {{ ns.items }}
+network_xproxy_gateway_group_names:
+  - "{{ network_cfg.xproxy.gateway.group }}"
+  - "{{ network_cfg.xproxy.gateway.group6 }}"
 network_xproxy_policy_exclude_networks: >-
   {%- set ns = namespace(items=[]) -%}
   {%- for item in network_xproxy.policy_routing.exclude_networks | default([], true) -%}

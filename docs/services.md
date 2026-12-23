@@ -185,10 +185,16 @@ generated from the Dnsmasq plan.
 The proxy host's DNS service owns its upstream split: domestic names resolve
 through the direct resolver, every other name through the proxy path, and the
 local suffixes (`internal`, `lan`, `home.arpa`, ...) back to the router. Unbound
-keeps its local zones, host overrides and DNSBL ahead of the forwarder. With
-the proxy off (or the catch-all entry disabled) the entry is removed and
-Unbound falls back to direct recursion, which resolves domestic names and
-returns `SERVFAIL` for the censored set again.
+keeps its local zones, host overrides and DNSBL ahead of the forwarder. The
+catch-all entry sets `forward_first: true` (the raw field
+`unbound.dots.dot[].forward_first`), which makes Unbound fall back to direct
+recursion when the proxy-side forwarder fails; local DHCP/reverse and NetBird
+forward zones stay separate and keep their own targets. The role writes the
+flag through `unbound/settings/setForward` because the collection's
+`unbound_forward` module does not expose it. With the proxy off (or the
+catch-all entry disabled) the entry is removed and Unbound falls back to
+direct recursion, which resolves domestic names and returns `SERVFAIL` for the
+censored set again.
 
 DNSSEC validation is off (`unbound.general.dnssec: false`), the same as the
 fw4 AdGuard (`enable_dnssec: false`): for unsigned delegations the proxy DNS
@@ -679,9 +685,13 @@ behavior:
   process checks for `configd`, `syslog_ng`, `unbound`, `dnsmasq`,
   `suricata`, `radvd`, `captiveportal`, `ntopng`, `redis`, `node_exporter`,
   `vnstat`, `webgui` and the WAN link, gated on the owning slice being
-  enabled. Missing processes notify via the `monit_alerts` ntfy topic and
-  restart with a bounded 5-in-5 limit; thresholds and ntfy target are under
-  `monit`.
+  enabled. When `network.xproxy.enabled` is true it also enables the
+  `gateway_alert` custom program check; non-zero output from
+  `gateway_alert.php` triggers the `GatewayAlertNotify` test, which runs
+  `monit-ntfy.sh` (or raises an alert without ntfy). Missing processes notify
+  via the `monit_alerts` ntfy topic and restart with a bounded 5-in-5 limit;
+  thresholds and ntfy target are under `monit`. A gateway group member down is
+  a runtime alert only and does not restart the gateway monitor.
 - `syslog` forwards firewall, Dnsmasq, Unbound and Suricata logs over UDP to the
   central syslog receiver (`syslog.destinations.destination[].hostname`/`.port`),
   matching the existing receiver. `unbound.advanced.logqueries` applies

@@ -179,6 +179,10 @@ network:
     gateway:
       name: XPROXY
       name6: XPROXY_V6
+      group: XPROXY_FAILOVER
+      group6: XPROXY_V6_FAILOVER
+      backup: WAN_PPPOE
+      backup6: WAN_DHCP6
       monitor: true
       monitor_ip: 198.18.254.2
       monitor_ip6: 2001:db8:254::2
@@ -191,8 +195,12 @@ network:
 - OPNsense is `198.18.254.1/24`; the VM is `198.18.254.2/24` on the same VLAN. The
   IPv6 side repeats the layout on a ULA between router and VM.
 - The `XPROXY`/`XPROXY_V6` gateways are not default gateway candidates.
-- `firewall` creates the floating policy rules with `gateway: XPROXY` (IPv4)
-  and `gateway: XPROXY_V6` (IPv6) for the source VLANs, excluding every local
+  `network` also creates the `XPROXY_FAILOVER`/`XPROXY_V6_FAILOVER` gateway
+  groups with `WAN_PPPOE`/`WAN_DHCP6` as backup; dpinger failover selects the
+  backup automatically when the primary is down.
+- `firewall` creates the floating policy rules with
+  `gateway: XPROXY_FAILOVER` (IPv4) and `gateway: XPROXY_V6_FAILOVER` (IPv6)
+  for the source VLANs, excluding every local
   destination and every CIDR listed in
   `network.xproxy.policy_routing.exclude_networks`. When NetBird is enabled,
   `netbird.overlay_network` is added to that exclusion set automatically and
