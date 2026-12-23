@@ -408,7 +408,7 @@ HTTP/HTTPS redirection works without them.
 themespec, BinAuth and the openNDS voucher database are not available. The
 OPNsense portal is pf-based and integrated; its own voucher manager replaces
 the openNDS voucher flow. The openNDS portal port maps to the built-in portal
-ports (8000/8001); there is no FAS rule.
+ports (8000 HTTPS, 9000 HTTP fallback); there is no FAS rule.
 
 ## IDS — Suricata
 

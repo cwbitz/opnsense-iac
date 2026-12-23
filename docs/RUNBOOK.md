@@ -326,7 +326,7 @@ on the console:
 | DNS broken | Unbound ACL/port or local forwarder | console; `unbound-checkconf`; check the ACL, listener and `internal`/reverse forwarders to `127.0.0.1:53053` |
 | A censored site answers SERVFAIL | the resolver has no proxy-side path | check `unbound.dots.dot` (catch-all domain/server/port) and that the proxy DNS service answers on the transit peer; the forwarder must not point at a public resolver |
 | Firewall locks SSH/GUI | input rule | console; restore the backup or disable the rule |
-| Portal redirects forever | pre-auth addresses/portal ports | check 8000/8001 and the walled garden |
+| Portal redirects forever | pre-auth addresses/portal ports | check 8000/9000 and the walled garden |
 | IDS no alerts | wrong mode or divert rules | confirm Suricata runs in the configured `pcap` or `divert` mode and client rules carry `divert-to 8000`; do not use Netmap on the `igc` trunk |
 | IDS change cuts management | drop policy or over-broad divert rule | console/SSH rollback: set `suricata.general.mode: pcap` and redeploy `TAGS=suricata,firewall`; keep management/self rules out of divert |
 | NetFlow empty | target/interface | check the collector; confirm `flow.netflow.capture.interfaces` is the physical trunk (`lan`), not PPPoE `wan`; check `flowctl_stats.py` and `/var/log/flowd.log` |

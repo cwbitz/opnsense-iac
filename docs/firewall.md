@@ -139,7 +139,7 @@ change.
 | `guest_allow_dhcp` | `GUEST-Allow-DHCP` | enabled |
 | `guest_allow_dns` | `GUEST-Allow-DNS` | enabled (IPv4 only on the guest VLAN) |
 | `guest_allow_portal` | `GUEST-Allow-Portal` | enabled (built-in portal 8000) |
-| `guest_allow_portal_https` | `GUEST-Allow-Portal-HTTPS` | enabled (built-in portal 8001) |
+| `guest_allow_portal_http` | `GUEST-Allow-Portal-HTTP` | enabled (built-in portal HTTP fallback 9000) |
 | `guest_block_ipv6` | `GUEST-Block-IPv6` | enabled (all guest interface IPv6 rejected immediately; `source_net` stays `any`) |
 | `lan_to_prod_ssh` | `LAN-to-PROD-SSH` | enabled |
 | `lan_to_prod_http` | `LAN-to-PROD-HTTP` | enabled |
@@ -203,7 +203,8 @@ change.
 - ICMPv6 control is allowed as a protocol on the WAN. The module's
   `icmptype` list is IPv4-oriented, so the control/MLD rules do not narrow
   the type list; MLD is scoped by `fe80::/10`.
-- The built-in captive portal listens on 8000/8001. The openNDS 2050/2080
+- The built-in captive portal listens on 8000 (HTTPS) and 9000 (HTTP
+  fallback). The openNDS 2050/2080
   rules are documented: 2050 maps to the portal; there is no FAS rule.
 - Unbound DNSBL has no per-query UI; AdGuard Home has no UI or rule.
 - The proxy UI (Doona) is on the proxy host, not the router: `LAN-Allow-XProxy-DOONA-UI`

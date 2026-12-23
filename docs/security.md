@@ -169,8 +169,8 @@ locally administered MACs.
   matrix. IoT and kid additionally have explicit logged blocks; the guest
   explicit block rejects (`block return`) so attempts fail immediately instead
   of timing out.
-- The guest portal is pre-auth only on 8000/8001 and DNS/DHCP; the WAN is
-  never a portal interface.
+- The guest portal is pre-auth only on 8000 (HTTPS) and 9000 (HTTP
+  fallback) plus DNS/DHCP; the WAN is never a portal interface.
 
 ## Configuration backup and recovery
 
