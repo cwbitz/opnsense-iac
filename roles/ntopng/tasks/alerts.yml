@@ -23,6 +23,7 @@
   register: ntopng_endpoint_state
   changed_when: false
   no_log: true
+  check_mode: false
 
 - name: Select the ntfy endpoint
   ansible.builtin.set_fact:
@@ -118,6 +119,7 @@
   changed_when: false
   no_log: true
   when: ntopng_alerts_enable | bool
+  check_mode: false
 
 - name: Select the ntfy recipient
   ansible.builtin.set_fact:

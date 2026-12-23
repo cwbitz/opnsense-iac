@@ -281,6 +281,7 @@
   when:
     - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
+  check_mode: false
 
 - name: Check whether the ntopng default password still authenticates
   ansible.builtin.uri:
@@ -300,6 +301,7 @@
     - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
+  check_mode: false
 
 - name: Set the ntopng admin password from the vault
   ansible.builtin.uri:
@@ -412,6 +414,7 @@
       default password. Reset it in the ntopng UI or remove the stale Redis
       user entry, then rerun the ntopng slice.
   when:
+    - not ansible_check_mode
     - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
@@ -451,6 +454,7 @@
   changed_when: false
   no_log: true
   when: ntopng_enable | bool
+  check_mode: false
 
 - name: Apply the ntopng alert retention window
   ansible.builtin.uri:
