@@ -451,12 +451,31 @@ class PlanTest(unittest.TestCase):
         plan["suricata"]["rulesets"]["etpro_telemetry"]["enabled"] = True
         self.assertTrue(any("suricata.rulesets.et_pro" in error for error in self.validate(plan)))
 
-    def test_et_open_with_telemetry_and_snort_vrt_is_valid(self) -> None:
+    def test_et_open_with_telemetry_is_rejected_as_duplicate(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["suricata"]["rulesets"]["et_open"]["enabled"] = True
         plan["suricata"]["rulesets"]["snort_vrt"]["enabled"] = True
         plan["suricata"]["rulesets"]["etpro_telemetry"]["enabled"] = True
-        self.assertFalse(any("suricata.rulesets" in error for error in self.validate(plan)))
+        self.assertTrue(
+            any(
+                "duplicate SIDs" in error and "etpro_telemetry" in error
+                for error in self.validate(plan)
+            )
+        )
+
+    def test_et_open_with_snort_vrt_is_valid(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["suricata"]["rulesets"]["et_open"]["enabled"] = True
+        plan["suricata"]["rulesets"]["snort_vrt"]["enabled"] = True
+        plan["suricata"]["rulesets"]["etpro_telemetry"]["enabled"] = False
+        self.assertEqual(self.validate(plan), [])
+
+    def test_telemetry_with_snort_vrt_is_valid(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["suricata"]["rulesets"]["et_open"]["enabled"] = False
+        plan["suricata"]["rulesets"]["snort_vrt"]["enabled"] = True
+        plan["suricata"]["rulesets"]["etpro_telemetry"]["enabled"] = True
+        self.assertEqual(self.validate(plan), [])
 
     def test_invalid_etpro_disabled_ruleset_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -818,6 +837,32 @@ class HelperTest(unittest.TestCase):
                 {"filename": "et_open.emerging-info.rules", "enabled": "0", "source": "et_open"},
                 {"filename": "snort_vrt.web-attacks.rules", "enabled": "1", "source": "snort_vrt"},
                 {"filename": "emerging-dns.rules", "enabled": "0", "source": "etpro_telemetry"},
+            ],
+        )
+
+    def test_ids_ruleset_selected_files_tracks_the_resolved_plan(self) -> None:
+        rows = [
+            {"filename": "et_open.emerging-chat.rules", "description": "ET open/emerging-chat", "enabled": "1"},
+            {"filename": "et_open.emerging-info.rules", "description": "ET open/emerging-info", "enabled": "1"},
+            {"filename": "snort_vrt.web-attacks.rules", "description": "Snort VRT/web-attacks", "enabled": "0"},
+            {"filename": "emerging-chat.rules", "description": "ET telemetry/emerging-chat", "enabled": "0"},
+            {"filename": "emerging-dns.rules", "description": "ET telemetry/emerging-dns", "enabled": "1"},
+        ]
+        rulesets = {
+            "et_open": {"enabled": True, "disabled_rulesets": ["et_open.emerging-info.rules"]},
+            "snort_vrt": {"enabled": True, "disabled_rulesets": []},
+            "et_pro": {"enabled": False, "disabled_rulesets": []},
+            "etpro_telemetry": {"enabled": True, "disabled_rulesets": []},
+        }
+        self.assertEqual(
+            opnsense.ids_ruleset_selected_files(
+                rows, rulesets, snort_vrt_ok=True, etpro_telemetry_ok=True
+            ),
+            [
+                "et_open.emerging-chat.rules",
+                "snort_vrt.web-attacks.rules",
+                "emerging-chat.rules",
+                "emerging-dns.rules",
             ],
         )
 

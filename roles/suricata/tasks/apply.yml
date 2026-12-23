@@ -13,6 +13,28 @@
       Suricata captures the physical trunk NIC.
     quiet: true
 
+- name: Require the iac SSH key for IDS rule updates
+  ansible.builtin.assert:
+    that:
+      - users.iac.ssh.private_key | default('') | length > 0
+    fail_msg: >-
+      IDS rule updates need the iac SSH key; set users.iac.ssh.private_key.
+    quiet: true
+
+- name: Build the iac SSH command prefix for IDS rule updates
+  ansible.builtin.set_fact:
+    suricata_ssh_prefix:
+      - ssh
+      - -i
+      - "{{ users.iac.ssh.private_key }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - UserKnownHostsFile=%d/.ssh/known_hosts
+      - "iac@{{ ansible_host }}"
+
 - name: Derive the physical trunk interface for Suricata
   ansible.builtin.set_fact:
     suricata_capture_interfaces: >-
@@ -22,10 +44,55 @@
           | map(attribute='value.interface_id') | list | first) | default('lan'))] }}
 
 - name: Install the selected ruleset plugins
-  oxlorg.opnsense.package:
-    name: "{{ suricata_packages }}"
-    action: install
+  ansible.builtin.include_tasks: package.yml
+  loop: "{{ suricata_packages }}"
+  loop_control:
+    loop_var: suricata_package
   when: suricata_packages | length > 0
+
+- name: Read the available Suricata rulesets
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: list_rulesets
+    action: get
+  register: suricata_available_rulesets
+  changed_when: false
+
+- name: Derive the selected Suricata ruleset files
+  ansible.builtin.set_fact:
+    suricata_selected_ruleset_files: >-
+      {{ suricata_available_rulesets.response.rows | default([])
+         | ids_ruleset_selected_files(
+             suricata_rulesets,
+             vault_suricata_snort_vrt_oinkcode | default('') | length > 0,
+             vault_suricata_etpro_oinkcode | default('') | length > 0,
+             vault_suricata_etpro_telemetry_token | default('') | length > 0
+           ) }}
+
+- name: Gate the selected Suricata rulesets for duplicate SIDs
+  ansible.builtin.command:
+    argv: "{{ suricata_ssh_prefix + [suricata_duplicate_gate_command] }}"
+    stdin: "{{ {'rules_dir': '/usr/local/etc/suricata/rules', 'files': suricata_selected_ruleset_files} | to_json }}"
+  vars:
+    suricata_duplicate_gate_command: >-
+      sudo -n /usr/local/bin/python3 -c 'import base64,sys; exec(base64.b64decode(sys.argv[1]))'
+      {{ lookup('ansible.builtin.file', role_path ~ '/files/check_rule_duplicates.py') | b64encode }}
+  register: suricata_duplicate_gate
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Fail fast when the selected Suricata rulesets duplicate a SID
+  ansible.builtin.assert:
+    that:
+      - (suricata_duplicate_gate.rc | default(1) | int) == 0
+    fail_msg: >-
+      Suricata duplicate SID gate failed before applying the rulesets:
+      {{ (suricata_duplicate_gate.stderr | default('') | trim)
+         or (suricata_duplicate_gate.stdout | default('') | trim)
+         or 'duplicate SID check could not run' }}
+    quiet: true
 
 - name: Read the installed ruleset properties
   oxlorg.opnsense.raw:
@@ -107,15 +174,6 @@
     reload: false
   register: suricata_general_result
 
-- name: Read the available Suricata rulesets
-  oxlorg.opnsense.raw:
-    module: ids
-    controller: settings
-    command: list_rulesets
-    action: get
-  register: suricata_available_rulesets
-  changed_when: false
-
 - name: Derive the desired Suricata ruleset states
   ansible.builtin.set_fact:
     suricata_ruleset_changes: >-
@@ -141,13 +199,61 @@
     label: "{{ item.source }}:{{ item.filename }}={{ item.enabled }}"
   register: suricata_ruleset_result
 
-- name: Disable the noisy signatures
-  oxlorg.opnsense.ids_rule:
-    sid: "{{ item }}"
-    enabled: false
-    reload: false
+- name: Check whether the installed IDS rules are populated
+  ansible.builtin.command:
+    argv: "{{ suricata_ssh_prefix + [suricata_rules_probe] }}"
+  vars:
+    suricata_rules_probe: >-
+      sudo -n sh -c 'test "$(grep -c "^ - " /usr/local/etc/suricata/installed_rules.yaml 2>/dev/null || true)" -gt 1'
+  register: suricata_rules_present
+  changed_when: false
+  failed_when: false
+
+- name: Refresh the IDS rules after a ruleset or credential change
+  ansible.builtin.command:
+    argv: "{{ suricata_ssh_prefix + [suricata_rules_update] }}"
+  vars:
+    suricata_rules_update: >-
+      sudo -n sh -c '/usr/local/sbin/configctl template reload OPNsense/IDS &&
+      /usr/local/opnsense/scripts/suricata/rule-updater.py &&
+      /usr/local/opnsense/scripts/suricata/installRules.py &&
+      (pkill -USR2 suricata || true)'
+  when: >-
+    (suricata_ruleset_result | default({'changed': false})).changed or
+    (suricata_snort_vrt_result | default({'changed': false})).changed or
+    (suricata_etpro_result | default({'changed': false})).changed or
+    (suricata_telemetry_token_result | default({'changed': false})).changed or
+    (suricata_packages | length > 0 and (suricata_rules_present.rc | default(1)) != 0)
+  changed_when: true
+
+- name: Read the configured noisy signatures
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: get_rule_info
+    action: get
+    parameters:
+      - "{{ item | string }}"
   loop: "{{ suricata_disabled_sids }}"
+  register: suricata_rule_info
+  changed_when: false
   when: suricata_disabled_sids | length > 0
+
+- name: Disable the noisy signatures
+  oxlorg.opnsense.raw:
+    module: ids
+    controller: settings
+    command: toggle_rule
+    action: post
+    parameters:
+      - "{{ item.item | string }}"
+      - "0"
+  loop: "{{ suricata_rule_info.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: >-
+    suricata_disabled_sids | length > 0 and
+    (item.response.enabled | default(0) | int) == 1
   register: suricata_rule_result
 
 - name: Apply the IDS policy

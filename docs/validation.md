@@ -47,6 +47,9 @@ make test
   - duplicate descriptions, unknown aliases, out-of-subnet Dnsmasq ranges,
     mismatched reservation domains, a wrong count and a missing required
     description are rejected;
+  - overlapping Suricata ruleset sources (ET Open + ET Pro Telemetry) are
+    rejected before deployment, and `tests/test_suricata_duplicate_gate.py`
+    verifies that selected rule files repeating a `GID:SID` fail the role gate;
   - the addressing helpers (`to_network`, `reverse_zone`, `ip_address`,
     `ipv6_pool`, `find_device_by_mac`, `interface_plan_errors`) behave.
 - The test is stdlib-only (`unittest`); it needs `ansible-playbook` on the
@@ -78,13 +81,13 @@ The full checklist is in [RUNBOOK.md](RUNBOOK.md). The minimum gate:
 
 - PPPoE up, IPv6 PD delegated, RA/DHCPv6 working;
 - every VLAN gateway reachable; the inter-VLAN matrix matches;
-- DNS resolution and DNSBL positive/negative on `lan` and `kid`;
-- guest portal redirects, grants access and times out;
-- IDS test signature alerts and EVE reaches Fluent Bit/OpenSearch;
 - xproxy runtime failover: gateway group selects the WAN backup when the primary
   is down, Unbound's `forward_first` fallback resolves public names, and Monit
   raises/notifies the `gateway_alert` check; recovery returns the group to the
   primary without re-running Ansible;
+- DNS resolution and DNSBL positive/negative on `lan` and `kid`;
+- guest portal redirects, grants access and times out;
+- IDS test signature alerts and EVE reaches Fluent Bit/OpenSearch;
 - NetFlow reaches the collector and Insight shows local traffic;
 - `Services → VnStat` shows WAN totals; ntopng (if enabled) shows hosts/VLANs;
 - Prometheus scrapes the exporter and Grafana alerts fire;

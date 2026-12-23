@@ -421,9 +421,9 @@ OPNsense's IDS/IPS engine is **Suricata**, not Snort 3. The `suricata` role:
   `suricata.rulesets.etpro_telemetry.enabled` is true); commercial ET Pro
   (`suricata.rulesets.et_pro.enabled: true`) is exclusive with both
   `suricata.rulesets.et_open.enabled` and
-  `suricata.rulesets.etpro_telemetry.enabled`, while ET Open and ET Pro Telemetry
-  may run together (the ET Open plugin is the official complementary subset)
-  and Snort VRT is an independent optional source;
+  `suricata.rulesets.etpro_telemetry.enabled`; ET Open and ET Pro Telemetry
+  are also mutually exclusive because they share the ET SID namespace and
+  duplicate 14,910 SIDs, while Snort VRT is an independent optional source;
 - gives every ruleset source an `enabled` flag and a `disabled_rulesets` list
   of rule filenames to exclude (`et_open.*`, `snort_vrt.*`, `et_pro.*`, and
   the bare filenames under `ET telemetry/`); the role converges each source’s
@@ -453,9 +453,14 @@ OPNsense's IDS/IPS engine is **Suricata**, not Snort 3. The `suricata` role:
   Open plugin is **not redundant** with ET Pro Telemetry: it supplies the
   complementary ET Open categories that telemetry does not populate (for
   example the telemetry `drop.rules`/`compromised.rules`/`botcc.rules` files
-  are empty stubs while `et_open.*` has the rules). Selecting the same category
-  in both sources emits duplicate-rule warnings; exclude one side with
-  `disabled_rulesets` if needed;
+  are empty stubs while `et_open.*` has the rules). Because their overlapping
+  rules reuse SIDs, enabling both sources is rejected before deployment;
+- gates every ruleset deployment on duplicate SIDs: knob validation rejects
+  ET Open + ET Pro Telemetry (and commercial ET Pro with either ET source)
+  before any device change, then the role scans every selected enabled
+  `.rules` file (after content packages are installed) and fails fast with the
+  duplicate `GID:SID` and file/line pairs if two active rules collide, before
+  toggling rulesets, reloading the engine or starting the rules update;
 - stores a Snort VRT oinkcode, commercial ET Pro oinkcode, and ET Pro
   Telemetry token through the documented `ids/settings/set_rulesetproperties`
   endpoint (the vault values are never logged); the free ET telemetry ruleset
@@ -477,7 +482,9 @@ OPNsense's IDS/IPS engine is **Suricata**, not Snort 3. The `suricata` role:
   syslog stream for Alloy/Loki;
 - disables the noisy signatures listed in `suricata.disabled_sids` and applies
   `suricata.policies`;
-- uses OPNsense's built-in `ids rule updates` cron job for ruleset refreshes.
+- uses OPNsense's built-in `ids rule updates` cron job for scheduled ruleset
+  refreshes, and triggers the same update on a fresh host or after a ruleset
+  or credential change so the engine does not start with zero signatures.
 
 The Download tab's “Download & Update Rules” action updates every enabled,
 installed ruleset immediately; the cron job only refreshes them later. A
@@ -485,6 +492,27 @@ ruleset that stays “not installed” after a download normally needs a
 subscription oinkcode or its content package. There is no separate per-row
 install button. OPNsense has no native ntfy integration; forward Suricata's
 syslog/EVE output to the central receiver and fan it out to ntfy there.
+
+### Rule source selection
+
+| Source | Coverage | Noise / quality | Suricata compatibility | Load / memory | Updates / license | Maintenance | Overall |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ET Open | Very high: broad core categories (~53k unique SIDs on this host) | Medium: noisy feeds need `disabled_sids` | Native Suricata format | Highest load of the ET trio (large ruleset) | Free plugin, no token; regular updates | Low | Strong default breadth |
+| ET Pro Telemetry | Medium: curated telemetry subset (~23k unique SIDs; ~15k overlap ET Open, ~8k additional) | Higher signal-to-noise, smaller threat-focused set | Native Suricata format | Lowest memory/CPU | Free token required, telemetry-tier terms; regular updates | Low; gate rejects pairing with ET Open | Best choice for low-load or telemetry subscribers |
+| Snort VRT | Medium-high: adds ~11k unique SIDs as the third source (~64k combined with ET Open) | Lower: legacy/policy categories need tuning | Snort 2.9 syntax parsed by Suricata; some rules unsupported or failing `suricata -T` and require `disabled_sids` | Additional rule load on top of ET | Oinkcode required (registration/subscription); verification and tuning | Medium | Best used as an add-on, not the primary |
+
+Recommended combinations:
+
+- **Default on this router:** ET Open + Snort VRT (current plan). Maximum
+  coverage with no duplicate-SID conflict; accept the extra memory/CPU and
+  tune `suricata.disabled_sids`/`disabled_rulesets` if latency grows or noisy
+  categories flood alerts.
+- **Lightweight/quality-first:** ET Pro Telemetry (+ Snort VRT if extra
+  coverage is needed). Lower load and noise; keep ET Open disabled.
+- **ET Open and ET Pro Telemetry are rejected together by the pre-deployment
+  duplicate gate:** their 14,910 shared SIDs make `suricata -T` fail and the
+  role refuses the combination before applying it. Commercial ET Pro (paid
+  oinkcode) replaces both ET sources and can run alongside Snort VRT.
 
 The Snort VRT plugin downloads **Snort 2.9** `.rules` files; Suricata loads
 them through its Snort-compatibility parser. OPNsense does not convert them.

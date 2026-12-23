@@ -418,23 +418,12 @@ def zip_template_b64(files: object) -> str:
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def ids_ruleset_plan(
-    rows: object,
-    rulesets: object,
-    snort_vrt_ok: bool = False,
-    et_pro_ok: bool = False,
-    etpro_telemetry_ok: bool = False,
+def _ids_ruleset_selection(
+    rows: list,
+    rulesets: dict,
+    credentials_ok: dict[str, bool],
 ) -> list[dict]:
-    """Return toggle operations for the four Suricata ruleset sources."""
-    if not isinstance(rows, list) or not isinstance(rulesets, dict):
-        return []
-    credentials_ok = {
-        "et_open": True,
-        "snort_vrt": bool(snort_vrt_ok),
-        "et_pro": bool(et_pro_ok),
-        "etpro_telemetry": bool(etpro_telemetry_ok),
-    }
-    plan: list[dict] = []
+    selected: list[dict] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -456,21 +445,71 @@ def ids_ruleset_plan(
         disabled = source_cfg.get("disabled_rulesets", [])
         if not isinstance(disabled, list):
             disabled = []
-        want_enabled = (
-            bool(source_cfg.get("enabled"))
-            and credentials_ok[source]
-            and filename not in disabled
+        selected.append(
+            {
+                "filename": filename,
+                "source": source,
+                "want_enabled": (
+                    bool(source_cfg.get("enabled"))
+                    and credentials_ok[source]
+                    and filename not in disabled
+                ),
+                "current_enabled": str(row.get("enabled", "0")) == "1",
+            }
         )
-        current_enabled = str(row.get("enabled", "0")) == "1"
-        if current_enabled != want_enabled:
+    return selected
+
+
+def ids_ruleset_plan(
+    rows: object,
+    rulesets: object,
+    snort_vrt_ok: bool = False,
+    et_pro_ok: bool = False,
+    etpro_telemetry_ok: bool = False,
+) -> list[dict]:
+    """Return toggle operations for the four Suricata ruleset sources."""
+    if not isinstance(rows, list) or not isinstance(rulesets, dict):
+        return []
+    credentials_ok = {
+        "et_open": True,
+        "snort_vrt": bool(snort_vrt_ok),
+        "et_pro": bool(et_pro_ok),
+        "etpro_telemetry": bool(etpro_telemetry_ok),
+    }
+    plan: list[dict] = []
+    for entry in _ids_ruleset_selection(rows, rulesets, credentials_ok):
+        if entry["current_enabled"] != entry["want_enabled"]:
             plan.append(
                 {
-                    "filename": filename,
-                    "enabled": "1" if want_enabled else "0",
-                    "source": source,
+                    "filename": entry["filename"],
+                    "enabled": "1" if entry["want_enabled"] else "0",
+                    "source": entry["source"],
                 }
             )
     return plan
+
+
+def ids_ruleset_selected_files(
+    rows: object,
+    rulesets: object,
+    snort_vrt_ok: bool = False,
+    et_pro_ok: bool = False,
+    etpro_telemetry_ok: bool = False,
+) -> list[str]:
+    """Return the filenames enabled by the resolved Suricata ruleset plan."""
+    if not isinstance(rows, list) or not isinstance(rulesets, dict):
+        return []
+    credentials_ok = {
+        "et_open": True,
+        "snort_vrt": bool(snort_vrt_ok),
+        "et_pro": bool(et_pro_ok),
+        "etpro_telemetry": bool(etpro_telemetry_ok),
+    }
+    return [
+        entry["filename"]
+        for entry in _ids_ruleset_selection(rows, rulesets, credentials_ok)
+        if entry["want_enabled"]
+    ]
 
 
 def maxmind_url(value: str, license_key: str = "", edition: str = "", suffix: str = "") -> str:
@@ -522,5 +561,6 @@ class FilterModule:
             "dashboard_with_widget": dashboard_with_widget,
             "zip_template_b64": zip_template_b64,
             "ids_ruleset_plan": ids_ruleset_plan,
+            "ids_ruleset_selected_files": ids_ruleset_selected_files,
             "maxmind_url": maxmind_url,
         }

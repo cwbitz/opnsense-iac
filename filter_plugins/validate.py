@@ -1443,6 +1443,11 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             not (et_pro_enabled and (et_open_enabled or telemetry_enabled)),
             "suricata.rulesets.et_pro.enabled: commercial ET Pro cannot be combined with suricata.rulesets.et_open.enabled or suricata.rulesets.etpro_telemetry.enabled",
         )
+        _append(
+            errors,
+            not (et_open_enabled and telemetry_enabled),
+            "suricata.rulesets.etpro_telemetry.enabled: duplicate SIDs with suricata.rulesets.et_open.enabled; disable one ET source (pre-deployment duplicate gate)",
+        )
     disabled_sids = suricata.get("disabled_sids", [])
     _append(errors, isinstance(disabled_sids, list), "suricata.disabled_sids: must be a list")
     if isinstance(disabled_sids, list):
