@@ -82,22 +82,22 @@ class PlanTest(unittest.TestCase):
         plan = copy.deepcopy(self.plan)
         plan["dnsmasq"]["enable"] = 1
         plan["dnsmasq"]["dhcp"]["fqdn"] = 1
-        plan["unbound"]["general"]["enabled"] = 1
+        plan["unbound"]["general"]["enable"] = 1
         plan["unbound"]["general"]["noregrecords"] = 1
         plan["unbound"]["hosts"]["host"][0]["addptr"] = 0
-        plan["firewall"]["enabled"] = 1
-        plan["shaper"]["enabled"] = 0
-        plan["suricata"]["general"]["enabled"] = 0
-        plan["flow"]["enabled"] = 0
-        plan["ntopng"]["general"]["enabled"] = 0
-        plan["node_exporter"]["enabled"] = 0
-        plan["monit"]["general"]["enabled"] = 1
-        plan["syslog"]["general"]["enabled"] = 1
+        plan["firewall"]["enable"] = 1
+        plan["shaper"]["enable"] = 0
+        plan["suricata"]["general"]["enable"] = 0
+        plan["flow"]["enable"] = 0
+        plan["ntopng"]["general"]["enable"] = 0
+        plan["node_exporter"]["enable"] = 0
+        plan["monit"]["general"]["enable"] = 1
+        plan["syslog"]["general"]["enable"] = 1
         plan["system"]["prefer_ipv4"] = 1
-        plan["system"]["ssh"]["enabled"] = 1
+        plan["system"]["ssh"]["enable"] = 1
         plan["system"]["webgui"]["disablehttpredirect"] = 0
-        plan["captiveportal"]["zones"]["zone"][0]["enabled"] = 0
-        plan["acme"]["settings"]["enabled"] = 0
+        plan["captiveportal"]["zones"]["zone"][0]["enable"] = 0
+        plan["acme"]["settings"]["enable"] = 0
         plan["netbird"]["settings"]["general"]["enable"] = 1
         self.assertEqual(self.validate(plan), [])
 
@@ -112,11 +112,11 @@ class PlanTest(unittest.TestCase):
 
     def test_rendered_rules_have_interfaces(self) -> None:
         rendered = self.plan["firewall_rules_rendered"]
-        netbird_enabled = bool(self.plan["netbird"]["settings"]["general"]["enable"])
+        netbird_enable = bool(self.plan["netbird"]["settings"]["general"]["enable"])
         active_rules = [
             rule
             for rule in self.plan["firewall"]["rules"]
-            if "gate" not in rule or (rule["gate"] == "netbird" and netbird_enabled)
+            if "gate" not in rule or (rule["gate"] == "netbird" and netbird_enable)
         ]
         self.assertEqual(len(rendered), len(active_rules))
         for rule in rendered:
@@ -220,8 +220,8 @@ class PlanTest(unittest.TestCase):
 
     def test_invalid_system_ssh_enabled_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["system"]["ssh"]["enabled"] = "yes"
-        self.assertTrue(any("system.ssh.enabled" in error for error in self.validate(plan)))
+        plan["system"]["ssh"]["enable"] = "yes"
+        self.assertTrue(any("system.ssh.enable" in error for error in self.validate(plan)))
 
     def test_invalid_system_webgui_protocol_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -348,7 +348,7 @@ class PlanTest(unittest.TestCase):
 
     def test_invalid_ntopng_retention_days_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["ntopng"]["general"]["enabled"] = True
+        plan["ntopng"]["general"]["enable"] = True
         plan["ntopng"]["retention_days"] = 0
         self.assertTrue(any("ntopng.retention_days" in error for error in self.validate(plan)))
 
@@ -442,20 +442,20 @@ class PlanTest(unittest.TestCase):
 
     def test_et_pro_with_et_open_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["suricata"]["rulesets"]["et_pro"]["enabled"] = True
+        plan["suricata"]["rulesets"]["et_pro"]["enable"] = True
         self.assertTrue(any("suricata.rulesets.et_pro" in error for error in self.validate(plan)))
 
     def test_et_pro_with_telemetry_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["suricata"]["rulesets"]["et_pro"]["enabled"] = True
-        plan["suricata"]["rulesets"]["etpro_telemetry"]["enabled"] = True
+        plan["suricata"]["rulesets"]["et_pro"]["enable"] = True
+        plan["suricata"]["rulesets"]["etpro_telemetry"]["enable"] = True
         self.assertTrue(any("suricata.rulesets.et_pro" in error for error in self.validate(plan)))
 
     def test_et_open_with_telemetry_is_rejected_as_duplicate(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["suricata"]["rulesets"]["et_open"]["enabled"] = True
-        plan["suricata"]["rulesets"]["snort_vrt"]["enabled"] = True
-        plan["suricata"]["rulesets"]["etpro_telemetry"]["enabled"] = True
+        plan["suricata"]["rulesets"]["et_open"]["enable"] = True
+        plan["suricata"]["rulesets"]["snort_vrt"]["enable"] = True
+        plan["suricata"]["rulesets"]["etpro_telemetry"]["enable"] = True
         self.assertTrue(
             any(
                 "duplicate SIDs" in error and "etpro_telemetry" in error
@@ -465,16 +465,16 @@ class PlanTest(unittest.TestCase):
 
     def test_et_open_with_snort_vrt_is_valid(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["suricata"]["rulesets"]["et_open"]["enabled"] = True
-        plan["suricata"]["rulesets"]["snort_vrt"]["enabled"] = True
-        plan["suricata"]["rulesets"]["etpro_telemetry"]["enabled"] = False
+        plan["suricata"]["rulesets"]["et_open"]["enable"] = True
+        plan["suricata"]["rulesets"]["snort_vrt"]["enable"] = True
+        plan["suricata"]["rulesets"]["etpro_telemetry"]["enable"] = False
         self.assertEqual(self.validate(plan), [])
 
     def test_telemetry_with_snort_vrt_is_valid(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["suricata"]["rulesets"]["et_open"]["enabled"] = False
-        plan["suricata"]["rulesets"]["snort_vrt"]["enabled"] = True
-        plan["suricata"]["rulesets"]["etpro_telemetry"]["enabled"] = True
+        plan["suricata"]["rulesets"]["et_open"]["enable"] = False
+        plan["suricata"]["rulesets"]["snort_vrt"]["enable"] = True
+        plan["suricata"]["rulesets"]["etpro_telemetry"]["enable"] = True
         self.assertEqual(self.validate(plan), [])
 
     def test_invalid_etpro_disabled_ruleset_is_rejected(self) -> None:
@@ -527,7 +527,7 @@ class PlanTest(unittest.TestCase):
 
     def test_local_auth_enforce_group_is_rejected_with_vouchers(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["captiveportal"]["local_auth"]["enabled"] = True
+        plan["captiveportal"]["local_auth"]["enable"] = True
         plan["captiveportal"]["local_auth"]["authEnforceGroup"] = "portal-users"
         self.assertTrue(any("captiveportal.local_auth.authEnforceGroup" in error for error in self.validate(plan)))
 
@@ -537,10 +537,10 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(any("captiveportal.local_auth.authEnforceGroup" in error for error in self.validate(plan)))
 
     def enable_acme_portal(self, plan: dict) -> None:
-        plan["acme"]["settings"]["enabled"] = True
+        plan["acme"]["settings"]["enable"] = True
         plan["acme"]["certificates"]["certificate"] = [
             {
-                "enabled": True,
+                "enable": True,
                 "name": "captiveportal.example.com",
                 "altNames": [],
                 "account": "opnsense-iac",
@@ -561,7 +561,7 @@ class PlanTest(unittest.TestCase):
 
     def test_acme_enabled_requires_an_enabled_certificate(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["acme"]["settings"]["enabled"] = True
+        plan["acme"]["settings"]["enable"] = True
         self.assertTrue(any("acme.certificates.certificate" in error for error in self.validate(plan)))
 
     def test_acme_certificate_requires_domain(self) -> None:
@@ -639,8 +639,8 @@ class PlanTest(unittest.TestCase):
     def test_portal_acme_certificate_requires_acme_enabled(self) -> None:
         plan = copy.deepcopy(self.plan)
         self.enable_acme_portal(plan)
-        plan["acme"]["settings"]["enabled"] = False
-        self.assertTrue(any("requires acme.settings.enabled true" in error for error in self.validate(plan)))
+        plan["acme"]["settings"]["enable"] = False
+        self.assertTrue(any("requires acme.settings.enable true" in error for error in self.validate(plan)))
 
     def test_portal_servername_must_match_selected_certificate(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -657,7 +657,7 @@ class PlanTest(unittest.TestCase):
 
     def test_mdns_repeater_requires_two_interfaces_when_enabled(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["mdns_repeater"]["enabled"] = True
+        plan["mdns_repeater"]["enable"] = True
         plan["mdns_repeater"]["interfaces"] = ["lan"]
         self.assertTrue(any("mdns_repeater.interfaces" in error for error in self.validate(plan)))
 
@@ -800,8 +800,8 @@ class HelperTest(unittest.TestCase):
             {"identifier": "wan", "ipv4": ["203.0.113.2/24"]},
         ]
         interfaces = {
-            "lan": {"interface_id": "lan", "ipv4": "192.0.2.1/24", "enabled": True},
-            "kid": {"interface_id": "opt1", "ipv4": "198.51.100.1/24", "enabled": True},
+            "lan": {"interface_id": "lan", "ipv4": "192.0.2.1/24", "enable": True},
+            "kid": {"interface_id": "opt1", "ipv4": "198.51.100.1/24", "enable": True},
         }
         self.assertEqual(opnsense.interface_plan_errors(data, interfaces, {"proto": "pppoe"}), [])
         interfaces["kid"]["ipv4"] = "198.51.100.2/24"
@@ -816,27 +816,27 @@ class HelperTest(unittest.TestCase):
             {"filename": "emerging-dns.rules", "description": "ET telemetry/emerging-dns", "enabled": "1"},
         ]
         rulesets = {
-            "et_open": {"enabled": True, "disabled_rulesets": ["et_open.emerging-info.rules"]},
-            "snort_vrt": {"enabled": True, "disabled_rulesets": []},
-            "et_pro": {"enabled": False, "disabled_rulesets": []},
-            "etpro_telemetry": {"enabled": True, "disabled_rulesets": []},
+            "et_open": {"enable": True, "disabled_rulesets": ["et_open.emerging-info.rules"]},
+            "snort_vrt": {"enable": True, "disabled_rulesets": []},
+            "et_pro": {"enable": False, "disabled_rulesets": []},
+            "etpro_telemetry": {"enable": True, "disabled_rulesets": []},
         }
         plan = opnsense.ids_ruleset_plan(rows, rulesets, snort_vrt_ok=True, etpro_telemetry_ok=True)
         self.assertEqual(
             plan,
             [
-                {"filename": "et_open.emerging-info.rules", "enabled": "0", "source": "et_open"},
-                {"filename": "snort_vrt.web-attacks.rules", "enabled": "1", "source": "snort_vrt"},
-                {"filename": "emerging-chat.rules", "enabled": "1", "source": "etpro_telemetry"},
+                {"filename": "et_open.emerging-info.rules", "enable": "0", "source": "et_open"},
+                {"filename": "snort_vrt.web-attacks.rules", "enable": "1", "source": "snort_vrt"},
+                {"filename": "emerging-chat.rules", "enable": "1", "source": "etpro_telemetry"},
             ],
         )
         without_token = opnsense.ids_ruleset_plan(rows, rulesets, snort_vrt_ok=True)
         self.assertEqual(
             without_token,
             [
-                {"filename": "et_open.emerging-info.rules", "enabled": "0", "source": "et_open"},
-                {"filename": "snort_vrt.web-attacks.rules", "enabled": "1", "source": "snort_vrt"},
-                {"filename": "emerging-dns.rules", "enabled": "0", "source": "etpro_telemetry"},
+                {"filename": "et_open.emerging-info.rules", "enable": "0", "source": "et_open"},
+                {"filename": "snort_vrt.web-attacks.rules", "enable": "1", "source": "snort_vrt"},
+                {"filename": "emerging-dns.rules", "enable": "0", "source": "etpro_telemetry"},
             ],
         )
 
@@ -849,10 +849,10 @@ class HelperTest(unittest.TestCase):
             {"filename": "emerging-dns.rules", "description": "ET telemetry/emerging-dns", "enabled": "1"},
         ]
         rulesets = {
-            "et_open": {"enabled": True, "disabled_rulesets": ["et_open.emerging-info.rules"]},
-            "snort_vrt": {"enabled": True, "disabled_rulesets": []},
-            "et_pro": {"enabled": False, "disabled_rulesets": []},
-            "etpro_telemetry": {"enabled": True, "disabled_rulesets": []},
+            "et_open": {"enable": True, "disabled_rulesets": ["et_open.emerging-info.rules"]},
+            "snort_vrt": {"enable": True, "disabled_rulesets": []},
+            "et_pro": {"enable": False, "disabled_rulesets": []},
+            "etpro_telemetry": {"enable": True, "disabled_rulesets": []},
         }
         self.assertEqual(
             opnsense.ids_ruleset_selected_files(

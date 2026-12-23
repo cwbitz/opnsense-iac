@@ -1,8 +1,8 @@
 ---
 - name: Converge the enabled flow slice
   ansible.builtin.import_tasks: apply.yml
-  when: flow_enabled | bool
+  when: flow_enable | bool
 
 - name: Converge the disabled flow slice off
   ansible.builtin.import_tasks: cleanup.yml
-  when: not flow_enabled | bool
+  when: not flow_enable | bool

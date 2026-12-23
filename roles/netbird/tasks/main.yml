@@ -24,13 +24,13 @@
 
 - name: Converge the disabled NetBird state off
   ansible.builtin.include_tasks: cleanup.yml
-  when: not netbird_enabled | bool
+  when: not netbird_enable | bool
 
 - name: Install the NetBird plugin
   oxlorg.opnsense.package:
     name: os-netbird
     action: install
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Read the current NetBird settings
   oxlorg.opnsense.raw:
@@ -43,7 +43,7 @@
   until: netbird_settings_state is succeeded
   retries: 30
   delay: 5
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Derive the current NetBird settings
   ansible.builtin.set_fact:
@@ -89,7 +89,7 @@
           'logLevel': levels.value
         }
       } }}
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Configure the NetBird settings
   oxlorg.opnsense.raw:
@@ -100,7 +100,7 @@
     data:
       settings: "{{ netbird_settings_desired }}"
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - netbird_settings_current != netbird_settings_desired
   register: netbird_settings_set
 
@@ -112,7 +112,7 @@
     action: get
   register: netbird_service_state
   changed_when: false
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Reconfigure NetBird after a setting change
   oxlorg.opnsense.raw:
@@ -121,7 +121,7 @@
     command: reconfigure
     action: post
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - netbird_settings_set.changed | default(false)
   changed_when: false
 
@@ -133,7 +133,7 @@
     action: post
   register: netbird_service_start
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - (netbird_service_state.response.status | default('')) != 'running'
   changed_when: true
 
@@ -145,7 +145,7 @@
     action: get
   register: netbird_auth_state
   changed_when: false
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Read the NetBird connection status
   oxlorg.opnsense.raw:
@@ -156,7 +156,7 @@
   register: netbird_status_state
   changed_when: false
   failed_when: false
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Derive whether NetBird needs authentication
   ansible.builtin.set_fact:
@@ -165,7 +165,7 @@
     netbird_connected: >-
       {{ (netbird_status_state.response is mapping) and
          (((netbird_status_state.response.management | default({})).connected | default(false)) | bool) }}
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Require a setup key when NetBird must connect
   ansible.builtin.assert:
@@ -176,7 +176,7 @@
       Store the home-router setup key in the encrypted host vault.
     quiet: true
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - (not netbird_connected | bool) or (netbird_current_management_url != netbird_management_url)
   no_log: true
 
@@ -191,7 +191,7 @@
         managementUrl: "{{ netbird_management_url }}"
         setupKey: "{{ netbird_setup_key }}"
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - (not netbird_connected | bool) or (netbird_current_management_url != netbird_management_url)
   register: netbird_auth_set
   no_log: true
@@ -203,7 +203,7 @@
     command: up
     action: post
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - (not netbird_connected | bool) or (netbird_current_management_url != netbird_management_url)
   register: netbird_up_result
   no_log: true
@@ -222,20 +222,20 @@
   retries: 36
   delay: 5
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - (not netbird_connected | bool) or (netbird_current_management_url != netbird_management_url)
 
 - name: Record the final NetBird status payload
   ansible.builtin.set_fact:
     netbird_status_final: "{{ netbird_status_probe.response | default(netbird_status_state.response) }}"
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Record the final NetBird connection state
   ansible.builtin.set_fact:
     netbird_connected_final: >-
       {{ (netbird_status_final is mapping) and
          ((((netbird_status_final | default({})).management | default({})).connected | default(false)) | bool) }}
-  when: netbird_enabled | bool
+  when: netbird_enable | bool
 
 - name: Ensure the NetBird interface is assigned to opt9
   ansible.builtin.command:
@@ -248,7 +248,7 @@
   register: netbird_interface_result
   changed_when: ((netbird_interface_result.stdout | default('{}', true)) | from_json).changed | default(false) | bool
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - netbird_connected_final | default(false) | bool
   delegate_to: localhost
 
@@ -256,7 +256,7 @@
   ansible.builtin.command:
     argv: "{{ netbird_ssh_prefix + ['sudo', '-n', '/usr/local/sbin/configctl', 'interface', 'reconfigure', 'opt9'] }}"
   when:
-    - netbird_enabled | bool
+    - netbird_enable | bool
     - netbird_interface_result.changed | default(false) | bool
   changed_when: true
   delegate_to: localhost
@@ -271,4 +271,4 @@
         routing={{ netbird_cfg.settings.routing.acceptServerRoutes }}
         accessLan={{ netbird_cfg.settings.routing.accessLan }}
       - "host DNS management: {{ netbird_cfg.settings.dns.enable }}"
-  when: netbird_enabled | bool
+  when: netbird_enable | bool

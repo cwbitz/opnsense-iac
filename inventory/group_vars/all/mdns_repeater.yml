@@ -1,12 +1,12 @@
 ---
 mdns_repeater_defaults:
-  enabled: false
+  enable: false
   enablecarp: false
   interfaces: []
   blocklist: []
 
 mdns_repeater_cfg: "{{ mdns_repeater_defaults | combine(mdns_repeater | default({}, true), recursive=True) }}"
-mdns_repeater_enabled: "{{ mdns_repeater_cfg.enabled | bool }}"
+mdns_repeater_enable: "{{ mdns_repeater_cfg.enable | bool }}"
 mdns_repeater_interfaces: >-
   {%- set ns = namespace(items=[]) -%}
   {%- for name in mdns_repeater_cfg.interfaces -%}
@@ -16,7 +16,7 @@ mdns_repeater_interfaces: >-
 mdns_repeater_desired: >-
   {{
     {
-      'enabled': '1' if mdns_repeater_enabled else '0',
+      'enabled': '1' if mdns_repeater_enable else '0',
       'enablecarp': '1' if mdns_repeater_cfg.enablecarp | bool else '0',
       'interfaces': mdns_repeater_interfaces | sort | join(','),
       'blocklist': mdns_repeater_cfg.blocklist | sort | join(',')

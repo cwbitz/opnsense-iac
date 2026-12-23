@@ -22,7 +22,7 @@
     flow_vnstat_dashboard_current: "{{ flow_vnstat_user_state.response.user.dashboard | default('') }}"
     flow_vnstat_dashboard_desired: >-
       {{ flow_vnstat_user_state.response.user.dashboard | default('')
-         | dashboard_with_widget(flow_vnstat_widget_enabled,
+         | dashboard_with_widget(flow_vnstat_widget_enable,
                                  'vnstat',
                                  flow_dashboard_defaults.response.dashboard) }}
   no_log: true

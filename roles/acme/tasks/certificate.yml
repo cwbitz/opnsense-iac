@@ -8,7 +8,7 @@
           'validation_name': acme_validation.name,
           'action_name': acme_action_name,
           'certificate': {
-            'enabled': acme_cert.enabled,
+            'enabled': acme_cert.enable,
             'domain': acme_cert.name,
             'alt_names': acme_cert.altNames | default([]) | join(','),
             'key_length': acme_cert.keyLength,
@@ -27,7 +27,7 @@
 - name: "Decide whether to issue the ACME certificate {{ acme_cert.name }}"
   ansible.builtin.set_fact:
     acme_issue_requested: >-
-      {{ (acme_cert.enabled | bool) and
+      {{ (acme_cert.enable | bool) and
          (acme_certificate_state.found | default(false) | bool) and
          ((acme_certificate_state.status_code | default('') | string) != '200' or
           (acme_certificate_state.cert_refid | default('') | length) == 0) }}
@@ -80,6 +80,6 @@
     msg:
       - "name: {{ acme_cert.name }}"
       - "domain: {{ acme_cert.name }}"
-      - "enabled: {{ acme_cert.enabled | bool }}"
+      - "enabled: {{ acme_cert.enable | bool }}"
       - "status: {{ acme_certificate_state.status_code | default('') }}"
       - "certificate trust refid: {{ acme_certificate_state.cert_refid | default('') }}"

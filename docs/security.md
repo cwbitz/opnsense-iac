@@ -196,7 +196,7 @@ never automated because it can replace the management path. See
   ever exposed; update the vault and re-run the preflight.
 - The GUI certificate is operator-owned. The captive portal uses the
   `os-acme-client` certificate selected by `captiveportal.zones.zone[].certificate` when
-  `acme.settings.enabled` is true; ACME DNS API credentials stay in the encrypted vault
+  `acme.settings.enable` is true; ACME DNS API credentials stay in the encrypted vault
   and private keys stay on the firewall, never in this repository.
 - `no_log: true` is set on every task that handles a secret. The collection
   also treats `api_secret` as `no_log`.

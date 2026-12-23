@@ -34,7 +34,7 @@ system:
     - 127.0.0.1
   prefer_ipv4: false
   ssh:
-    enabled: true
+    enable: true
     port: 22
     permitrootlogin: false
     passwordauth: false
@@ -211,7 +211,7 @@ system:
     reboot: true
   tunables: {}
 network:
-  enabled: true
+  enable: true
   wan:
     proto: pppoe
     interface_id: wan
@@ -230,33 +230,33 @@ network:
       native: true
       ipv4: 192.0.2.1/24
       interface_id: lan
-      enabled: true
+      enable: true
       ipv6: true
       track6_prefix_id: 0
     kid:
       vlan: 20
       ipv4: 198.51.100.1/24
       interface_id: opt1
-      enabled: true
+      enable: true
       ipv6: true
       track6_prefix_id: 1
     guest:
       vlan: 30
       ipv4: 203.0.113.1/24
       interface_id: opt2
-      enabled: true
+      enable: true
       ipv6: false
     xproxy:
       vlan: 254
       ipv4: 198.18.254.1/24
       interface_id: opt7
-      enabled: true
+      enable: true
       ipv6: false
   ipv6:
-    enabled: true
+    enable: true
     ra: true
   xproxy:
-    enabled: true
+    enable: true
     transit:
       ipv6: 2001:db8:254::1/64
       interface_id: opt7
@@ -341,7 +341,7 @@ dnsmasq:
       hwaddr:
         - 02:00:00:00:00:30
 firewall:
-  enabled: true
+  enable: true
   geoip:
     url: ''
   hosts:
@@ -434,7 +434,7 @@ firewall:
         target: ""
     port_forwards: []
   policy_routing:
-    enabled: true
+    enable: true
   checks:
     expected_rule_count: 8
     required_descriptions:
@@ -442,7 +442,7 @@ firewall:
       - WAN-Allow-NetBird
       - KID-to-WAN-TCP-UDP
 shaper:
-  enabled: false
+  enable: false
   pipes:
     pipe: []
   queues:
@@ -451,7 +451,7 @@ shaper:
     rule: []
 unbound:
   general:
-    enabled: true
+    enable: true
     port: 53
     stats: true
     active_interface:
@@ -475,14 +475,14 @@ unbound:
   acls:
     default_action: allow
     acl:
-      - enabled: true
+      - enable: true
         name: allow-local
         action: allow
         networks: []
         description: Local VLANs only; WAN DNS is blocked by the firewall
   dnsbl:
     blocklist:
-      - enabled: true
+      - enable: true
         description: default
         type:
           - oisd0
@@ -496,21 +496,21 @@ unbound:
         cache_ttl: 72000
   hosts:
     host:
-      - enabled: true
+      - enable: true
         hostname: '*'
         domain: router.example.com
         rr: A
         server: 192.0.2.1
         description: Internal service endpoint
         addptr: false
-      - enabled: true
+      - enable: true
         hostname: router-1
         domain: internal
         rr: A
         server: 192.0.2.1
         description: Static host
         addptr: true
-      - enabled: true
+      - enable: true
         hostname: ntopng
         domain: example.com
         rr: A
@@ -519,7 +519,7 @@ unbound:
         addptr: false
   dots:
     dot:
-      - enabled: true
+      - enable: true
         type: forward
         domain: ''
         server: ''
@@ -528,7 +528,7 @@ unbound:
         forward_tcp_upstream: false
         forward_first: true
         description: Proxy-side DNS resolver
-      - enabled: true
+      - enable: true
         type: forward
         domain: netbird.selfhosted
         server: 192.0.2.53
@@ -538,13 +538,13 @@ unbound:
         forward_first: false
         description: NetBird embedded DNS
   cron:
-    enabled: true
+    enable: true
     description: Update Unbound DNSBLs
     command: unbound dnsbl
     minutes: '17'
     hours: '4'
 mdns_repeater:
-  enabled: false
+  enable: false
   interfaces: []
   blocklist: []
 # --- ACME certificate (ACME Client plugin, DNS-01) ---------------------------
@@ -552,18 +552,18 @@ mdns_repeater:
 # credentials live only in the encrypted host vault.
 acme:
   settings:
-    enabled: false
+    enable: false
     autoRenewal: true
     logLevel: normal
   accounts:
     account:
-      - enabled: true
+      - enable: true
         name: opnsense-iac
         email: ''
         ca: letsencrypt
   validations:
     validation:
-      - enabled: true
+      - enable: true
         name: acme-dns01
         method: dns01
         http_service: opnsense
@@ -575,7 +575,7 @@ acme:
 captiveportal:
   zones:
     zone:
-      - enabled: false
+      - enable: false
         description: Guest
         interfaces:
           - guest
@@ -590,7 +590,7 @@ captiveportal:
         allowedAddresses: []
         allowedMACAddresses: []
   voucher:
-    enabled: true
+    enable: true
     refid: vouchers
     type: voucher
     name: Vouchers
@@ -598,16 +598,16 @@ captiveportal:
     usernameLength: 8
     passwordLength: 0
   local_auth:
-    enabled: false
+    enable: false
     authEnforceGroup: ''
   hostwatch:
     general:
-      enabled: true
+      enable: true
   walled_garden:
     addresses: []
 suricata:
   general:
-    enabled: false
+    enable: false
     mode: divert
     divert_listeners: 4
     promisc: true
@@ -627,23 +627,23 @@ suricata:
     UpdateCron: ids rule updates
   rulesets:
     et_open:
-      enabled: true
+      enable: true
       disabled_rulesets: []
     snort_vrt:
-      enabled: false
+      enable: false
       disabled_rulesets: []
     et_pro:
-      enabled: false
+      enable: false
       disabled_rulesets: []
     etpro_telemetry:
-      enabled: false
+      enable: false
       disabled_rulesets: []
   disabled_sids: []
   policies: []
 flow:
-  enabled: false
+  enable: false
   netflow:
-    enabled: false
+    enable: false
     capture:
       interfaces:
         - lan
@@ -655,14 +655,14 @@ flow:
     activeTimeout: 60
     inactiveTimeout: 15
   vnstat:
-    enabled: false
+    enable: false
     interface:
       - wan
     month_rotate: 1
     widget: true
 ntopng:
   general:
-    enabled: false
+    enable: false
     interface:
       - lan
     httpport: 3000
@@ -703,10 +703,10 @@ netbird:
   overlay_network: 198.51.100.0/24
   dns_domain: netbird.selfhosted
 node_exporter:
-  enabled: false
+  enable: false
 monit:
   general:
-    enabled: true
+    enable: true
     interval: 60
     startdelay: 15
   thresholds:
@@ -720,19 +720,19 @@ monit:
     restarts: 5
     cycles: 5
   ntfy:
-    enabled: false
+    enable: false
     url: https://ntfy.example.com
     topic: monit_alerts
     username: admin
 syslog:
   general:
-    enabled: false
+    enable: false
     loglocal: true
     maxpreserve: 30
     maxfilesize: ''
   destinations:
     destination:
-      - enabled: false
+      - enable: false
         transport: udp4
         program:
           - filterlog
@@ -744,7 +744,7 @@ syslog:
         port: 5514
         rfc5424: false
         description: Central Fluent Bit receiver
-      - enabled: true
+      - enable: true
         transport: udp4
         program:
           - suricata

@@ -1,8 +1,8 @@
 ---
 - name: Converge the enabled Dnsmasq slice
   ansible.builtin.import_tasks: apply.yml
-  when: dnsmasq_enabled | bool
+  when: dnsmasq_enable | bool
 
 - name: Converge the disabled Dnsmasq slice off
   ansible.builtin.import_tasks: cleanup.yml
-  when: not dnsmasq_enabled | bool
+  when: not dnsmasq_enable | bool

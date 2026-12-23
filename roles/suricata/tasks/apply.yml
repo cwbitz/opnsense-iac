@@ -114,7 +114,7 @@
         'snort_vrt.oinkcode': "{{ vault_suricata_snort_vrt_oinkcode }}"
         'snort_vrt.rulesfile': "{{ suricata_properties.response.properties['snort_vrt.rulesfile'] }}"
   when:
-    - suricata_rulesets.snort_vrt.enabled | bool
+    - suricata_rulesets.snort_vrt.enable | bool
     - vault_suricata_snort_vrt_oinkcode | default('') | length > 0
     - suricata_properties.response.properties['snort_vrt.rulesfile'] | default('') | length > 0
     - (suricata_properties.response.properties['snort_vrt.oinkcode'] | default('')) != vault_suricata_snort_vrt_oinkcode
@@ -131,7 +131,7 @@
       properties:
         'etpro.oinkcode': "{{ vault_suricata_etpro_oinkcode | default('', true) }}"
   when:
-    - suricata_rulesets.et_pro.enabled | bool
+    - suricata_rulesets.et_pro.enable | bool
     - vault_suricata_etpro_oinkcode | default('') | length > 0
     - (suricata_properties.response.properties['etpro.oinkcode'] | default('')) != vault_suricata_etpro_oinkcode
   no_log: true
@@ -147,7 +147,7 @@
       properties:
         'et_telemetry.token': "{{ vault_suricata_etpro_telemetry_token }}"
   when:
-    - suricata_etpro_telemetry_enabled | bool
+    - suricata_etpro_telemetry_enable | bool
     - vault_suricata_etpro_telemetry_token | default('') | length > 0
     - (suricata_properties.response.properties['et_telemetry.token'] | default('')) != vault_suricata_etpro_telemetry_token
   no_log: true
@@ -170,7 +170,7 @@
     log_level: "{{ suricata_log_level }}"
     log_retention: "{{ suricata_cfg.general.AlertSaveLogs }}"
     log_rotate: "{{ suricata_log_rotate }}"
-    schedule: "{{ suricata_cfg.general.UpdateCron if suricata_ruleset_schedule_enabled | bool else omit }}"
+    schedule: "{{ suricata_cfg.general.UpdateCron if suricata_ruleset_schedule_enable | bool else omit }}"
     reload: false
   register: suricata_general_result
 
@@ -193,10 +193,10 @@
     action: post
     parameters:
       - "{{ item.filename }}"
-      - "{{ item.enabled }}"
+      - "{{ item.enable }}"
   loop: "{{ suricata_ruleset_changes }}"
   loop_control:
-    label: "{{ item.source }}:{{ item.filename }}={{ item.enabled }}"
+    label: "{{ item.source }}:{{ item.filename }}={{ item.enable }}"
   register: suricata_ruleset_result
 
 - name: Check whether the installed IDS rules are populated
@@ -264,7 +264,7 @@
     action: "{{ ([item.action] if item.action is string else item.action) if item.action is defined else omit }}"
     new_action: "{{ item.new_action | default('alert') }}"
     rules: "{{ item.rules | default(omit) }}"
-    enabled: "{{ item.enabled | default(true) }}"
+    enabled: "{{ item.enable | default(true) }}"
     reload: false
   loop: "{{ suricata_policies }}"
   loop_control:

@@ -2,8 +2,8 @@
 - name: Assert the network slice is enabled
   ansible.builtin.assert:
     that:
-      - network_enabled
-    fail_msg: "network.enabled is false; refusing to create VLAN devices."
+      - network_enable
+    fail_msg: "network.enable is false; refusing to create VLAN devices."
     quiet: true
 
 - name: Read the interface overview
@@ -215,7 +215,7 @@
   loop: "{{ network_vlans | dict2items }}"
   loop_control:
     label: "{{ item.key }} (VLAN {{ item.value.vlan }})"
-  when: item.value.enabled | default(true) and not (item.value.native | default(false))
+  when: item.value.enable | default(true) and not (item.value.native | default(false))
   register: network_vlan_result
 
 - name: Reload the VLAN configuration after a change
@@ -228,7 +228,7 @@
     network_interface_plan: >-
       {%- set ns = namespace(items=[]) -%}
       {%- for name, cfg in network_interfaces.items() -%}
-      {%-   if (cfg.enabled | default(true) | bool) and ((cfg.interface_id | default('')) | length > 0) -%}
+      {%-   if (cfg.enable | default(true) | bool) and ((cfg.interface_id | default('')) | length > 0) -%}
       {%-     set item = {
         'interface_id': cfg.interface_id,
         'ipv4': cfg.ipv4 | default('')
@@ -242,8 +242,8 @@
         'descr': 'VLAN' ~ (cfg.vlan | int) ~ ' ' ~ name
       }) -%}
       {%-     endif -%}
-      {%-     if network_ipv6.enabled | bool -%}
-      {%-       if name == 'xproxy' and (network_xproxy.enabled | bool) -%}
+      {%-     if network_ipv6.enable | bool -%}
+      {%-       if name == 'xproxy' and (network_xproxy.enable | bool) -%}
       {%-         set item = item | combine({'ipv6_mode': 'static', 'static_ipv6': network_xproxy.transit.ipv6}) -%}
       {%-       elif cfg.ipv6 | default(false) | bool -%}
       {%-         set item = item | combine({
@@ -325,7 +325,7 @@
     quiet: true
   when:
     - network_checks.require_ipv6 | bool
-    - network_ipv6.enabled | bool
+    - network_ipv6.enable | bool
     - network_wan.ipv6 | bool
 
 - name: Ensure IPv6 router advertisements on tracked interfaces
@@ -336,13 +336,13 @@
     reload: false
   loop: >-
     {{ network_interfaces | dict2items
-       | selectattr('value.enabled', 'defined') | selectattr('value.enabled')
+       | selectattr('value.enable', 'defined') | selectattr('value.enable')
        | selectattr('value.ipv6', 'defined') | selectattr('value.ipv6')
        | list }}
   loop_control:
     label: "{{ item.key }} ({{ item.value.interface_id }})"
   when:
-    - network_ipv6.enabled | bool
+    - network_ipv6.enable | bool
     - network_ipv6.ra | bool
   register: network_ra_result
 
@@ -350,7 +350,7 @@
   oxlorg.opnsense.reload:
     target: radvd
   when:
-    - network_ipv6.enabled | bool
+    - network_ipv6.enable | bool
     - network_ipv6.ra | bool
     - network_ra_result.changed | default(false)
 
@@ -367,7 +367,7 @@
     match_fields:
       - name
     reload: true
-  when: network_xproxy.enabled | bool
+  when: network_xproxy.enable | bool
 
 - name: Assert the transit carries the declared static IPv6 address
   ansible.builtin.assert:
@@ -386,8 +386,8 @@
       breaks the IPv6 policy route.
     quiet: true
   when:
-    - network_xproxy.enabled | bool
-    - network_ipv6.enabled | bool
+    - network_xproxy.enable | bool
+    - network_ipv6.enable | bool
     - network_xproxy.policy_routing.sources6 | length > 0
     - network_checks.require_addresses | bool
 
@@ -405,8 +405,8 @@
       - name
     reload: true
   when:
-    - network_xproxy.enabled | bool
-    - network_ipv6.enabled | bool
+    - network_xproxy.enable | bool
+    - network_ipv6.enable | bool
     - network_xproxy.policy_routing.sources6 | length > 0
 
 - name: Read the existing gateway groups
@@ -544,7 +544,7 @@
       - name
     reload: true
   when:
-    - not (network_xproxy.enabled | bool)
+    - not (network_xproxy.enable | bool)
     - network_remaining_managed_gateway_groups | length == 0
 
 - name: Remove the xproxy transit gateway (IPv6) when disabled
@@ -555,8 +555,8 @@
       - name
     reload: true
   when:
-    - (not (network_xproxy.enabled | bool)) or
-      (not (network_ipv6.enabled | bool)) or
+    - (not (network_xproxy.enable | bool)) or
+      (not (network_ipv6.enable | bool)) or
       (network_xproxy.policy_routing.sources6 | length == 0)
     - network_remaining_managed_gateway_groups | length == 0
 

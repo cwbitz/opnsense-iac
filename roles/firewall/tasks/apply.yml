@@ -19,7 +19,7 @@
 - name: Gate divert on the Suricata service state
   ansible.builtin.set_fact:
     firewall_suricata_divert_active: >-
-      {{ suricata_divert_enabled | bool and
+      {{ suricata_divert_enable | bool and
          (firewall_ids_status.response.status | default('')) == 'running' }}
   when: firewall_suricata_divert_active | default(false) | bool
 
@@ -30,7 +30,7 @@
       firewall rules for this run omit divert-to 8000. Run the suricata slice
       before the firewall slice, or re-run firewall after Suricata starts.
   when:
-    - suricata_divert_enabled | bool
+    - suricata_divert_enable | bool
     - (firewall_ids_status.response.status | default('')) != 'running'
 
 - name: Ensure the aliases
@@ -195,8 +195,8 @@
     - XPROXY-Policy-Route
     - XPROXY-Bypass-Transit
   when: >-
-    (not (network_xproxy.enabled | bool)) or
-    (not (firewall_policy_routing.enabled | bool))
+    (not (network_xproxy.enable | bool)) or
+    (not (firewall_policy_routing.enable | bool))
   register: firewall_xproxy_rules_removed
 
 - name: Bypass policy routing for the proxy host's own traffic
@@ -215,8 +215,8 @@
       - description
     reload: false
   when:
-    - network_xproxy.enabled | bool
-    - firewall_policy_routing.enabled | bool
+    - network_xproxy.enable | bool
+    - firewall_policy_routing.enable | bool
   register: firewall_xproxy_host_result
 
 - name: Bypass policy routing for the forwarded BT port
@@ -235,8 +235,8 @@
       - description
     reload: false
   when:
-    - network_xproxy.enabled | bool
-    - firewall_policy_routing.enabled | bool
+    - network_xproxy.enable | bool
+    - firewall_policy_routing.enable | bool
   register: firewall_xproxy_qbt_result
 
 - name: Policy-route internet-bound VLAN traffic to xproxy
@@ -253,14 +253,14 @@
     destination_invert: true
     destination_net: XPROXY_EXCLUDE_nets
     gateway: "{{ network_xproxy.gateway.group }}"
-    divert_to: "{{ suricata_divert_to if firewall_suricata_divert_active | default(suricata_divert_enabled) | bool else omit }}"
+    divert_to: "{{ suricata_divert_to if firewall_suricata_divert_active | default(suricata_divert_enable) | bool else omit }}"
     log: false
     match_fields:
       - description
     reload: false
   when:
-    - network_xproxy.enabled | bool
-    - firewall_policy_routing.enabled | bool
+    - network_xproxy.enable | bool
+    - firewall_policy_routing.enable | bool
   register: firewall_xproxy_policy_result
 
 - name: Policy-route the internet-bound IPv6 traffic to xproxy
@@ -276,7 +276,7 @@
     destination_invert: true
     destination_net: LOCAL_v6nets
     gateway: "{{ network_xproxy.gateway.group6 }}"
-    divert_to: "{{ suricata_divert_to if firewall_suricata_divert_active | default(suricata_divert_enabled) | bool else omit }}"
+    divert_to: "{{ suricata_divert_to if firewall_suricata_divert_active | default(suricata_divert_enable) | bool else omit }}"
     log: false
     match_fields:
       - description
@@ -285,9 +285,9 @@
   loop_control:
     label: "{{ item }}"
   when:
-    - network_xproxy.enabled | bool
-    - firewall_policy_routing.enabled | bool
-    - network_ipv6.enabled | bool
+    - network_xproxy.enable | bool
+    - firewall_policy_routing.enable | bool
+    - network_ipv6.enable | bool
     - network_xproxy.policy_routing.sources6 | length > 0
   register: firewall_xproxy_policy6_result
 
@@ -302,9 +302,9 @@
   loop_control:
     label: "{{ item }}"
   when: >-
-    (not (network_xproxy.enabled | bool)) or
-    (not (firewall_policy_routing.enabled | bool)) or
-    (not (network_ipv6.enabled | bool)) or
+    (not (network_xproxy.enable | bool)) or
+    (not (firewall_policy_routing.enable | bool)) or
+    (not (network_ipv6.enable | bool)) or
     (network_xproxy.policy_routing.sources6 | length == 0)
   register: firewall_xproxy_policy6_removed
 
@@ -329,9 +329,9 @@
   loop_control:
     label: "{{ item }}"
   when:
-    - network_xproxy.enabled | bool
-    - firewall_policy_routing.enabled | bool
-    - network_ipv6.enabled | bool
+    - network_xproxy.enable | bool
+    - firewall_policy_routing.enable | bool
+    - network_ipv6.enable | bool
   register: firewall_xproxy_no_ipv6_result
 
 - name: Remove the IPv6 internet reject when the proxy carries IPv6
@@ -345,9 +345,9 @@
   loop_control:
     label: "{{ item }}"
   when: >-
-    (not (network_xproxy.enabled | bool)) or
-    (not (firewall_policy_routing.enabled | bool)) or
-    (not (network_ipv6.enabled | bool)) or
+    (not (network_xproxy.enable | bool)) or
+    (not (firewall_policy_routing.enable | bool)) or
+    (not (network_ipv6.enable | bool)) or
     (firewall_ipv6_reject_vlans | length == 0)
   register: firewall_xproxy_no_ipv6_removed
 
@@ -367,8 +367,8 @@
       - description
     reload: false
   when:
-    - network_xproxy.enabled | bool
-    - firewall_policy_routing.enabled | bool
+    - network_xproxy.enable | bool
+    - firewall_policy_routing.enable | bool
   register: firewall_xproxy_bypass_result
 
 - name: Keep xproxy's own IPv6 egress on the direct path
@@ -387,9 +387,9 @@
       - description
     reload: false
   when:
-    - network_xproxy.enabled | bool
-    - firewall_policy_routing.enabled | bool
-    - network_ipv6.enabled | bool
+    - network_xproxy.enable | bool
+    - firewall_policy_routing.enable | bool
+    - network_ipv6.enable | bool
     - network_xproxy.policy_routing.sources6 | length > 0
   register: firewall_xproxy_bypass6_result
 
@@ -401,9 +401,9 @@
       - description
     reload: false
   when: >-
-    (not (network_xproxy.enabled | bool)) or
-    (not (firewall_policy_routing.enabled | bool)) or
-    (not (network_ipv6.enabled | bool)) or
+    (not (network_xproxy.enable | bool)) or
+    (not (firewall_policy_routing.enable | bool)) or
+    (not (network_ipv6.enable | bool)) or
     (network_xproxy.policy_routing.sources6 | length == 0)
   register: firewall_xproxy_bypass6_removed
 
@@ -417,7 +417,7 @@
     quiet: true
   no_log: true
   when:
-    - firewall_enabled | bool
+    - firewall_enable | bool
     - firewall_geoip_uses_maxmind | bool
 
 - name: Read the GeoIP source settings
@@ -429,7 +429,7 @@
   register: firewall_geoip_state
   changed_when: false
   no_log: true
-  when: firewall_enabled | bool
+  when: firewall_enable | bool
 
 - name: Converge the OPNsense GeoIP source URL
   oxlorg.opnsense.raw:
@@ -442,7 +442,7 @@
         geoip:
           url: "{{ firewall_geoip_url }}"
   when:
-    - firewall_enabled | bool
+    - firewall_enable | bool
     - (firewall_geoip_state.response.alias.geoip.url | default('')) != firewall_geoip_url
   register: firewall_geoip_configured
   no_log: true
@@ -454,7 +454,7 @@
     command: reconfigure
     action: post
   when:
-    - firewall_enabled | bool
+    - firewall_enable | bool
     - firewall_geoip_configured.changed | default(false)
   changed_when: false
 
@@ -465,7 +465,7 @@
     command: update/geoip
     action: post
   when:
-    - firewall_enabled | bool
+    - firewall_enable | bool
     - firewall_geoip_url | length > 0
     - >-
       (firewall_geoip_configured.changed | default(false)) or
@@ -517,5 +517,5 @@
       - "declared rules: {{ firewall_rule_count }}"
       - "outbound NAT: {{ firewall_outbound_nat | length }}"
       - "port forwards: {{ firewall_port_forwards | length }}"
-      - "xproxy policy routing: {{ network_xproxy.enabled | bool and firewall_policy_routing.enabled | bool }}"
+      - "xproxy policy routing: {{ network_xproxy.enable | bool and firewall_policy_routing.enable | bool }}"
       - "IPv6 without a proxy path (rejected): {{ firewall_ipv6_reject_vlans | join(', ') if firewall_ipv6_reject_vlans else 'none' }}"

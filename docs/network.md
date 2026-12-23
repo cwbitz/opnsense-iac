@@ -170,7 +170,7 @@ forwarding for clients.
 ```yaml
 network:
   xproxy:
-    enabled: true
+    enable: true
     transit:
       ipv6: 2001:db8:254::1/64
       interface_id: opt7

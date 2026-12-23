@@ -173,7 +173,7 @@ The source VLANs and the excluded local destinations are knobs under
 TCP/UDP traffic uses the direct-WAN rule `GUEST-to-WAN-TCP-UDP`, IPv6 is
 disabled, and local destinations are rejected. `prod` and `dmz`
 are included because the proxy host's forwarding egress is the dedicated
-VLAN 255. The direct fallback is `network.xproxy.enabled: false`
+VLAN 255. The direct fallback is `network.xproxy.enable: false`
 (removes the gateway and the policy rules); the runbook documents the cutover.
 
 ## IPv6 tunnel / WireGuard boundary

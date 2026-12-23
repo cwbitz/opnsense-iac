@@ -190,7 +190,7 @@ def interface_plan_errors(data: object, interfaces: dict, wan: dict | None = Non
         if identifier not in by_identifier:
             errors.append(f"{name}: logical interface {identifier} is not assigned")
             continue
-        if cfg.get("enabled", True) and cfg.get("ipv4"):
+        if cfg.get("enable", True) and cfg.get("ipv4"):
             expected = str(cfg["ipv4"])
             addresses = _addresses(by_identifier[identifier])
             if expected not in addresses:
@@ -322,7 +322,7 @@ def dashboard_with_layout(
 
 def dashboard_with_widget(
     current: object,
-    enabled: object = True,
+    enable: object = True,
     widget_id: str = "vnstat",
     defaults: object = None,
 ) -> str:
@@ -333,7 +333,7 @@ def dashboard_with_widget(
     filter starts from the supplied defaults before appending the widget.
     """
     current_b64 = str(current or "")
-    want = bool(enabled)
+    want = bool(enable)
     target = str(widget_id)
 
     if current_b64:
@@ -449,12 +449,12 @@ def _ids_ruleset_selection(
             {
                 "filename": filename,
                 "source": source,
-                "want_enabled": (
-                    bool(source_cfg.get("enabled"))
+                "want_enable": (
+                    bool(source_cfg.get("enable"))
                     and credentials_ok[source]
                     and filename not in disabled
                 ),
-                "current_enabled": str(row.get("enabled", "0")) == "1",
+                "current_enable": str(row.get("enabled", "0")) == "1",
             }
         )
     return selected
@@ -478,11 +478,11 @@ def ids_ruleset_plan(
     }
     plan: list[dict] = []
     for entry in _ids_ruleset_selection(rows, rulesets, credentials_ok):
-        if entry["current_enabled"] != entry["want_enabled"]:
+        if entry["current_enable"] != entry["want_enable"]:
             plan.append(
                 {
                     "filename": entry["filename"],
-                    "enabled": "1" if entry["want_enabled"] else "0",
+                    "enable": "1" if entry["want_enable"] else "0",
                     "source": entry["source"],
                 }
             )
@@ -508,7 +508,7 @@ def ids_ruleset_selected_files(
     return [
         entry["filename"]
         for entry in _ids_ruleset_selection(rows, rulesets, credentials_ok)
-        if entry["want_enabled"]
+        if entry["want_enable"]
     ]
 
 

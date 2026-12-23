@@ -27,7 +27,7 @@
   changed_when: false
   failed_when: false
   delegate_to: localhost
-  when: not acme_enabled | bool
+  when: not acme_enable | bool
 
 - name: Deploy the ACME cleanup helper
   ansible.builtin.command:
@@ -44,14 +44,14 @@
   changed_when: acme_cleanup_helper_install.stdout | trim == 'changed'
   delegate_to: localhost
   when:
-    - not acme_enabled | bool
+    - not acme_enable | bool
     - acme_package_probe.rc | default(1) == 0
     - not (ansible_check_mode | default(false))
   register: acme_cleanup_helper_install
 
 - name: Clean up the disabled ACME plugin state
   when:
-    - not acme_enabled | bool
+    - not acme_enable | bool
     - acme_package_probe.rc | default(1) == 0
   block:
     - name: Clear ACME accounts, validations, actions and certificates
@@ -98,7 +98,7 @@
 - name: Report the disabled ACME surface
   ansible.builtin.debug:
     msg: "ACME Client: disabled (os-acme-client retained)"
-  when: not acme_enabled | bool
+  when: not acme_enable | bool
 
 - name: Assert the ACME account, validation and certificate knobs
   ansible.builtin.assert:
@@ -111,12 +111,12 @@
       - acme_validation.dns_service in acme_dns_provider_fields
       - vault_acme_dns_api_key | default('') | length > 0
     fail_msg: >-
-      acme.settings.enabled is true but no account/validation/enabled
+      acme.settings.enable is true but no account/validation/enabled
       certificate, DNS provider or vault_acme_dns_api_key is missing;
       supported dns_service values:
       {{ acme_dns_provider_fields.keys() | sort | join(', ') }}.
     quiet: true
-  when: acme_enabled | bool
+  when: acme_enable | bool
   no_log: true
 
 - name: Install os-acme-client
@@ -124,7 +124,7 @@
     name: os-acme-client
     action: install
   when:
-    - acme_enabled | bool
+    - acme_enable | bool
     - not (ansible_check_mode | default(false))
 
 - name: Wait for the ACME Client API
@@ -139,7 +139,7 @@
   retries: 60
   delay: 5
   when:
-    - acme_enabled | bool
+    - acme_enable | bool
     - not (ansible_check_mode | default(false))
 
 - name: Build the ACME credential map
@@ -147,7 +147,7 @@
     acme_validation_credential_fields: >-
       {{ acme_dns_provider_fields[acme_validation.dns_service]
          | dict2items | rejectattr('value', 'equalto', '') | items2dict }}
-  when: acme_enabled | bool
+  when: acme_enable | bool
   no_log: true
 
 - name: Build the ACME account and validation payload
@@ -162,7 +162,7 @@
       dns_sleep: "{{ acme_validation.dns_sleep | int }}"
       credential_fields: "{{ acme_validation_credential_fields }}"
       action_name: "{{ acme_action_name }}"
-  when: acme_enabled | bool
+  when: acme_enable | bool
   no_log: true
 
 - name: Deploy the ACME configuration helper
@@ -181,7 +181,7 @@
   changed_when: acme_helper_install.stdout | trim == 'changed'
   delegate_to: localhost
   when:
-    - acme_enabled | bool
+    - acme_enable | bool
     - not (ansible_check_mode | default(false))
 
 - name: Ensure the ACME account and DNS-01 validation
@@ -192,7 +192,7 @@
   changed_when: (acme_base_result.stdout | from_json).changed | default(false)
   delegate_to: localhost
   when:
-    - acme_enabled | bool
+    - acme_enable | bool
     - not (ansible_check_mode | default(false))
   no_log: true
 
@@ -204,7 +204,7 @@
     action: post
   changed_when: false
   when:
-    - acme_enabled | bool
+    - acme_enable | bool
     - not (ansible_check_mode | default(false))
 
 - name: Ensure the ACME automatic renewal cron job
@@ -215,7 +215,7 @@
     action: post
   changed_when: false
   when:
-    - acme_enabled | bool
+    - acme_enable | bool
     - not (ansible_check_mode | default(false))
 
 - name: Ensure the declared ACME certificates
@@ -225,5 +225,5 @@
     loop_var: acme_cert
     label: "{{ acme_cert.name }}"
   when:
-    - acme_enabled | bool
+    - acme_enable | bool
     - not (ansible_check_mode | default(false))

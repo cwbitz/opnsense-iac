@@ -21,7 +21,7 @@
   loop: "{{ shaper_pipes }}"
   loop_control:
     label: "{{ item.description }}"
-  when: item.enabled | default(true) | bool
+  when: item.enable | default(true) | bool
   register: shaper_pipe_results
 
 - name: Ensure the TrafficShaper rules
@@ -45,7 +45,7 @@
   loop: "{{ shaper_rules }}"
   loop_control:
     label: "{{ item.description }}"
-  when: item.enabled | default(true) | bool
+  when: item.enable | default(true) | bool
   register: shaper_rule_results
 
 - name: Apply the shaper changes once

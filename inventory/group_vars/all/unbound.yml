@@ -5,7 +5,7 @@
 
 unbound_defaults:
   general:
-    enabled: true
+    enable: true
     port: 53
     stats: true
     active_interface:
@@ -26,7 +26,7 @@ unbound_defaults:
   acls:
     default_action: allow
     acl:
-      - enabled: true
+      - enable: true
         name: allow-local
         action: allow
         networks: []
@@ -37,7 +37,7 @@ unbound_defaults:
     host: []
   dots:
     dot:
-      - enabled: true
+      - enable: true
         type: forward
         domain: ""
         server: ""
@@ -47,19 +47,19 @@ unbound_defaults:
         forward_first: true
         description: Proxy-side DNS resolver
   cron:
-    enabled: true
+    enable: true
     description: Update Unbound DNSBLs
     command: unbound dnsbl
     minutes: "17"
     hours: "4"
     restart:
-      enabled: true
+      enable: true
       description: Reload Unbound after DNSBL update
       command: unbound restart
       minutes: "20"
 
 unbound_cfg: "{{ unbound_defaults | combine(unbound | default({}, true), recursive=True) }}"
-unbound_enabled: "{{ unbound_cfg.general.enabled | bool }}"
+unbound_enable: "{{ unbound_cfg.general.enable | bool }}"
 unbound_general: "{{ unbound_cfg.general }}"
 unbound_advanced: "{{ unbound_cfg.advanced }}"
 unbound_hosts: "{{ unbound_cfg.hosts.host }}"
@@ -86,31 +86,31 @@ unbound_forward_dot: >-
   {%-   endif -%}
   {%- endfor -%}
   {{ ns.item }}
-unbound_forward_enabled: >-
-  {{ (unbound_forward_dot.enabled | default(false) | bool)
-     and (network_xproxy.enabled | bool) }}
+unbound_forward_enable: >-
+  {{ (unbound_forward_dot.enable | default(false) | bool)
+     and (network_xproxy.enable | bool) }}
 unbound_forward_target: >-
   {{ unbound_forward_dot.server | default('', true)
      if (unbound_forward_dot.server | default('', true)) | length > 0
      else network_xproxy.transit.peer_address }}
 unbound_forward_port: "{{ unbound_forward_dot.port | default(53535) | int }}"
 unbound_forward_first: >-
-  {{ (unbound_forward_enabled | bool)
+  {{ (unbound_forward_enable | bool)
      and (unbound_forward_dot.forward_first | default(false) | bool) }}
 
 unbound_domain_forwarders: >-
   {%- set ns = namespace(items=[]) -%}
   {%- for dot in unbound_cfg.dots.dot -%}
-  {%-   if (dot.enabled | default(true) | bool)
+  {%-   if (dot.enable | default(true) | bool)
            and (dot.type | default('forward')) == 'forward'
            and (dot.domain | default('')) != ''
            and (dot.server | default('')) != ''
            and not ((dot.domain | default('')) == (netbird_dns_domain | default('netbird.selfhosted', true) | string)
-                    and not (netbird_enabled | default(false) | bool)) -%}
+                    and not (netbird_enable | default(false) | bool)) -%}
   {%-     set ns.items = ns.items + [dot] -%}
   {%-   endif -%}
   {%- endfor -%}
   {{ ns.items }}
 
-unbound_local_forward_zones: "{{ dnsmasq_forward_zones if dnsmasq_enabled | bool else [] }}"
+unbound_local_forward_zones: "{{ dnsmasq_forward_zones if dnsmasq_enable | bool else [] }}"
 unbound_local_forward_port: "{{ dnsmasq_port | int }}"

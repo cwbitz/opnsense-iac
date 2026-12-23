@@ -35,7 +35,7 @@ ACME_FQDN_RE = re.compile(
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 DNS_PROVIDER_RE = re.compile(r"^dns_[a-z0-9_]+$")
 CAPTIVEPORTAL_ZONE_KEYS = {
-    "enabled", "description", "interfaces", "idletimeout", "hardtimeout",
+    "enable", "description", "interfaces", "idletimeout", "hardtimeout",
     "concurrentlogins", "roaming", "disableRules", "servername",
     "certificate", "template", "allowedAddresses", "allowedMACAddresses",
 }
@@ -65,17 +65,17 @@ UNBOUND_LOCAL_ZONE_TYPES = {
 }
 UNBOUND_KEYS = {"general", "advanced", "acls", "dnsbl", "hosts", "dots", "cron"}
 UNBOUND_GENERAL_KEYS = {
-    "enabled", "port", "stats", "active_interface", "dnssec", "dns64",
+    "enable", "port", "stats", "active_interface", "dnssec", "dns64",
     "regdhcp", "regdhcpdomain", "regdhcpstatic", "noreglladdr6",
     "noregrecords", "cacheflush", "local_zone_type", "outgoing_interface",
     "enable_wpad",
 }
 UNBOUND_HOST_KEYS = {
-    "enabled", "hostname", "domain", "rr", "mxprio", "mx", "ttl",
+    "enable", "hostname", "domain", "rr", "mxprio", "mx", "ttl",
     "server", "txtdata", "addptr", "description",
 }
 UNBOUND_POLICY_KEYS = {
-    "enabled", "description", "type", "lists", "allowlists", "blocklists",
+    "enable", "description", "type", "lists", "allowlists", "blocklists",
     "wildcards", "source_nets", "address", "nxdomain", "cache_ttl",
 }
 UNBOUND_POLICY_REQUIRED = {
@@ -83,7 +83,7 @@ UNBOUND_POLICY_REQUIRED = {
     "source_nets", "address", "nxdomain", "cache_ttl",
 }
 ACME_CERT_KEYS = {
-    "enabled", "name", "altNames", "account", "validationMethod",
+    "enable", "name", "altNames", "account", "validationMethod",
     "keyLength", "renewInterval", "autoRenewal",
 }
 PROTOCOLS = {
@@ -296,7 +296,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         ssh = system.get("ssh", {})
         _append(errors, isinstance(ssh, Mapping), "system.ssh: must be a mapping")
         if isinstance(ssh, Mapping):
-            _append(errors, _is_bool(ssh.get("enabled")), "system.ssh.enabled: must be a boolean")
+            _append(errors, _is_bool(ssh.get("enable")), "system.ssh.enable: must be a boolean")
             port = ssh.get("port")
             _append(errors, isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535, "system.ssh.port: must be 1..65535")
             _append(errors, _is_bool(ssh.get("passwordauth")), "system.ssh.passwordauth: must be a boolean")
@@ -440,7 +440,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         _append(errors, isinstance(iface_id, str) and iface_id.strip() != "", f"network.interfaces.{name}.interface_id: required")
         if isinstance(iface_id, str):
             interface_ids.append(iface_id)
-        _append(errors, isinstance(cfg.get("enabled"), bool), f"network.interfaces.{name}.enabled: must be a boolean")
+        _append(errors, isinstance(cfg.get("enable"), bool), f"network.interfaces.{name}.enable: must be a boolean")
         _append(errors, isinstance(cfg.get("ipv6", False), bool), f"network.interfaces.{name}.ipv6: must be a boolean")
         _append(errors, isinstance(cfg.get("native", False), bool), f"network.interfaces.{name}.native: must be a boolean")
         if cfg.get("ipv6", False) is True:
@@ -489,7 +489,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             _append(errors, mac in ("", None) or _is_mac(mac), f"network.devices.{key}: expected a MAC or an empty string")
 
     ipv6 = network.get("ipv6", {})
-    if isinstance(ipv6, Mapping) and ipv6.get("enabled", False):
+    if isinstance(ipv6, Mapping) and ipv6.get("enable", False):
         _append(errors, isinstance(ipv6.get("ra", True), bool), "network.ipv6.ra: must be a boolean")
     xproxy = network.get("xproxy", {})
     if isinstance(xproxy, Mapping):
@@ -750,7 +750,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         )
 
     # --- firewall -----------------------------------------------------------
-    _append(errors, _is_bool(firewall.get("enabled")), "firewall.enabled: must be a boolean")
+    _append(errors, _is_bool(firewall.get("enable")), "firewall.enable: must be a boolean")
     geoip = firewall.get("geoip", {})
     _append(errors, isinstance(geoip, Mapping), "firewall.geoip: must be a mapping")
     if isinstance(geoip, Mapping):
@@ -807,7 +807,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 for interface in rule_interfaces:
                     _append(errors, interface in set(interfaces) | {"wan"}, f"firewall.rules[{index}].interface: unknown interface {interface}")
                     if interface in interfaces:
-                        _append(errors, interfaces[interface].get("enabled", True), f"firewall.rules[{index}].interface: VLAN {interface} is disabled")
+                        _append(errors, interfaces[interface].get("enable", True), f"firewall.rules[{index}].interface: VLAN {interface} is disabled")
             _append(errors, rule.get("action", "pass") in ACTIONS, f"firewall.rules[{index}].action: one of {sorted(ACTIONS)}")
             if "gate" in rule:
                 _append(errors, rule.get("gate") in {"netbird"}, f"firewall.rules[{index}].gate: one of ['netbird']")
@@ -857,7 +857,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             _append(errors, port in port_names or _port_range(port), f"firewall.nat.port_forwards[{index}].destination.port: unknown port alias or invalid port")
 
     # --- shaper -------------------------------------------------------------
-    _append(errors, _is_bool(shaper.get("enabled")), "shaper.enabled: must be a boolean")
+    _append(errors, _is_bool(shaper.get("enable")), "shaper.enable: must be a boolean")
     pipes = shaper.get("pipes", {}).get("pipe", []) if isinstance(shaper.get("pipes"), Mapping) else None
     _append(errors, isinstance(pipes, list), "shaper.pipes.pipe: must be a list")
     if isinstance(pipes, list):
@@ -886,7 +886,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     _append(errors, isinstance(general, Mapping), "unbound.general: must be a mapping")
     if isinstance(general, Mapping):
         _append(errors, general.keys() - UNBOUND_GENERAL_KEYS == set(), "unbound.general: unknown keys")
-        _append(errors, _is_bool(general.get("enabled")), "unbound.general.enabled: must be a boolean")
+        _append(errors, _is_bool(general.get("enable")), "unbound.general.enable: must be a boolean")
         port = general.get("port")
         _append(errors, isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535, "unbound.general.port: must be 1..65535")
         for key in ("stats", "dnssec", "dns64", "regdhcp", "regdhcpstatic", "noreglladdr6", "noregrecords", "cacheflush", "enable_wpad"):
@@ -935,10 +935,10 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 if not isinstance(acl, Mapping):
                     errors.append(f"unbound.acls.acl[{index}]: must be a mapping")
                     continue
-                _append(errors, acl.keys() - {"enabled", "name", "action", "networks", "description"} == set(), f"unbound.acls.acl[{index}]: unknown keys")
+                _append(errors, acl.keys() - {"enable", "name", "action", "networks", "description"} == set(), f"unbound.acls.acl[{index}]: unknown keys")
                 _append(errors, isinstance(acl.get("name"), str) and acl.get("name","").strip() != "", f"unbound.acls.acl[{index}].name: required")
-                if "enabled" in acl:
-                    _append(errors, _is_bool(acl.get("enabled")), f"unbound.acls.acl[{index}].enabled: must be a boolean")
+                if "enable" in acl:
+                    _append(errors, _is_bool(acl.get("enable")), f"unbound.acls.acl[{index}].enable: must be a boolean")
                 _append(errors, acl.get("action", "allow") in {"allow", "deny", "refuse", "allow_snoop", "deny_non_local", "refuse_non_local"}, f"unbound.acls.acl[{index}].action: invalid action")
                 networks = acl.get("networks", [])
                 _append(errors, isinstance(networks, list), f"unbound.acls.acl[{index}].networks: must be a list")
@@ -967,8 +967,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 _append(errors, isinstance(name, str) and name.strip() != "", f"unbound.dnsbl.blocklist[{index}].description: required")
                 if isinstance(name, str):
                     names.append(name)
-                if "enabled" in policy:
-                    _append(errors, _is_bool(policy.get("enabled")), f"unbound.dnsbl.blocklist[{index}].enabled: must be a boolean")
+                if "enable" in policy:
+                    _append(errors, _is_bool(policy.get("enable")), f"unbound.dnsbl.blocklist[{index}].enable: must be a boolean")
                 providers = policy.get("type", [])
                 if isinstance(providers, str):
                     providers = [item.strip() for item in providers.split(",") if item.strip()]
@@ -1006,8 +1006,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 errors.append(f"unbound.hosts.host[{index}]: must be a mapping")
                 continue
             _append(errors, item.keys() - UNBOUND_HOST_KEYS == set(), f"unbound.hosts.host[{index}]: unknown keys")
-            if "enabled" in item:
-                _append(errors, _is_bool(item.get("enabled")), f"unbound.hosts.host[{index}].enabled: must be a boolean")
+            if "enable" in item:
+                _append(errors, _is_bool(item.get("enable")), f"unbound.hosts.host[{index}].enable: must be a boolean")
             hostname = item.get("hostname")
             domain = item.get("domain")
             _append(errors, hostname == "*" or _hostname(hostname), f"unbound.hosts.host[{index}].hostname: invalid hostname")
@@ -1058,8 +1058,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 if not isinstance(dot, Mapping):
                     errors.append(f"unbound.dots.dot[{index}]: must be a mapping")
                     continue
-                _append(errors, dot.keys() - {"enabled", "type", "domain", "server", "port", "verify", "forward_tcp_upstream", "forward_first", "description"} == set(), f"unbound.dots.dot[{index}]: unknown keys")
-                _append(errors, _is_bool(dot.get("enabled")), f"unbound.dots.dot[{index}].enabled: must be a boolean")
+                _append(errors, dot.keys() - {"enable", "type", "domain", "server", "port", "verify", "forward_tcp_upstream", "forward_first", "description"} == set(), f"unbound.dots.dot[{index}]: unknown keys")
+                _append(errors, _is_bool(dot.get("enable")), f"unbound.dots.dot[{index}].enable: must be a boolean")
                 _append(errors, dot.get("type", "forward") in {"dot", "forward"}, f"unbound.dots.dot[{index}].type: one of ['dot', 'forward']")
                 target = dot.get("server", "")
                 _append(
@@ -1089,8 +1089,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     # --- mdns_repeater ------------------------------------------------------
     _append(errors, isinstance(mdns_repeater, Mapping), "mdns_repeater: must be a mapping")
     if isinstance(mdns_repeater, Mapping):
-        enabled = mdns_repeater.get("enabled", False)
-        _append(errors, _is_bool(enabled), "mdns_repeater.enabled: must be a boolean")
+        enabled = mdns_repeater.get("enable", False)
+        _append(errors, _is_bool(enabled), "mdns_repeater.enable: must be a boolean")
         _append(errors, _is_bool(mdns_repeater.get("enablecarp", False)), "mdns_repeater.enablecarp: must be a boolean")
         repeater_interfaces = mdns_repeater.get("interfaces", [])
         _append(errors, isinstance(repeater_interfaces, list), "mdns_repeater.interfaces: must be a list")
@@ -1098,7 +1098,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             for iface in repeater_interfaces:
                 _append(errors, isinstance(iface, str) and iface in interfaces, f"mdns_repeater.interfaces: unknown VLAN {iface}")
                 if isinstance(iface, str) and iface in interfaces:
-                    _append(errors, interfaces[iface].get("enabled", True), f"mdns_repeater.interfaces: VLAN {iface} is disabled")
+                    _append(errors, interfaces[iface].get("enable", True), f"mdns_repeater.interfaces: VLAN {iface} is disabled")
             _append(
                 errors,
                 len(repeater_interfaces) == len(set(str(item) for item in repeater_interfaces)),
@@ -1123,12 +1123,12 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     settings = acme.get("settings", {})
     _append(errors, isinstance(settings, Mapping), "acme.settings: must be a mapping")
     if isinstance(settings, Mapping):
-        _append(errors, settings.keys() - {"enabled", "autoRenewal", "logLevel"} == set(), "acme.settings: unknown keys")
-        _append(errors, _is_bool(settings.get("enabled", False)), "acme.settings.enabled: must be a boolean")
+        _append(errors, settings.keys() - {"enable", "autoRenewal", "logLevel"} == set(), "acme.settings: unknown keys")
+        _append(errors, _is_bool(settings.get("enable", False)), "acme.settings.enable: must be a boolean")
         if "autoRenewal" in settings:
             _append(errors, _is_bool(settings.get("autoRenewal")), "acme.settings.autoRenewal: must be a boolean")
         _append(errors, settings.get("logLevel", "normal") in {"normal", "extended", "debug", "debug2", "debug3"}, "acme.settings.logLevel: invalid log level")
-    acme_enabled = _truthy(settings.get("enabled", False)) if isinstance(settings, Mapping) else False
+    acme_enable = _truthy(settings.get("enable", False)) if isinstance(settings, Mapping) else False
     account_names: set[str] = set()
     accounts_section = acme.get("accounts", {})
     _append(errors, isinstance(accounts_section, Mapping), "acme.accounts: must be a mapping")
@@ -1141,8 +1141,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             if not isinstance(account, Mapping):
                 errors.append(f"acme.accounts.account[{index}]: must be a mapping")
                 continue
-            _append(errors, account.keys() - {"enabled", "name", "email", "ca"} == set(), f"acme.accounts.account[{index}]: unknown keys")
-            _append(errors, _is_bool(account.get("enabled", True)), f"acme.accounts.account[{index}].enabled: must be a boolean")
+            _append(errors, account.keys() - {"enable", "name", "email", "ca"} == set(), f"acme.accounts.account[{index}]: unknown keys")
+            _append(errors, _is_bool(account.get("enable", True)), f"acme.accounts.account[{index}].enable: must be a boolean")
             name = account.get("name")
             _append(errors, isinstance(name, str) and name.strip() != "", f"acme.accounts.account[{index}].name: required")
             if isinstance(name, str):
@@ -1162,8 +1162,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             if not isinstance(validation, Mapping):
                 errors.append(f"acme.validations.validation[{index}]: must be a mapping")
                 continue
-            _append(errors, validation.keys() - {"enabled", "name", "method", "http_service", "tlsalpn_service", "dns_service", "dns_sleep"} == set(), f"acme.validations.validation[{index}]: unknown keys")
-            _append(errors, _is_bool(validation.get("enabled", True)), f"acme.validations.validation[{index}].enabled: must be a boolean")
+            _append(errors, validation.keys() - {"enable", "name", "method", "http_service", "tlsalpn_service", "dns_service", "dns_sleep"} == set(), f"acme.validations.validation[{index}]: unknown keys")
+            _append(errors, _is_bool(validation.get("enable", True)), f"acme.validations.validation[{index}].enable: must be a boolean")
             name = validation.get("name")
             _append(errors, isinstance(name, str) and name.strip() != "", f"acme.validations.validation[{index}].name: required")
             if isinstance(name, str):
@@ -1195,15 +1195,15 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 errors.append(f"{label}: must be a mapping")
                 continue
             _append(errors, certificate.keys() - ACME_CERT_KEYS == set(), f"{label}: unknown keys")
-            cert_enabled = certificate.get("enabled")
-            _append(errors, _is_bool(cert_enabled), f"{label}.enabled: must be a boolean")
+            cert_enable = certificate.get("enable")
+            _append(errors, _is_bool(cert_enable), f"{label}.enable: must be a boolean")
             domain = certificate.get("name", "")
             _append(
                 errors,
                 isinstance(domain, str) and (domain == "" or bool(ACME_FQDN_RE.match(domain))),
                 f"{label}.name: must be empty or a valid FQDN",
             )
-            if _truthy(cert_enabled):
+            if _truthy(cert_enable):
                 _append(errors, isinstance(domain, str) and bool(domain), f"{label}.name: required when enabled is true")
                 if isinstance(domain, str) and domain:
                     enabled_domains.append(domain.lower())
@@ -1241,8 +1241,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         len(enabled_domains) == len(set(enabled_domains)),
         "acme.certificates.certificate: enabled certificate domains must be unique",
     )
-    if _truthy(acme_enabled):
-        _append(errors, len(enabled_domains) > 0, "acme.certificates.certificate: at least one enabled certificate is required when acme.settings.enabled is true")
+    if _truthy(acme_enable):
+        _append(errors, len(enabled_domains) > 0, "acme.certificates.certificate: at least one enabled certificate is required when acme.settings.enable is true")
 
     # --- captiveportal -------------------------------------------------------------
     _append(errors, captiveportal.keys() - {"zones", "voucher", "local_auth", "hostwatch", "walled_garden"} == set(), "captiveportal: unknown keys")
@@ -1259,7 +1259,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 errors.append(f"captiveportal.zones.zone[{index}]: must be a mapping")
                 continue
             _append(errors, z.keys() - CAPTIVEPORTAL_ZONE_KEYS == set(), f"captiveportal.zones.zone[{index}]: unknown keys")
-            _append(errors, _is_bool(z.get("enabled", True)), f"captiveportal.zones.zone[{index}].enabled: must be a boolean")
+            _append(errors, _is_bool(z.get("enable", True)), f"captiveportal.zones.zone[{index}].enable: must be a boolean")
             ifaces = z.get("interfaces", [])
             _append(errors, isinstance(ifaces, list) and len(ifaces) > 0, f"captiveportal.zones.zone[{index}].interfaces: must be a non-empty list")
             if isinstance(ifaces, list):
@@ -1289,8 +1289,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             if isinstance(certificate, str) and certificate:
                 _append(
                     errors,
-                    _truthy(acme_enabled),
-                    "captiveportal.zones.zone[0].certificate: requires acme.settings.enabled true",
+                    _truthy(acme_enable),
+                    "captiveportal.zones.zone[0].certificate: requires acme.settings.enable true",
                 )
                 certificates = acme.get("certificates", {}).get("certificate", []) if isinstance(acme, Mapping) and isinstance(acme.get("certificates"), Mapping) else []
                 matches = [c for c in certificates if isinstance(c, Mapping) and c.get("name") == certificate]
@@ -1303,7 +1303,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 if certificate_doc is not None:
                     _append(
                         errors,
-                        _truthy(certificate_doc.get("enabled")),
+                        _truthy(certificate_doc.get("enable")),
                         f"captiveportal.zones.zone[0].certificate: ACME certificate '{certificate}' is not enabled",
                     )
                     domain = certificate_doc.get("name", "")
@@ -1319,8 +1319,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     voucher = captiveportal.get("voucher", {})
     _append(errors, isinstance(voucher, Mapping), "captiveportal.voucher: must be a mapping")
     if isinstance(voucher, Mapping):
-        _append(errors, voucher.keys() - {"enabled", "refid", "type", "name", "simplePasswords", "usernameLength", "passwordLength"} == set(), "captiveportal.voucher: unknown keys")
-        _append(errors, _is_bool(voucher.get("enabled", False)), "captiveportal.voucher.enabled: must be a boolean")
+        _append(errors, voucher.keys() - {"enable", "refid", "type", "name", "simplePasswords", "usernameLength", "passwordLength"} == set(), "captiveportal.voucher: unknown keys")
+        _append(errors, _is_bool(voucher.get("enable", False)), "captiveportal.voucher.enable: must be a boolean")
         name = voucher.get("name", "")
         _append(errors, isinstance(name, str) and bool(re.match(r"^[A-Za-z0-9_+.\- ]+$", name)), "captiveportal.voucher.name: required and invalid")
         _append(errors, _is_bool(voucher.get("simplePasswords", False)), "captiveportal.voucher.simplePasswords: must be a boolean")
@@ -1339,21 +1339,21 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     local_auth = captiveportal.get("local_auth", {})
     _append(errors, isinstance(local_auth, Mapping), "captiveportal.local_auth: must be a mapping")
     if isinstance(local_auth, Mapping):
-        _append(errors, local_auth.keys() - {"enabled", "authEnforceGroup"} == set(), "captiveportal.local_auth: unknown keys")
-        local_enabled = local_auth.get("enabled", False)
-        _append(errors, _is_bool(local_enabled), "captiveportal.local_auth.enabled: must be a boolean")
+        _append(errors, local_auth.keys() - {"enable", "authEnforceGroup"} == set(), "captiveportal.local_auth: unknown keys")
+        local_enable = local_auth.get("enable", False)
+        _append(errors, _is_bool(local_enable), "captiveportal.local_auth.enable: must be a boolean")
         enforce_group = local_auth.get("authEnforceGroup", "")
         _append(
             errors,
             isinstance(enforce_group, str) and (enforce_group == "" or bool(re.match(r"^[A-Za-z0-9._-]{1,32}$", enforce_group))),
             "captiveportal.local_auth.authEnforceGroup: must be empty or a valid OPNsense group name",
         )
-        if _truthy(local_enabled) and isinstance(enforce_group, str) and enforce_group:
-            voucher_enabled = voucher.get("enabled", False) if isinstance(voucher, Mapping) else False
+        if _truthy(local_enable) and isinstance(enforce_group, str) and enforce_group:
+            voucher_enable = voucher.get("enable", False) if isinstance(voucher, Mapping) else False
             _append(
                 errors,
-                not voucher_enabled,
-                "captiveportal.local_auth.authEnforceGroup: cannot be combined with captiveportal.voucher.enabled",
+                not voucher_enable,
+                "captiveportal.local_auth.authEnforceGroup: cannot be combined with captiveportal.voucher.enable",
             )
     hostwatch = captiveportal.get("hostwatch", {})
     _append(errors, isinstance(hostwatch, Mapping), "captiveportal.hostwatch: must be a mapping")
@@ -1362,7 +1362,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         general_hw = hostwatch.get("general", {})
         _append(errors, isinstance(general_hw, Mapping), "captiveportal.hostwatch.general: must be a mapping")
         if isinstance(general_hw, Mapping):
-            _append(errors, _is_bool(general_hw.get("enabled", False)), "captiveportal.hostwatch.general.enabled: must be a boolean")
+            _append(errors, _is_bool(general_hw.get("enable", False)), "captiveportal.hostwatch.general.enable: must be a boolean")
     walled = captiveportal.get("walled_garden", {})
     if isinstance(walled, Mapping):
         _append(errors, walled.keys() - {"addresses"} == set(), "captiveportal.walled_garden: unknown keys")
@@ -1374,8 +1374,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     general_ids = suricata.get("general", {})
     _append(errors, isinstance(general_ids, Mapping), "suricata.general: must be a mapping")
     if isinstance(general_ids, Mapping):
-        _append(errors, general_ids.keys() - {"enabled", "mode", "divert_listeners", "promisc", "homenet", "defaultPacketSize", "MPMAlgo", "detect", "syslog", "syslog_eve", "LogPayload", "verbosity", "AlertSaveLogs", "AlertLogrotate", "UpdateCron"} == set(), "suricata.general: unknown keys")
-        _append(errors, _is_bool(general_ids.get("enabled")), "suricata.general.enabled: must be a boolean")
+        _append(errors, general_ids.keys() - {"enable", "mode", "divert_listeners", "promisc", "homenet", "defaultPacketSize", "MPMAlgo", "detect", "syslog", "syslog_eve", "LogPayload", "verbosity", "AlertSaveLogs", "AlertLogrotate", "UpdateCron"} == set(), "suricata.general: unknown keys")
+        _append(errors, _is_bool(general_ids.get("enable")), "suricata.general.enable: must be a boolean")
         _append(errors, general_ids.get("mode") in SURICATA_MODES, f"suricata.general.mode: one of {sorted(SURICATA_MODES)}")
         divert_listeners = general_ids.get("divert_listeners", 1)
         _append(
@@ -1414,8 +1414,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             _append(errors, isinstance(source_cfg, Mapping), f"suricata.rulesets.{source}: must be a mapping")
             if not isinstance(source_cfg, Mapping):
                 continue
-            _append(errors, source_cfg.keys() - {"enabled", "disabled_rulesets"} == set(), f"suricata.rulesets.{source}: unknown keys")
-            _append(errors, _is_bool(source_cfg.get("enabled")), f"suricata.rulesets.{source}.enabled: must be a boolean")
+            _append(errors, source_cfg.keys() - {"enable", "disabled_rulesets"} == set(), f"suricata.rulesets.{source}: unknown keys")
+            _append(errors, _is_bool(source_cfg.get("enable")), f"suricata.rulesets.{source}.enable: must be a boolean")
             disabled_rulesets = source_cfg.get("disabled_rulesets", [])
             _append(errors, isinstance(disabled_rulesets, list), f"suricata.rulesets.{source}.disabled_rulesets: must be a list")
             if isinstance(disabled_rulesets, list):
@@ -1432,21 +1432,21 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                     f"suricata.rulesets.{source}.disabled_rulesets: entries must be unique",
                 )
     if isinstance(rulesets, Mapping):
-        et_pro_enabled = isinstance(rulesets.get("et_pro"), Mapping) and _truthy(rulesets["et_pro"].get("enabled"))
-        et_open_enabled = isinstance(rulesets.get("et_open"), Mapping) and _truthy(rulesets["et_open"].get("enabled"))
-        telemetry_enabled = (
+        et_pro_enable = isinstance(rulesets.get("et_pro"), Mapping) and _truthy(rulesets["et_pro"].get("enable"))
+        et_open_enable = isinstance(rulesets.get("et_open"), Mapping) and _truthy(rulesets["et_open"].get("enable"))
+        telemetry_enable = (
             isinstance(rulesets.get("etpro_telemetry"), Mapping)
-            and _truthy(rulesets["etpro_telemetry"].get("enabled"))
+            and _truthy(rulesets["etpro_telemetry"].get("enable"))
         )
         _append(
             errors,
-            not (et_pro_enabled and (et_open_enabled or telemetry_enabled)),
-            "suricata.rulesets.et_pro.enabled: commercial ET Pro cannot be combined with suricata.rulesets.et_open.enabled or suricata.rulesets.etpro_telemetry.enabled",
+            not (et_pro_enable and (et_open_enable or telemetry_enable)),
+            "suricata.rulesets.et_pro.enable: commercial ET Pro cannot be combined with suricata.rulesets.et_open.enable or suricata.rulesets.etpro_telemetry.enable",
         )
         _append(
             errors,
-            not (et_open_enabled and telemetry_enabled),
-            "suricata.rulesets.etpro_telemetry.enabled: duplicate SIDs with suricata.rulesets.et_open.enabled; disable one ET source (pre-deployment duplicate gate)",
+            not (et_open_enable and telemetry_enable),
+            "suricata.rulesets.etpro_telemetry.enable: duplicate SIDs with suricata.rulesets.et_open.enable; disable one ET source (pre-deployment duplicate gate)",
         )
     disabled_sids = suricata.get("disabled_sids", [])
     _append(errors, isinstance(disabled_sids, list), "suricata.disabled_sids: must be a list")
@@ -1456,13 +1456,13 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     _append(errors, isinstance(suricata.get("policies", []), list), "suricata.policies: must be a list")
 
     # --- flow ---------------------------------------------------------------
-    _append(errors, flow.keys() - {"enabled", "netflow", "vnstat"} == set(), "flow: unknown keys")
-    _append(errors, _is_bool(flow.get("enabled")), "flow.enabled: must be a boolean")
+    _append(errors, flow.keys() - {"enable", "netflow", "vnstat"} == set(), "flow: unknown keys")
+    _append(errors, _is_bool(flow.get("enable")), "flow.enable: must be a boolean")
     netflow = flow.get("netflow", {})
     _append(errors, isinstance(netflow, Mapping), "flow.netflow: must be a mapping")
     if isinstance(netflow, Mapping):
-        _append(errors, netflow.keys() - {"enabled", "capture", "collect", "activeTimeout", "inactiveTimeout"} == set(), "flow.netflow: unknown keys")
-        _append(errors, _is_bool(netflow.get("enabled")), "flow.netflow.enabled: must be a boolean")
+        _append(errors, netflow.keys() - {"enable", "capture", "collect", "activeTimeout", "inactiveTimeout"} == set(), "flow.netflow: unknown keys")
+        _append(errors, _is_bool(netflow.get("enable")), "flow.netflow.enable: must be a boolean")
         capture = netflow.get("capture", {})
         _append(errors, isinstance(capture, Mapping), "flow.netflow.capture: must be a mapping")
         if isinstance(capture, Mapping):
@@ -1493,8 +1493,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     vnstat = flow.get("vnstat", {})
     _append(errors, isinstance(vnstat, Mapping), "flow.vnstat: must be a mapping")
     if isinstance(vnstat, Mapping):
-        _append(errors, vnstat.keys() - {"enabled", "interface", "month_rotate", "widget"} == set(), "flow.vnstat: unknown keys")
-        _append(errors, _is_bool(vnstat.get("enabled", True)), "flow.vnstat.enabled: must be a boolean")
+        _append(errors, vnstat.keys() - {"enable", "interface", "month_rotate", "widget"} == set(), "flow.vnstat: unknown keys")
+        _append(errors, _is_bool(vnstat.get("enable", True)), "flow.vnstat.enable: must be a boolean")
         vnstat_interfaces = vnstat.get("interface")
         _append(errors, isinstance(vnstat_interfaces, list) and len(vnstat_interfaces) > 0, "flow.vnstat.interface: must be a non-empty list")
         if isinstance(vnstat_interfaces, list):
@@ -1518,8 +1518,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     ntopng_general = ntopng.get("general", {})
     _append(errors, isinstance(ntopng_general, Mapping), "ntopng.general: must be a mapping")
     if isinstance(ntopng_general, Mapping):
-        _append(errors, ntopng_general.keys() - {"enabled", "interface", "httpport", "httpsport", "cert", "dnsmode"} == set(), "ntopng.general: unknown keys")
-        _append(errors, _is_bool(ntopng_general.get("enabled")), "ntopng.general.enabled: must be a boolean")
+        _append(errors, ntopng_general.keys() - {"enable", "interface", "httpport", "httpsport", "cert", "dnsmode"} == set(), "ntopng.general: unknown keys")
+        _append(errors, _is_bool(ntopng_general.get("enable")), "ntopng.general.enable: must be a boolean")
         _append(errors, isinstance(ntopng_general.get("interface", []), list), "ntopng.general.interface: must be a list")
         for interface in ntopng_general.get("interface", []):
             _append(errors, interface in interfaces, f"ntopng.general.interface: unknown interface {interface}")
@@ -1536,7 +1536,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         and (ntopng_geoip.strip() == "" or re.match(r"^https?://[^\s]+$", ntopng_geoip.strip()) is not None),
         "ntopng.geoip: expected an empty string or an http(s) URL",
     )
-    if isinstance(ntopng_general, Mapping) and ntopng_general.get("enabled", False):
+    if isinstance(ntopng_general, Mapping) and ntopng_general.get("enable", False):
         _append(errors, _is_bool(ntopng.get("offline", False)), "ntopng.offline: must be a boolean")
         retention = ntopng.get("retention_days")
         _append(
@@ -1547,7 +1547,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         alerts = ntopng.get("alerts", {})
         _append(errors, isinstance(alerts, Mapping), "ntopng.alerts: must be a mapping")
         if isinstance(alerts, Mapping):
-            _append(errors, _is_bool(alerts.get("enabled")), "ntopng.alerts.enabled: must be a boolean")
+            _append(errors, _is_bool(alerts.get("enable")), "ntopng.alerts.enable: must be a boolean")
             _append(
                 errors,
                 alerts.get("min_severity", "warning") in NTOPng_SEVERITIES,
@@ -1659,8 +1659,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         )
 
     # --- node_exporter ------------------------------------------------------
-    _append(errors, node_exporter.keys() - {"enabled", "listenaddress", "listenport", "cpu", "exec", "filesystem", "loadavg", "meminfo", "netdev", "time", "devstat", "interrupts", "ntp", "zfs"} == set(), "node_exporter: unknown keys")
-    _append(errors, _is_bool(node_exporter.get("enabled", False)), "node_exporter.enabled: must be a boolean")
+    _append(errors, node_exporter.keys() - {"enable", "listenaddress", "listenport", "cpu", "exec", "filesystem", "loadavg", "meminfo", "netdev", "time", "devstat", "interrupts", "ntp", "zfs"} == set(), "node_exporter: unknown keys")
+    _append(errors, _is_bool(node_exporter.get("enable", False)), "node_exporter.enable: must be a boolean")
     port = node_exporter.get("listenport")
     _append(errors, isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535, "node_exporter.listenport: must be 1..65535")
     _append(errors, _ip(node_exporter.get("listenaddress")) is not None, "node_exporter.listenaddress: expected an IP address")
@@ -1674,8 +1674,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         general_monit = monit.get("general", {})
         _append(errors, isinstance(general_monit, Mapping), "monit.general: must be a mapping")
         if isinstance(general_monit, Mapping):
-            _append(errors, general_monit.keys() - {"enabled", "interval", "startdelay"} == set(), "monit.general: unknown keys")
-            _append(errors, _is_bool(general_monit.get("enabled", False)), "monit.general.enabled: must be a boolean")
+            _append(errors, general_monit.keys() - {"enable", "interval", "startdelay"} == set(), "monit.general: unknown keys")
+            _append(errors, _is_bool(general_monit.get("enable", False)), "monit.general.enable: must be a boolean")
             interval = general_monit.get("interval")
             _append(errors, isinstance(interval, int) and not isinstance(interval, bool) and 1 <= interval <= 3600, "monit.general.interval: must be 1..3600")
             startdelay = general_monit.get("startdelay")
@@ -1700,7 +1700,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         ntfy = monit.get("ntfy", {})
         _append(errors, isinstance(ntfy, Mapping), "monit.ntfy: must be a mapping")
         if isinstance(ntfy, Mapping):
-            _append(errors, _is_bool(ntfy.get("enabled", False)), "monit.ntfy.enabled: must be a boolean")
+            _append(errors, _is_bool(ntfy.get("enable", False)), "monit.ntfy.enable: must be a boolean")
             url = ntfy.get("url", "")
             _append(errors, isinstance(url, str) and re.match(r"^https?://[^\s/]+", url) is not None, "monit.ntfy.url: expected an http(s) base URL")
             topic = ntfy.get("topic", "")
@@ -1714,8 +1714,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     general_syslog = syslog.get("general", {})
     _append(errors, isinstance(general_syslog, Mapping), "syslog.general: must be a mapping")
     if isinstance(general_syslog, Mapping):
-        _append(errors, general_syslog.keys() - {"enabled", "loglocal", "maxpreserve", "maxfilesize"} == set(), "syslog.general: unknown keys")
-        _append(errors, _is_bool(general_syslog.get("enabled", False)), "syslog.general.enabled: must be a boolean")
+        _append(errors, general_syslog.keys() - {"enable", "loglocal", "maxpreserve", "maxfilesize"} == set(), "syslog.general: unknown keys")
+        _append(errors, _is_bool(general_syslog.get("enable", False)), "syslog.general.enable: must be a boolean")
         _append(errors, _is_bool(general_syslog.get("loglocal", True)), "syslog.general.loglocal: must be a boolean")
         maxpreserve = general_syslog.get("maxpreserve")
         _append(errors, isinstance(maxpreserve, int) and not isinstance(maxpreserve, bool) and maxpreserve >= 1, "syslog.general.maxpreserve: must be a positive integer")
@@ -1730,8 +1730,8 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 if not isinstance(destination, Mapping):
                     errors.append(f"syslog.destinations.destination[{index}]: must be a mapping")
                     continue
-                _append(errors, destination.keys() - {"enabled", "transport", "program", "level", "facility", "hostname", "certificate", "port", "rfc5424", "description"} == set(), f"syslog.destinations.destination[{index}]: unknown keys")
-                _append(errors, _is_bool(destination.get("enabled", True)), f"syslog.destinations.destination[{index}].enabled: must be a boolean")
+                _append(errors, destination.keys() - {"enable", "transport", "program", "level", "facility", "hostname", "certificate", "port", "rfc5424", "description"} == set(), f"syslog.destinations.destination[{index}]: unknown keys")
+                _append(errors, _is_bool(destination.get("enable", True)), f"syslog.destinations.destination[{index}].enable: must be a boolean")
                 _append(errors, destination.get("transport") in SYSLOG_TRANSPORTS, f"syslog.destinations.destination[{index}].transport: one of {sorted(SYSLOG_TRANSPORTS)}")
                 port = destination.get("port")
                 _append(errors, isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535, f"syslog.destinations.destination[{index}].port: must be 1..65535")

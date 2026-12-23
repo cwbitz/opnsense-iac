@@ -1,8 +1,8 @@
 ---
 - name: Converge the enabled ntopng stack
   ansible.builtin.import_tasks: apply.yml
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Converge the disabled ntopng stack off
   ansible.builtin.import_tasks: cleanup.yml
-  when: not ntopng_enabled | bool
+  when: not ntopng_enable | bool

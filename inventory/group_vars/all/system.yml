@@ -16,7 +16,7 @@ system_defaults:
     - 127.0.0.1
   prefer_ipv4: false
   ssh:
-    enabled: true
+    enable: true
     port: 22
     permitrootlogin: false
     passwordauth: false
@@ -96,15 +96,15 @@ system_dashboard_widgets: >-
   {%- set ns = namespace(items=[]) -%}
   {%- for widget in system_webgui_dashboard.widgets | default([], true) -%}
   {%-   set wid = widget.id | default(widget.type | default('')) -%}
-  {%-   if (wid != 'vnstat' or (flow_vnstat_widget_enabled | default(false) | bool))
-          and (wid != 'etpro_telemetry' or (suricata_etpro_telemetry_enabled | default(false) | bool)) -%}
+  {%-   if (wid != 'vnstat' or (flow_vnstat_widget_enable | default(false) | bool))
+          and (wid != 'etpro_telemetry' or (suricata_etpro_telemetry_enable | default(false) | bool)) -%}
   {%-     set ns.items = ns.items + [widget] -%}
   {%-   endif -%}
   {%- endfor -%}
   {{ ns.items }}
 system_dashboard_extra_widgets: >-
   {{ [{'id': 'vnstat', 'x': 0, 'y': 2, 'w': 4}]
-     if (flow_vnstat_widget_enabled | default(false) | bool) else [] }}
+     if (flow_vnstat_widget_enable | default(false) | bool) else [] }}
 system_pkg: "{{ system_cfg.pkg }}"
 system_firmware: "{{ system_cfg.firmware }}"
 

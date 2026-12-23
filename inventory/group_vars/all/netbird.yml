@@ -35,7 +35,7 @@ netbird_defaults:
   dns_domain: netbird.selfhosted
 
 netbird_cfg: "{{ netbird_defaults | combine(netbird | default({}, true), recursive=True) }}"
-netbird_enabled: "{{ netbird_cfg.settings.general.enable | bool }}"
+netbird_enable: "{{ netbird_cfg.settings.general.enable | bool }}"
 netbird_management_url: "{{ netbird_cfg.authentication.managementUrl }}"
 netbird_setup_key: "{{ vault_netbird_setup_key | default('', true) }}"
 netbird_overlay_network: "{{ netbird_cfg.overlay_network | default('', true) | string | trim }}"

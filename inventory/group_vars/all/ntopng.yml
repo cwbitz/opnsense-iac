@@ -6,7 +6,7 @@
 
 ntopng_defaults:
   general:
-    enabled: false
+    enable: false
     interface:
       - lan
     httpport: 3000
@@ -16,7 +16,7 @@ ntopng_defaults:
   offline: false
   geoip: ""
   alerts:
-    enabled: false
+    enable: false
     min_severity: warning
     ntfy:
       url: ""
@@ -25,7 +25,7 @@ ntopng_defaults:
   retention_days: 30
 
 ntopng_cfg: "{{ ntopng_defaults | combine(ntopng | default({}, true), recursive=True) }}"
-ntopng_enabled: "{{ ntopng_cfg.general.enabled | bool }}"
+ntopng_enable: "{{ ntopng_cfg.general.enable | bool }}"
 ntopng_geoip_url: "{{ ntopng_cfg.geoip | default('', true) | string | trim }}"
 ntopng_geoip_uses_maxmind: "{{ 'download.maxmind.com' in ntopng_geoip_url }}"
 ntopng_retention_days: "{{ ntopng_cfg.retention_days | int }}"
@@ -34,11 +34,11 @@ ntopng_interfaces: "{{ ntopng_cfg.general.interface }}"
 ntopng_interface_ids: >-
   {{ ntopng_interfaces | map('extract', network_interfaces) | map(attribute='interface_id') | list }}
 ntopng_listen_port: "{{ ntopng_cfg.general.httpport | int }}"
-ntopng_https_enabled: "{{ (ntopng_cfg.general.httpsport | string | length) > 0 }}"
-ntopng_https_port: "{{ (ntopng_cfg.general.httpsport | int) if ntopng_https_enabled | bool else 0 }}"
+ntopng_https_enable: "{{ (ntopng_cfg.general.httpsport | string | length) > 0 }}"
+ntopng_https_port: "{{ (ntopng_cfg.general.httpsport | int) if ntopng_https_enable | bool else 0 }}"
 ntopng_cert: "{{ ntopng_cfg.general.cert | default('') }}"
-ntopng_scheme: "{{ 'https' if ntopng_https_enabled | bool else 'http' }}"
-ntopng_web_port: "{{ ntopng_https_port if ntopng_https_enabled | bool else ntopng_listen_port }}"
+ntopng_scheme: "{{ 'https' if ntopng_https_enable | bool else 'http' }}"
+ntopng_web_port: "{{ ntopng_https_port if ntopng_https_enable | bool else ntopng_listen_port }}"
 ntopng_desired_payload: >-
   {{ {
     'enabled': '1',
@@ -47,11 +47,11 @@ ntopng_desired_payload: >-
     'dnsmode': ntopng_cfg.general.dnsmode | string
   } | combine(
     {'httpsport': ntopng_https_port | string, 'cert': ntopng_cert_resolved | default(ntopng_cert)}
-    if ntopng_https_enabled | bool else {'httpsport': '', 'cert': ''}
+    if ntopng_https_enable | bool else {'httpsport': '', 'cert': ''}
   ) }}
 
 ntopng_alerts_cfg: "{{ ntopng_cfg.alerts }}"
-ntopng_alerts_enabled: "{{ ntopng_alerts_cfg.enabled | bool }}"
+ntopng_alerts_enable: "{{ ntopng_alerts_cfg.enable | bool }}"
 ntopng_alert_severity_ids:
   debug: 1
   info: 2

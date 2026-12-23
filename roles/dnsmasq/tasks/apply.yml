@@ -206,8 +206,8 @@
 
 - name: Check the captive portal API DHCP option condition
   ansible.builtin.set_fact:
-    dnsmasq_portal_option_enabled: >-
-      {{ (captiveportal_enabled | default(false) | bool)
+    dnsmasq_portal_option_enable: >-
+      {{ (captiveportal_enable | default(false) | bool)
          and (captiveportal_captive_api_url | default('') | length > 0) }}
 
 - name: Assert Dnsmasq has a range for the captive portal interface
@@ -218,7 +218,7 @@
       dnsmasq.dhcp_ranges has no range for captive portal interface
       '{{ captiveportal_interface_id }}'.
     quiet: true
-  when: dnsmasq_portal_option_enabled | bool
+  when: dnsmasq_portal_option_enable | bool
 
 - name: Configure the captive portal API DHCP option
   oxlorg.opnsense.dnsmasq_option:
@@ -229,7 +229,7 @@
     value: "{{ captiveportal_captive_api_url }}"
     force: false
     reload: false
-  when: dnsmasq_portal_option_enabled | bool
+  when: dnsmasq_portal_option_enable | bool
   register: dnsmasq_portal_option_result
 
 - name: Apply the Dnsmasq changes once
