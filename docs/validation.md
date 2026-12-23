@@ -52,7 +52,10 @@ make test
     verifies that selected rule files repeating a `GID:SID` fail the role gate;
   - the addressing helpers (`to_network`, `reverse_zone`, `ip_address`,
     `ipv6_pool`, `find_device_by_mac`, `interface_plan_errors`) behave.
-- The test is stdlib-only (`unittest`); it needs `ansible-playbook` on the
+- `tests/test_portal_template.py` covers the captive portal template's landing
+  fallbacks, and `tests/test_vault_scripts.py` covers the vault credential-
+  presence helper.
+- The tests are stdlib-only (`unittest`); they need `ansible-playbook` on the
   path, which `make install` provides.
 
 ## Live preflight
