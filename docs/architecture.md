@@ -69,9 +69,9 @@ BooleanFields as `0`/`1` (and `../openwrt-iac` serializes UCI options as
    is normalized first.
 4. **Preflight and converge** — read-only firmware/interface/service checks
    against the API, then one role per subsystem, tagged for staged cutover:
-   `system` → `network` → `dnsmasq` → `unbound` → `mdns_repeater` → `netbird` →
-   `suricata` → `firewall` → `shaper` → `acme` → `captiveportal` → `flow` →
-   `node_exporter` → `syslog` → `ntopng` → `monit`.
+   `system` → `os` → `network` → `dnsmasq` → `unbound` → `mdns_repeater` →
+   `netbird` → `suricata` → `firewall` → `shaper` → `acme` → `captiveportal` →
+   `flow` → `node_exporter` → `syslog` → `ntopng` → `monit`.
 
 Each role owns one subsystem and uses the `reload` module once after its
 changes. A second run must be `changed=0`; the only exception is the documented

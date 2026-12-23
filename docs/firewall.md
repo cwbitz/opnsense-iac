@@ -1,7 +1,8 @@
 # Firewall and NAT
 
-`firewall` translates the OpenWrt `firewall.custom_rules` and
-`firewall.custom_redirects` sets one-to-one.
+`firewall` translates the OpenWrt `firewall.rule` and `firewall.redirect`
+sets one-to-one (internally the derived lists are `firewall_custom_rules` and
+`firewall_custom_redirects`).
 
 ## Model
 

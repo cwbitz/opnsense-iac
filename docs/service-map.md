@@ -1,7 +1,7 @@
 # OpenWrt to OPNsense service map
 
-Every OpenWrt slice in `../openwrt-iac` except external_proxy has a documented
-OPNsense equivalent or an explicit "not reproducible" note. "Stable" means the
+Every OpenWrt slice in `../openwrt-iac` has a documented OPNsense equivalent
+or an explicit "not reproducible" note. "Stable" means the
 pinned collection module covers it; "console" means the API does not and the
 step is part of the one-time bootstrap; "raw" means the documented API
 endpoint is called through `oxlorg.opnsense.raw`.
@@ -21,6 +21,7 @@ endpoint is called through `oxlorg.opnsense.raw`.
 | `firewall` — redirects | `raw firewall/d_nat` | raw | `nat_destination` is not in the pinned release |
 | `firewall` — outbound NAT | `raw firewall/source_nat` mode + `nat_source` | stable/raw | Role sets Hybrid mode through the API, then one rule per VLAN |
 | `adguardhome` | Unbound DNSBL + host overrides | stable | Official replacement; no per-query AdGuard UI |
+| `mdns_repeater` | `os-mdns-repeater` | stable | Repeats mDNS between selected VLANs; interfaces/blocklist/enablecarp mapped to the plugin API |
 | `opennds` | Built-in Captive Portal | raw | Splash/voucher; no FAS/themespec/BinAuth |
 | `acme` | `os-acme-client` (DNS-01) | stable | ACME plugin + vault credentials; certificate catalogue with explicit portal binding |
 | `snort3` | Suricata IDS/IPS | stable | Divert inline IPS through firewall `divert-to` rules (Netmap avoided on the `igc` trunk); Snort VRT 2.9 rules via compatibility parser; no Snort 3/SO rules |

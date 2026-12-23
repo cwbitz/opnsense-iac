@@ -67,8 +67,8 @@ install is:
 - [ ] OPNsense GUI passwords are integrated authentication (`config.xml`);
       they are not the FreeBSD password used by PAM/`sshd`. SSH password
       login for local users is therefore unavailable even when the GUI
-      password is correct. Sudo is granted NOPASSWD by the `os` role to `iac`
-      and the operator account. To reach a root shell for break-glass, SSH as
+      password is correct. The `os` role grants NOPASSWD sudo to `iac`; the
+      operator account gets passworded sudo. To reach a root shell for break-glass, SSH as
       `iac` (or the operator) and run `su -` with the console root password;
       do not re-enable root SSH.
 - [ ] `make interfaces HOST=<host>` shows the NIC devices/MACs and the assigned

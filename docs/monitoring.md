@@ -192,7 +192,8 @@ enabled slices so disabled services are not watched:
   `configd`, `syslog_ng`, `webgui`, and the WAN link;
 - when enabled: `unbound` (DNS), `dnsmasq` (DHCP), `suricata` (IDS),
   `radvd` (IPv6 RA), `captiveportal` (guest portal), `ntopng` + `redis`,
-  `node_exporter` (metrics), and `vnstat` (WAN accounting).
+  `node_exporter` (metrics), `vnstat` (WAN accounting), and `gateway_alert`
+  (xproxy gateway-group health when `network.xproxy.enabled` is true).
 
 Process checks use the live PID files. A missing process triggers an alert and
 a bounded restart (`ServiceDown` then `unbound`/`dnsmasq`/etc. start command);
