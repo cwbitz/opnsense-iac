@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/cwbitz/opnsense-iac/compare/v0.2.0...v0.2.1) (2026-12-23)
+
+
+### Miscellaneous Chores
+
+* **ci:** publish documentation sync as 0.2.1 ([7eb7546](https://github.com/cwbitz/opnsense-iac/commit/7eb7546d188da0840a2ac433278579c903d841f5))
+
 ## [0.2.0](https://github.com/cwbitz/opnsense-iac/compare/v0.1.0...v0.2.0) (2026-12-23)
 
 
