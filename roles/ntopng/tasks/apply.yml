@@ -552,7 +552,7 @@
   register: ntopng_redirect_patch
   changed_when: ntopng_redirect_patch.stdout | trim == 'changed'
   delegate_to: localhost
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Read the ntopng GeoIP database state
   ansible.builtin.command:
