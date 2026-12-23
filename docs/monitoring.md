@@ -7,7 +7,7 @@ through the plugin's MVC API (`node_exporter/general/get|set`), then the
 service template is regenerated and the endpoint is verified. The Prometheus
 scrape target is the management address on port 9100; the firewall allows
 `PROD-to-LAN-NodeExporter-Router` and the `lan`/`prod` scrape sources.
-The operator keys mirror the raw `OPNsense/NodeExporter` fields: `enabled`,
+The operator keys follow the raw `OPNsense/NodeExporter` fields with the project `enable` switch: `enable`,
 `listenaddress`, `listenport`, `cpu`, `exec`, `filesystem`, `loadavg`,
 `meminfo`, `netdev`, `time`, `devstat`, `interrupts`, `ntp` and `zfs`; the role
 writes them all, so a fresh install does not depend on a GUI click.

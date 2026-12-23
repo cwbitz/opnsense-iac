@@ -93,7 +93,7 @@ the static local data first, forwards the local `internal` domain and the
 reverse zones to Dnsmasq on `127.0.0.1:53053`, and keeps the proxy-side
 catch-all forwarder for public names.
 
-`unbound.hosts.host` serves every static host row using raw fields `enabled`,
+`unbound.hosts.host` serves every static host row using `enable`,
 `hostname`, `domain`, `rr` (`A`, `AAAA`, `MX`, `TXT`), `server`, `mxprio`,
 `mx`, `ttl`, `txtdata`, `addptr` and `description` (the OpenWrt dnsmasq
 `hosts` list: AP, PVE, workstation, storage, docker, proxy VM, dev VMs and the
