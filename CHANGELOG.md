@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/cwbitz/opnsense-iac/compare/v0.3.0...v0.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **enable:** read renamed enable fields in acme and captiveportal ([#10](https://github.com/cwbitz/opnsense-iac/issues/10)) ([d5f6c13](https://github.com/cwbitz/opnsense-iac/commit/d5f6c13cd4625e8679c20026115fabdf97521f50))
+* **ntopng:** make check-mode probes and assertions accurate ([#11](https://github.com/cwbitz/opnsense-iac/issues/11)) ([75eff08](https://github.com/cwbitz/opnsense-iac/commit/75eff087ff91526515f5f567dcccbc7a7329bd1c))
+
 ## [0.3.0](https://github.com/cwbitz/opnsense-iac/compare/v0.2.1...v0.3.0) (2026-12-23)
 
 
