@@ -632,11 +632,12 @@ no GeoIP URL setting; the installed `ntopng` package includes
 `/usr/local/bin/ntopng-geoip2update.sh`, which reads `LicenseKey` from
 `/usr/local/etc/GeoIP.conf` and only fetches the official MaxMind City/ASN
 archives, so the role keeps its own downloader for configurable `ntopng.geoip`
-URLs. The role also patches ntopng's external-link confirmation modal
-so its `Redirect` button navigates instead of being swallowed by Bootstrap's
-`data-bs-dismiss`
-handler, and fills the About page's unresolved `%{maxmind_url}` placeholder so
-the MaxMind link opens `https://www.maxmind.com` instead of an internal 404.
+URLs. The role also patches ntopng's external-link handler so
+`a.ntopng-external-link` links open directly in a new tab with
+`noopener noreferrer` instead of showing the confirmation dialog, restarts
+ntopng when the patch changes so the static-asset cache epoch changes, and
+fills the About page's unresolved `%{maxmind_url}` placeholder so the MaxMind
+link opens `https://www.maxmind.com` instead of an internal 404.
 `unbound.hosts.host` contains the local `ntopng.<domain>` A record (for example
 `ntopng.example.com -> 192.0.2.1`) so the GUI is reachable as
 `https://ntopng.<domain>:<ntopng.general.httpsport>` with the shared wildcard
