@@ -55,7 +55,7 @@
   loop: "{{ syslog_destinations }}"
   loop_control:
     label: "{{ item.description }}"
-  when: item.enabled | default(true) | bool
+  when: item.enable | default(true) | bool
   register: syslog_destination_results
 
 - name: Remove disabled syslog destinations
@@ -73,7 +73,7 @@
   loop: "{{ syslog_destinations }}"
   loop_control:
     label: "{{ item.description }}"
-  when: not (item.enabled | default(true) | bool)
+  when: not (item.enable | default(true) | bool)
   register: syslog_destination_removed
 
 - name: Apply the syslog destination changes once

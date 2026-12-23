@@ -1,6 +1,6 @@
 ---
 node_exporter_defaults:
-  enabled: true
+  enable: true
   listenaddress: 0.0.0.0
   listenport: 9100
   cpu: true
@@ -16,12 +16,12 @@ node_exporter_defaults:
   zfs: true
 
 node_exporter_cfg: "{{ node_exporter_defaults | combine(node_exporter | default({}, true), recursive=True) }}"
-node_exporter_enabled: "{{ node_exporter_cfg.enabled | bool }}"
+node_exporter_enable: "{{ node_exporter_cfg.enable | bool }}"
 node_exporter_port: "{{ node_exporter_cfg.listenport | int }}"
 node_exporter_package: os-node_exporter
 node_exporter_desired: >-
   {{ {
-    'enabled': '1' if node_exporter_cfg.enabled | bool else '0',
+    'enabled': '1' if node_exporter_cfg.enable | bool else '0',
     'listenaddress': node_exporter_cfg.listenaddress,
     'listenport': node_exporter_port | string,
     'cpu': '1' if node_exporter_cfg.cpu | bool else '0',

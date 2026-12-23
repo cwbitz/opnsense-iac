@@ -29,7 +29,7 @@ dnsmasq_defaults:
   hosts: []
 
 dnsmasq_cfg: "{{ dnsmasq_defaults | combine(dnsmasq | default({}, true), recursive=True) }}"
-dnsmasq_enabled: "{{ dnsmasq_cfg.enable | bool }}"
+dnsmasq_enable: "{{ dnsmasq_cfg.enable | bool }}"
 dnsmasq_port: "{{ dnsmasq_cfg.port | int }}"
 dnsmasq_dhcp_domain: "{{ dnsmasq_cfg.dhcp.domain }}"
 dnsmasq_ranges: "{{ dnsmasq_cfg.dhcp_ranges }}"

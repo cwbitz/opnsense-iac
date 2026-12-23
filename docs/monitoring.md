@@ -7,7 +7,7 @@ through the plugin's MVC API (`node_exporter/general/get|set`), then the
 service template is regenerated and the endpoint is verified. The Prometheus
 scrape target is the management address on port 9100; the firewall allows
 `PROD-to-LAN-NodeExporter-Router` and the `lan`/`prod` scrape sources.
-The operator keys mirror the raw `OPNsense/NodeExporter` fields: `enabled`,
+The operator keys follow the raw `OPNsense/NodeExporter` fields with the project `enable` switch: `enable`,
 `listenaddress`, `listenport`, `cpu`, `exec`, `filesystem`, `loadavg`,
 `meminfo`, `netdev`, `time`, `devstat`, `interrupts`, `ntp` and `zfs`; the role
 writes them all, so a fresh install does not depend on a GUI click.
@@ -101,7 +101,7 @@ layout knob is left unmanaged (`dashboard.widgets: []`).
 
 Optional. When enabled, install `os-ntopng` + `os-redis`, start Redis, then
 write the plugin's MVC API (`ntopng/general/get|set`) with the raw
-`ntopng.general` fields: `enabled`, `interface`, `httpport`, `httpsport`,
+`ntopng.general` fields: `enable`, `interface`, `httpport`, `httpsport`,
 `cert` and `dnsmode` (interfaces mapped to IDs such as `lan,opt3` for
 `lan`/`prod`). The service template is regenerated and the UI is verified
 over HTTP. The UI is restricted to the management VLAN with the
@@ -193,7 +193,7 @@ enabled slices so disabled services are not watched:
 - when enabled: `unbound` (DNS), `dnsmasq` (DHCP), `suricata` (IDS),
   `radvd` (IPv6 RA), `captiveportal` (guest portal), `ntopng` + `redis`,
   `node_exporter` (metrics), `vnstat` (WAN accounting), and `gateway_alert`
-  (xproxy gateway-group health when `network.xproxy.enabled` is true).
+  (xproxy gateway-group health when `network.xproxy.enable` is true).
 
 Process checks use the live PID files. A missing process triggers an alert and
 a bounded restart (`ServiceDown` then `unbound`/`dnsmasq`/etc. start command);

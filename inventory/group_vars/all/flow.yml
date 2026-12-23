@@ -4,9 +4,9 @@
 # OPNsense/vnstat/general.
 
 flow_defaults:
-  enabled: true
+  enable: true
   netflow:
-    enabled: true
+    enable: true
     capture:
       interfaces:
         - lan
@@ -18,14 +18,14 @@ flow_defaults:
     activeTimeout: 60
     inactiveTimeout: 15
   vnstat:
-    enabled: true
+    enable: true
     interface:
       - wan
     month_rotate: 1
     widget: true
 
 flow_cfg: "{{ flow_defaults | combine(flow | default({}, true), recursive=True) }}"
-flow_enabled: "{{ flow_cfg.enabled | bool }}"
+flow_enable: "{{ flow_cfg.enable | bool }}"
 flow_netflow: "{{ flow_cfg.netflow }}"
 flow_vnstat: "{{ flow_cfg.vnstat }}"
 flow_vnstat_package: os-vnstat
@@ -42,11 +42,11 @@ flow_vnstat_interface_ids: >-
   {{ ns.items | sort | join(',') }}
 flow_vnstat_desired: >-
   {{ {
-    'enabled': '1' if flow_vnstat.enabled | bool else '0',
+    'enabled': '1' if flow_vnstat.enable | bool else '0',
     'interface': flow_vnstat_interface_ids,
     'month_rotate': flow_vnstat.month_rotate | int | string
   } }}
-flow_vnstat_widget_enabled: "{{ flow_enabled | bool and flow_vnstat.enabled | bool and flow_vnstat.widget | bool }}"
+flow_vnstat_widget_enable: "{{ flow_enable | bool and flow_vnstat.enable | bool and flow_vnstat.widget | bool }}"
 flow_netflow_targets: "{{ flow_netflow.capture.targets | join(',') }}"
 flow_netflow_targets_expected: >-
   {{ (flow_netflow.capture.targets + (['127.0.0.1:2056'] if flow_netflow.collect.enable | bool else [])) | unique | join(',') }}

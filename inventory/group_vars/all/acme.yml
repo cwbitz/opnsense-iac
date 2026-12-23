@@ -1,18 +1,18 @@
 ---
 acme_defaults:
   settings:
-    enabled: false
+    enable: false
     autoRenewal: true
     logLevel: normal
   accounts:
     account:
-      - enabled: true
+      - enable: true
         name: opnsense-iac
         email: ""
         ca: letsencrypt
   validations:
     validation:
-      - enabled: true
+      - enable: true
         name: acme-dns01
         method: dns01
         http_service: opnsense
@@ -23,7 +23,7 @@ acme_defaults:
     certificate: []
 
 acme_cfg: "{{ acme_defaults | combine(acme | default({}, true), recursive=True) }}"
-acme_enabled: "{{ acme_cfg.settings.enabled | bool }}"
+acme_enable: "{{ acme_cfg.settings.enable | bool }}"
 acme_account: "{{ (acme_cfg.accounts.account | default([]) | first) | default({}) }}"
 acme_validation: "{{ (acme_cfg.validations.validation | default([]) | first) | default({}) }}"
 acme_certificates: "{{ acme_cfg.certificates.certificate | default([]) }}"

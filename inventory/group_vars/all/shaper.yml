@@ -4,7 +4,7 @@
 # See docs/shaper.md for the exact behavioural differences.
 
 shaper_defaults:
-  enabled: true
+  enable: true
   pipes:
     pipe: []
   queues:
@@ -13,6 +13,6 @@ shaper_defaults:
     rule: []
 
 shaper_cfg: "{{ shaper_defaults | combine(shaper | default({}, true), recursive=True) }}"
-shaper_enabled: "{{ shaper_cfg.enabled | bool }}"
+shaper_enable: "{{ shaper_cfg.enable | bool }}"
 shaper_pipes: "{{ shaper_cfg.pipes.pipe }}"
 shaper_rules: "{{ shaper_cfg.rules.rule }}"

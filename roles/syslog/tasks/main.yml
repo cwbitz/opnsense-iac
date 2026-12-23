@@ -1,8 +1,8 @@
 ---
 - name: Converge the enabled syslog slice
   ansible.builtin.import_tasks: apply.yml
-  when: syslog_enabled | bool
+  when: syslog_enable | bool
 
 - name: Converge the disabled syslog slice off
   ansible.builtin.import_tasks: cleanup.yml
-  when: not syslog_enabled | bool
+  when: not syslog_enable | bool

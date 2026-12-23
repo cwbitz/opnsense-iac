@@ -265,7 +265,7 @@ keeps its own path because the proxy only carries TCP and UDP (the same split as
 the fw4 mark rule). `XPROXY-Bypass-Transit` is a pass rule on the transit
 interface with no gateway, so xproxy's egress is never sent back to xproxy.
 
-`network.xproxy.enabled: false` removes the gateway and both rules and restores
+`network.xproxy.enable: false` removes the gateway and both rules and restores
 the direct path. The proxy host is managed separately; do not add proxy software here.
 Disabling the `firewall` slice removes the declared rules, NAT, port forwards,
 aliases and generated xproxy rules (the firewall package stays installed).

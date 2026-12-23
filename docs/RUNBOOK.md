@@ -215,7 +215,7 @@ addresses.
       not appear), lets iOS re-query the RFC 8908 API (`captive:false`) and
       dismisses the “not connected to Internet” sheet without reconnecting
       Wi-Fi.
-- [ ] With `acme.settings.enabled`: `Services → ACME Client → Certificates` shows the
+- [ ] With `acme.settings.enable`: `Services → ACME Client → Certificates` shows the
       issued certificates and `Services → ACME Client → Logs` shows no renewal
       error; the portal zone uses the certificate selected by
       `captiveportal.zones.zone[].certificate` and a matching hostname.
@@ -346,7 +346,7 @@ notifies ntfy. Ansible only configures those layers; no deploy is needed when
 the proxy goes down. Failover is fail-open to the direct WAN path while the
 proxy is unavailable. To take the proxy out of the path permanently:
 
-1. set `network.xproxy.enabled: false`;
+1. set `network.xproxy.enable: false`;
 2. run `make deploy TAGS=network,firewall` (the firewall pass drops the rules
    that reference the failover groups; a following run removes the groups and
    transit gateways);

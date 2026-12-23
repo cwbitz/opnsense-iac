@@ -8,7 +8,7 @@
       ntopng alert delivery needs vault_ntopng_admin_password and
       vault_ntfy_admin_password.
     quiet: true
-  when: ntopng_alerts_enabled | bool
+  when: ntopng_alerts_enable | bool
   no_log: true
 
 - name: Read the ntopng notification endpoints
@@ -45,7 +45,7 @@
     force_basic_auth: true
     status_code: 200
   when:
-    - not ntopng_alerts_enabled | bool
+    - not ntopng_alerts_enable | bool
     - ntopng_ntfy_endpoint | length > 0
   no_log: true
 
@@ -68,7 +68,7 @@
     status_code: 200
   register: ntopng_ntfy_created
   when:
-    - ntopng_alerts_enabled | bool
+    - ntopng_alerts_enable | bool
     - ntopng_ntfy_endpoint | length == 0
   no_log: true
 
@@ -90,7 +90,7 @@
     force_basic_auth: true
     status_code: 200
   when:
-    - ntopng_alerts_enabled | bool
+    - ntopng_alerts_enable | bool
     - ntopng_ntfy_endpoint | length > 0
     - ntopng_ntfy_endpoint.endpoint_conf.webhook_url | default('') != ntopng_ntfy_url
       or ntopng_ntfy_endpoint.endpoint_conf.webhook_username | default('') != ntopng_alerts_cfg.ntfy.username
@@ -103,7 +103,7 @@
       {{ ntopng_ntfy_created.json.result.endpoint_id
          if ntopng_ntfy_created.changed | default(false)
          else ntopng_ntfy_endpoint.endpoint_id | default('') }}
-  when: ntopng_alerts_enabled | bool
+  when: ntopng_alerts_enable | bool
 
 - name: Read the ntopng notification recipients
   ansible.builtin.uri:
@@ -117,7 +117,7 @@
   register: ntopng_recipient_state
   changed_when: false
   no_log: true
-  when: ntopng_alerts_enabled | bool
+  when: ntopng_alerts_enable | bool
 
 - name: Select the ntfy recipient
   ansible.builtin.set_fact:
@@ -125,7 +125,7 @@
       {{ ntopng_recipient_state.json
          | selectattr('recipient_name', 'equalto', ntopng_ntfy_recipient_name)
          | list | first | default({}, true) }}
-  when: ntopng_alerts_enabled | bool
+  when: ntopng_alerts_enable | bool
 
 - name: Create the ntfy alert recipient
   ansible.builtin.uri:
@@ -151,7 +151,7 @@
     status_code: 200
   register: ntopng_ntfy_recipient_created
   when:
-    - ntopng_alerts_enabled | bool
+    - ntopng_alerts_enable | bool
     - ntopng_ntfy_recipient | length == 0
   no_log: true
 
@@ -178,7 +178,7 @@
     force_basic_auth: true
     status_code: 200
   when:
-    - ntopng_alerts_enabled | bool
+    - ntopng_alerts_enable | bool
     - ntopng_ntfy_recipient | length > 0
     - ntopng_ntfy_recipient.minimum_severity | default(-1) | int != ntopng_alert_min_severity | int
   no_log: true
@@ -197,6 +197,6 @@
     force_basic_auth: true
     status_code: 200
   when:
-    - ntopng_alerts_enabled | bool
+    - ntopng_alerts_enable | bool
     - ntopng_ntfy_recipient_created.changed | default(false)
   no_log: true

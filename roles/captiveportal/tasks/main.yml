@@ -29,15 +29,15 @@
 - name: Assert the captive portal certificate binding is coherent
   ansible.builtin.assert:
     that:
-      - acme_enabled | bool
+      - acme_enable | bool
       - captiveportal_zone.certificate in acme_certificates_by_name
-      - acme_certificates_by_name[captiveportal_zone.certificate].enabled | bool
+      - acme_certificates_by_name[captiveportal_zone.certificate].enable | bool
     fail_msg: >-
       captiveportal.zones.zone[].certificate must reference an enabled acme.certificates.certificate name
-      entry with acme.settings.enabled true.
+      entry with acme.settings.enable true.
     quiet: true
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - captiveportal_zone.certificate | default('') | length > 0
 
 - name: Resolve the selected ACME certificate for the captive portal
@@ -53,7 +53,7 @@
   changed_when: false
   delegate_to: localhost
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - captiveportal_zone.certificate | default('') | length > 0
     - not (ansible_check_mode | default(false))
 
@@ -71,7 +71,7 @@
       TAGS=acme` or fix servername/alt_names.
     quiet: true
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - captiveportal_zone.certificate | default('') | length > 0
     - not (ansible_check_mode | default(false))
 
@@ -82,21 +82,21 @@
       {{ captiveportal_zone.servername if captiveportal_zone.servername | length > 0
          else (captiveportal_acme_cert.stdout | from_json).domain }}
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - captiveportal_zone.certificate | default('') | length > 0
     - not (ansible_check_mode | default(false))
 
 - name: Build the voucher authentication server payload
   ansible.builtin.set_fact:
     captiveportal_voucher_authserver_payload:
-      enabled: "{{ captiveportal_voucher_enabled | bool }}"
+      enabled: "{{ captiveportal_voucher_enable | bool }}"
       name: "{{ captiveportal_voucher_server }}"
       refid: "{{ captiveportal_voucher.refid }}"
       type: "{{ captiveportal_voucher.type }}"
       simple_passwords: "{{ captiveportal_voucher.simplePasswords | bool }}"
       username_length: "{{ captiveportal_voucher.usernameLength | int }}"
       password_length: "{{ captiveportal_voucher.passwordLength | int }}"
-  when: captiveportal_enabled | bool
+  when: captiveportal_enable | bool
 
 - name: Ensure the voucher authentication server
   ansible.builtin.command:
@@ -109,7 +109,7 @@
   register: captiveportal_voucher_authserver_result
   changed_when: captiveportal_voucher_authserver_result.stdout | trim == 'changed'
   delegate_to: localhost
-  when: captiveportal_enabled | bool
+  when: captiveportal_enable | bool
 
 - name: Read the Hostwatch settings
   oxlorg.opnsense.raw:
@@ -119,7 +119,7 @@
     action: get
   register: captiveportal_hostwatch_current
   changed_when: false
-  when: captiveportal_enabled | bool
+  when: captiveportal_enable | bool
 
 - name: Configure Hostwatch for captive portal roaming
   oxlorg.opnsense.raw:
@@ -130,12 +130,12 @@
     data:
       hostdiscovery:
         general:
-          enabled: "{{ '1' if captiveportal_hostwatch.enabled | bool else '0' }}"
+          enabled: "{{ '1' if captiveportal_hostwatch.enable | bool else '0' }}"
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - >-
       (captiveportal_hostwatch_current.response.hostdiscovery.general.enabled | default('0') | string)
-      != ('1' if captiveportal_hostwatch.enabled | bool else '0')
+      != ('1' if captiveportal_hostwatch.enable | bool else '0')
   register: captiveportal_hostwatch_set
 
 - name: Read the Hostwatch service status
@@ -146,7 +146,7 @@
     action: get
   register: captiveportal_hostwatch_status
   changed_when: false
-  when: captiveportal_enabled | bool
+  when: captiveportal_enable | bool
 
 - name: Reconfigure Hostwatch when its settings changed
   oxlorg.opnsense.raw:
@@ -155,7 +155,7 @@
     command: reconfigure
     action: post
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - captiveportal_hostwatch_set.changed | default(false) or
       (captiveportal_hostwatch.enabled | bool and (captiveportal_hostwatch_status.response.status | default('')) != 'running')
   changed_when: false
@@ -168,7 +168,7 @@
     action: get
   register: captiveportal_hostwatch_status_after
   changed_when: false
-  when: captiveportal_enabled | bool
+  when: captiveportal_enable | bool
 
 - name: Start Hostwatch when it is still stopped
   oxlorg.opnsense.raw:
@@ -177,8 +177,8 @@
     command: start
     action: post
   when:
-    - captiveportal_enabled | bool
-    - captiveportal_hostwatch.enabled | bool
+    - captiveportal_enable | bool
+    - captiveportal_hostwatch.enable | bool
     - (captiveportal_hostwatch_status_after.response.status | default('')) != 'running'
   changed_when: false
 
@@ -190,8 +190,8 @@
       name: "{{ captiveportal_voucher_template_name }}"
       index_b64: "{{ lookup('ansible.builtin.file', role_path ~ '/files/voucher-index.html') | b64encode }}"
   when:
-    - captiveportal_enabled | bool
-    - captiveportal_voucher_enabled | bool
+    - captiveportal_enable | bool
+    - captiveportal_voucher_enable | bool
     - captiveportal_zone.template | default('') == captiveportal_voucher_template_name
 
 - name: Check the deployed voucher portal template
@@ -207,8 +207,8 @@
   changed_when: false
   delegate_to: localhost
   when:
-    - captiveportal_enabled | bool
-    - captiveportal_voucher_enabled | bool
+    - captiveportal_enable | bool
+    - captiveportal_voucher_enable | bool
     - captiveportal_zone.template | default('') == captiveportal_voucher_template_name
 
 - name: Ensure the voucher portal template
@@ -221,8 +221,8 @@
       name: "{{ captiveportal_voucher_template_name }}"
       content: "{{ captiveportal_voucher_template_content }}"
   when:
-    - captiveportal_enabled | bool
-    - captiveportal_voucher_enabled | bool
+    - captiveportal_enable | bool
+    - captiveportal_voucher_enable | bool
     - captiveportal_zone.template | default('') == captiveportal_voucher_template_name
     - captiveportal_voucher_template_state.stdout | trim != 'match'
   register: captiveportal_voucher_template_set
@@ -236,8 +236,8 @@
   register: captiveportal_auth_groups
   changed_when: false
   when:
-    - captiveportal_enabled | bool
-    - captiveportal_local_auth_enabled | bool
+    - captiveportal_enable | bool
+    - captiveportal_local_auth_enable | bool
     - captiveportal_local_auth_group | length > 0
 
 - name: Resolve the local authentication group id
@@ -247,8 +247,8 @@
           | selectattr('name', 'eq', captiveportal_local_auth_group)
           | map(attribute='gid') | first | default('')) }}
   when:
-    - captiveportal_enabled | bool
-    - captiveportal_local_auth_enabled | bool
+    - captiveportal_enable | bool
+    - captiveportal_local_auth_enable | bool
     - captiveportal_local_auth_group | length > 0
 
 - name: Assert the local authentication group exists
@@ -258,8 +258,8 @@
     fail_msg: "captiveportal.local_auth.enforce_group '{{ captiveportal_local_auth_group }}' does not exist in OPNsense; create the group before deploying."
     quiet: true
   when:
-    - captiveportal_enabled | bool
-    - captiveportal_local_auth_enabled | bool
+    - captiveportal_enable | bool
+    - captiveportal_local_auth_enable | bool
     - captiveportal_local_auth_group | length > 0
 
 - name: Read the captive portal templates
@@ -270,7 +270,7 @@
     action: get
   register: captiveportal_templates
   changed_when: false
-  when: captiveportal_enabled | bool and captiveportal_zone.template | default('') | length > 0
+  when: captiveportal_enable | bool and captiveportal_zone.template | default('') | length > 0
 
 - name: Resolve the selected captive portal template
   ansible.builtin.set_fact:
@@ -278,7 +278,7 @@
       {{ ((captiveportal_templates.response.rows | default([]))
           | selectattr('name', 'eq', captiveportal_zone.template)
           | map(attribute='uuid') | first | default('')) }}
-  when: captiveportal_enabled | bool and captiveportal_zone.template | default('') | length > 0
+  when: captiveportal_enable | bool and captiveportal_zone.template | default('') | length > 0
 
 - name: Assert the selected captive portal template exists
   ansible.builtin.assert:
@@ -286,7 +286,7 @@
       - captiveportal_zone_template_uuid | length > 0
     fail_msg: "captiveportal.zones.zone[].template '{{ captiveportal_zone.template }}' is not installed."
     quiet: true
-  when: captiveportal_enabled | bool and captiveportal_zone.template | default('') | length > 0
+  when: captiveportal_enable | bool and captiveportal_zone.template | default('') | length > 0
 
 - name: Read the captive portal zones
   oxlorg.opnsense.raw:
@@ -311,7 +311,7 @@
     command: "del_zone/{{ captiveportal_zone_existing.uuid }}"
     action: post
   when:
-    - not captiveportal_enabled | bool
+    - not captiveportal_enable | bool
     - captiveportal_zone_existing | length > 0
   changed_when: true
   register: captiveportal_zone_removed
@@ -335,7 +335,7 @@
   register: captiveportal_voucher_authserver_removed
   changed_when: captiveportal_voucher_authserver_removed.stdout | trim == 'changed'
   delegate_to: localhost
-  when: not captiveportal_enabled | bool
+  when: not captiveportal_enable | bool
 
 - name: Read the Hostwatch settings for disabled cleanup
   oxlorg.opnsense.raw:
@@ -345,7 +345,7 @@
     action: get
   register: captiveportal_hostwatch_cleanup_current
   changed_when: false
-  when: not captiveportal_enabled | bool
+  when: not captiveportal_enable | bool
 
 - name: Disable Hostwatch when the captive portal is disabled
   oxlorg.opnsense.raw:
@@ -358,7 +358,7 @@
         general:
           enabled: "0"
   when:
-    - not captiveportal_enabled | bool
+    - not captiveportal_enable | bool
     - (captiveportal_hostwatch_cleanup_current.response.hostdiscovery.general.enabled | default('0') | string) != '0'
   changed_when: true
   register: captiveportal_hostwatch_cleanup_set
@@ -372,7 +372,7 @@
   register: captiveportal_hostwatch_cleanup_status
   changed_when: false
   failed_when: false
-  when: not captiveportal_enabled | bool
+  when: not captiveportal_enable | bool
 
 - name: Stop Hostwatch when the captive portal is disabled
   oxlorg.opnsense.raw:
@@ -381,7 +381,7 @@
     command: reconfigure
     action: post
   when:
-    - not captiveportal_enabled | bool
+    - not captiveportal_enable | bool
     - >-
       (captiveportal_hostwatch_cleanup_set.changed | default(false)) or
       ((captiveportal_hostwatch_cleanup_status.response.status | default('')) == 'running')
@@ -413,7 +413,7 @@
          (captiveportal_zone_existing.interfaces | default('') | string) == (captiveportal_interface_id | string) and
          (captiveportal_zone_existing.idletimeout | default(0) | string) == (captiveportal_zone.idletimeout | string) and
          (captiveportal_zone_existing.hardtimeout | default(0) | string) == (captiveportal_zone.hardtimeout | string) and
-         (captiveportal_zone_existing.enabled | default('1') | string) == '1' and
+         (captiveportal_zone_existing.enable | default('1') | string) == '1' and
          ((captiveportal_zone_existing.authservers | default('') | string).split(',') | map('trim')
           | reject('equalto', '') | sort | join(',')) == captiveportal_authservers and
          (captiveportal_zone_existing.authEnforceGroup | default('') | string) == (captiveportal_local_auth_gid | default('') | string) and
@@ -436,7 +436,7 @@
     data:
       zone: "{{ captiveportal_zone_desired }}"
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - captiveportal_zone_existing | length == 0
   register: captiveportal_zone_add
 
@@ -449,7 +449,7 @@
     data:
       zone: "{{ captiveportal_zone_desired }}"
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - captiveportal_zone_existing | length > 0
     - not (captiveportal_zone_matches | bool)
   register: captiveportal_zone_set
@@ -466,7 +466,7 @@
   changed_when: captiveportal_http_fallback_template.stdout | trim == 'changed'
   delegate_to: localhost
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - captiveportal_zone_certificate | length > 0
     - not (ansible_check_mode | default(false))
 
@@ -476,7 +476,7 @@
   changed_when: false
   delegate_to: localhost
   when:
-    - captiveportal_enabled | bool
+    - captiveportal_enable | bool
     - (captiveportal_http_fallback_template.changed | default(false)) | bool
 
 - name: Overlay the voucher template onto the captive portal htdocs
@@ -488,8 +488,8 @@
   changed_when: captiveportal_voucher_template_set.changed | default(false) | bool
   delegate_to: localhost
   when:
-    - captiveportal_enabled | bool
-    - captiveportal_voucher_enabled | bool
+    - captiveportal_enable | bool
+    - captiveportal_voucher_enable | bool
     - captiveportal_zone.template | default('') == captiveportal_voucher_template_name
     - captiveportal_voucher_template_set.changed | default(false) | bool
 
@@ -510,7 +510,7 @@
   ansible.builtin.set_fact:
     captiveportal_local_auth_summary: >-
       {{ (('enabled (group ' ~ captiveportal_local_auth_group ~ ')') if captiveportal_local_auth_group
-          else 'enabled (unrestricted)') if captiveportal_local_auth_enabled else 'disabled' }}
+          else 'enabled (unrestricted)') if captiveportal_local_auth_enable else 'disabled' }}
 
 - name: Report the captive portal surface
   ansible.builtin.debug:
@@ -519,12 +519,12 @@
       - "hard timeout: {{ captiveportal_zone.hardtimeout }} min; idle timeout: {{ captiveportal_zone.idletimeout }} min"
       - "pre-auth addresses: {{ (captiveportal_walled_garden.addresses + captiveportal_zone.allowedAddresses) | unique | join(', ') }}"
       - "auth servers: {{ captiveportal_authservers | default('none') }}"
-      - "voucher server: {{ captiveportal_voucher_server ~ ' (enabled)' if captiveportal_voucher_enabled else 'disabled' }}"
+      - "voucher server: {{ captiveportal_voucher_server ~ ' (enabled)' if captiveportal_voucher_enable else 'disabled' }}"
       - "local auth: {{ captiveportal_local_auth_summary }}"
       - "voucher template: {{ captiveportal_zone.template | default('default') }}"
       - "acme certificate: {{ captiveportal_zone.certificate | default('') }}"
       - "hostname: {{ captiveportal_zone_servername | default('') }}"
       - "certificate: {{ captiveportal_zone_certificate | default('') }}"
       - "concurrent logins: {{ 'allowed' if captiveportal_zone.concurrentlogins | bool else 'single device' }}"
-      - "hostwatch: {{ 'enabled' if captiveportal_hostwatch.enabled | bool else 'disabled' }}"
+      - "hostwatch: {{ 'enabled' if captiveportal_hostwatch.enable | bool else 'disabled' }}"
       - "openNDS FAS, themespec and BinAuth are not available; see docs/service-map.md"

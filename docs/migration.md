@@ -108,5 +108,5 @@ console restore path is documented in [RUNBOOK.md](RUNBOOK.md).
 
 The proxy host is not migrated or modified here. Only the transit VLAN, gateway
 and policy rules are created. If the proxy is not ready, set
-`network.xproxy.enabled: false`; the selected VLANs use the direct WAN path and
+`network.xproxy.enable: false`; the selected VLANs use the direct WAN path and
 the rest of the router is unaffected.

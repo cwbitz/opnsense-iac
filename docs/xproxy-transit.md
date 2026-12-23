@@ -93,7 +93,7 @@ group moves to `WAN_PPPOE` without an Ansible run. The same applies to
 `monitor: false` the primary is treated as always up, so the group does not
 fail over; keep monitoring enabled for automatic failover.
 
-The IPv6 gateway and group are created only when `network.ipv6.enabled` is
+The IPv6 gateway and group are created only when `network.ipv6.enable` is
 true and `policy_routing.sources6` is non-empty. With `sources6` empty the
 source VLANs keep IPv4 only; `firewall` rejects their internet-bound IPv6 so
 an AAAA answer cannot leak around the policy path (see Step 4).
@@ -243,7 +243,7 @@ outside this repository.
 
 ## Step 7 — Rollback
 
-1. Set `network.xproxy.enabled: false` and re-run the `network` and `firewall`
+1. Set `network.xproxy.enable: false` and re-run the `network` and `firewall`
    slices, or disable `XPROXY-Policy-Route` in the GUI.
 2. Traffic falls back to the default gateway immediately. A second run removes
    the failover groups and transit gateways after the firewall has dropped the

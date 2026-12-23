@@ -1,8 +1,8 @@
 ---
 - name: Converge the enabled IDS slice
   ansible.builtin.import_tasks: apply.yml
-  when: suricata_enabled | bool
+  when: suricata_enable | bool
 
 - name: Converge the disabled IDS slice off
   ansible.builtin.import_tasks: cleanup.yml
-  when: not suricata_enabled | bool
+  when: not suricata_enable | bool

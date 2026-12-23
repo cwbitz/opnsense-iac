@@ -39,14 +39,14 @@ operator_knob_schema:
     (['geoip', 'hosts', 'port_aliases', 'rules', 'nat', 'policy_routing', 'checks'] | difference(firewall.keys() | list) | length == 0)
   shaper: >-
     shaper is mapping and
-    (['enabled', 'pipes', 'queues', 'rules'] | difference(shaper.keys() | list) | length == 0)
+    (['enable', 'pipes', 'queues', 'rules'] | difference(shaper.keys() | list) | length == 0)
   unbound: >-
     unbound is mapping and
     (['general', 'advanced', 'acls', 'dnsbl', 'hosts', 'dots', 'cron']
       | difference(unbound.keys() | list) | length == 0)
   mdns_repeater: >-
     mdns_repeater is mapping and
-    (['enabled', 'interfaces', 'blocklist'] | difference(mdns_repeater.keys() | list) | length == 0)
+    (['enable', 'interfaces', 'blocklist'] | difference(mdns_repeater.keys() | list) | length == 0)
   acme: >-
     acme is mapping and
     (['settings', 'accounts', 'validations', 'certificates']
@@ -59,13 +59,13 @@ operator_knob_schema:
     (['general', 'rulesets', 'disabled_sids', 'policies'] | difference(suricata.keys() | list) | length == 0)
   flow: >-
     flow is mapping and
-    (['enabled', 'netflow', 'vnstat'] | difference(flow.keys() | list) | length == 0)
+    (['enable', 'netflow', 'vnstat'] | difference(flow.keys() | list) | length == 0)
   ntopng: >-
     ntopng is mapping and
     (['general', 'geoip'] | difference(ntopng.keys() | list) | length == 0)
   node_exporter: >-
     node_exporter is mapping and
-    (['enabled'] | difference(node_exporter.keys() | list) | length == 0)
+    (['enable'] | difference(node_exporter.keys() | list) | length == 0)
   netbird: >-
     netbird is mapping and
     (['settings', 'authentication', 'overlay_network', 'dns_domain'] | difference(netbird.keys() | list) | length == 0)

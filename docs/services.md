@@ -79,7 +79,7 @@ The operator keys mirror the raw `OPNsense/unboundplus` XML tree:
 `unbound.general.*`, `unbound.advanced.logqueries`, `unbound.acls`,
 `unbound.dnsbl.blocklist`, `unbound.hosts.host` and `unbound.dots.dot`.
 
-`unbound.general` configures the resolver: `enabled`, `port`, `stats`,
+`unbound.general` configures the resolver: `enable`, `port`, `stats`,
 `active_interface`, `dnssec`, `dns64`, `regdhcp: false`,
 `regdhcpstatic: false`, `noreglladdr6: true`, `noregrecords: true`,
 `cacheflush: true`, `local_zone_type: transparent` and
@@ -93,7 +93,7 @@ the static local data first, forwards the local `internal` domain and the
 reverse zones to Dnsmasq on `127.0.0.1:53053`, and keeps the proxy-side
 catch-all forwarder for public names.
 
-`unbound.hosts.host` serves every static host row using raw fields `enabled`,
+`unbound.hosts.host` serves every static host row using `enable`,
 `hostname`, `domain`, `rr` (`A`, `AAAA`, `MX`, `TXT`), `server`, `mxprio`,
 `mx`, `ttl`, `txtdata`, `addptr` and `description` (the OpenWrt dnsmasq
 `hosts` list: AP, PVE, workstation, storage, docker, proxy VM, dev VMs and the
@@ -137,7 +137,7 @@ The AdGuard Home replacement is **Services → Unbound DNS → Blocklists**. The
 operator policy list mirrors the raw XML tree under
 `unbound.dnsbl.blocklist`:
 
-- each entry is `enabled`, `description`, `type` (predefined provider list
+- each entry is `enable`, `description`, `type` (predefined provider list
   `oisd0`/`oisd1`/`oisd2`, `hgz001`…`hgz022`, `ag`, `el`, `ep`, `nac`, `sb`,
   `yy`, or custom `lists` URLs), `allowlists`, `blocklists`, `wildcards`;
 - per-source-net policies use raw `source_nets` CIDRs (the `strict` policy
@@ -178,7 +178,7 @@ fw4 design forwarded the resolver to the DNS service on the proxy host (the
 xproxy transit peer, port 53535); the OPNsense equivalent is Unbound's
 catch-all forwarder entry in `unbound.dots.dot` with an empty `domain` and
 `port: 53535`, targeting that peer. An empty `server` derives the xproxy
-transit peer; the entry is effective only while `network.xproxy.enabled` is
+transit peer; the entry is effective only while `network.xproxy.enable` is
 true. The role keeps the local DHCP forwarders as extra `dots.dot` entries
 generated from the Dnsmasq plan.
 
@@ -230,14 +230,14 @@ plugin package stays installed.
 `acme` installs the official `os-acme-client` plugin (`acme.sh` backend),
 enables its automatic renewal cron job, and configures one DNS-01 account,
 validation and a catalogue of certificates. The operator keys mirror the raw
-`OPNsense/AcmeClient` XML tree: `acme.settings.{enabled,autoRenewal,logLevel}`,
+`OPNsense/AcmeClient` XML tree: `acme.settings.{enable,autoRenewal,logLevel}`,
 `acme.accounts.account[]`, `acme.validations.validation[]` and
 `acme.certificates.certificate[]`. Credentials live only in the vault:
 `vault_acme_dns_api_key`, optional `vault_acme_dns_api_secret`,
 `vault_acme_dns_api_email` and `vault_acme_dns_api_account_id`.
 
-Account keys are `enabled`, `name`, `email` and `ca` (`letsencrypt`,
-`letsencrypt_test`, `zerossl`, ...). Validation keys are `enabled`, `name`,
+Account keys are `enable`, `name`, `email` and `ca` (`letsencrypt`,
+`letsencrypt_test`, `zerossl`, ...). Validation keys are `enable`, `name`,
 `method: dns01`, `http_service`, `tlsalpn_service`, `dns_service` (for example
 `dns_cf`, `dns_ali`, `dns_dp`, `dns_dgon`, `dns_aws`) and `dns_sleep` (seconds
 to wait after setting the TXT record, `0` = public DNS polling).
@@ -246,7 +246,7 @@ Each `acme.certificates.certificate[]` entry uses the raw certificate fields:
 
 | Key | Meaning |
 | --- | --- |
-| `enabled` | whether the plugin manages/issues this certificate |
+| `enable` | whether the plugin manages/issues this certificate |
 | `name` | primary FQDN (the certificate `name`), required when enabled |
 | `altNames` | additional DNS SANs |
 | `account` | account `name` reference |
@@ -260,18 +260,18 @@ Example:
 ```yaml
 acme:
   settings:
-    enabled: true
+    enable: true
     autoRenewal: true
     logLevel: normal
   accounts:
     account:
-      - enabled: true
+      - enable: true
         name: opnsense-iac
         email: ""
         ca: letsencrypt
   validations:
     validation:
-      - enabled: true
+      - enable: true
         name: acme-dns01
         method: dns01
         http_service: opnsense
@@ -280,7 +280,7 @@ acme:
         dns_sleep: 0
   certificates:
     certificate:
-      - enabled: true
+      - enable: true
         name: portal.example.com
         altNames: []
         account: opnsense-iac
@@ -364,7 +364,7 @@ authenticator:
   or the countdown makes iOS re-query the RFC 8908 API (`captive:false`), close
   the Captive Network Assistant and continue to a normal page. The voucher is saved in
   `/conf/vouchers_vouchers.db` with hashed passwords only;
-- `captiveportal.local_auth.enabled` adds OPNsense's built-in `Local Database`
+- `captiveportal.local_auth.enable` adds OPNsense's built-in `Local Database`
   authentication server to the zone, so the Account tab works with local
   username/password. It shares `config.xml` local users with the firewall GUI,
   so create dedicated unprivileged users rather than reusing administrator
@@ -374,7 +374,7 @@ authenticator:
   `groupAllowed=false`, so that option can only be combined with vouchers
   disabled (validated before a run);
 - `concurrentlogins: true` allows the same voucher on multiple devices;
-  `roaming: true` and `captiveportal.hostwatch.general.enabled: true` keep IPv6/multi-IP clients
+  `roaming: true` and `captiveportal.hostwatch.general.enable: true` keep IPv6/multi-IP clients
   working;
 - `hardtimeout: 1440` minutes and `idletimeout: 60` minutes bound each
   session; the voucher `validity` starts on first login and the optional
@@ -424,13 +424,13 @@ OPNsense's IDS/IPS engine is **Suricata**, not Snort 3. The `suricata` role:
   (`os-intrusion-detection-content-et-open`, optionally
   `os-intrusion-detection-content-snort-vrt`,
   `os-intrusion-detection-content-et-pro`, and `os-etpro-telemetry` when
-  `suricata.rulesets.etpro_telemetry.enabled` is true); commercial ET Pro
-  (`suricata.rulesets.et_pro.enabled: true`) is exclusive with both
-  `suricata.rulesets.et_open.enabled` and
-  `suricata.rulesets.etpro_telemetry.enabled`; ET Open and ET Pro Telemetry
+  `suricata.rulesets.etpro_telemetry.enable` is true); commercial ET Pro
+  (`suricata.rulesets.et_pro.enable: true`) is exclusive with both
+  `suricata.rulesets.et_open.enable` and
+  `suricata.rulesets.etpro_telemetry.enable`; ET Open and ET Pro Telemetry
   are also mutually exclusive because they share the ET SID namespace and
   duplicate 14,910 SIDs, while Snort VRT is an independent optional source;
-- gives every ruleset source an `enabled` flag and a `disabled_rulesets` list
+- gives every ruleset source an `enable` flag and a `disabled_rulesets` list
   of rule filenames to exclude (`et_open.*`, `snort_vrt.*`, `et_pro.*`, and
   the bare filenames under `ET telemetry/`); the role converges each source’s
   metadata rows to the desired per-file state, enabling only the listed files
@@ -588,9 +588,9 @@ options (the selected gateway list and thermal sensor name) live in
 
 Existing per-widget options such as the vnstat refresh interval and the live
 log source/severity are preserved across layout updates. The `vnstat` entry is
-included only while `flow.enabled`, `flow.vnstat.enabled` and
-`flow.vnstat.widget` are all true (`flow_vnstat_widget_enabled`);
-`etpro_telemetry` follows `suricata.rulesets.etpro_telemetry.enabled`. Set
+included only while `flow.enable`, `flow.vnstat.enable` and
+`flow.vnstat.widget` are all true (`flow_vnstat_widget_enable`);
+`etpro_telemetry` follows `suricata.rulesets.etpro_telemetry.enable`. Set
 `dashboard.widgets: []` to leave the user layout unmanaged and keep the
 built-in OPNsense default. The layout is applied by the `system` role; the
 `flow` role also ensures the vnstat widget is present on every matching GUI
@@ -602,7 +602,7 @@ traffic or traffic originated by the router itself.
 
 ## ntopng — optional
 
-`ntopng.general.enabled: false` by default. When enabled, the role installs
+`ntopng.general.enable: false` by default. When enabled, the role installs
 `os-ntopng` + `os-redis` and starts both services. The UI is restricted to the
 management VLAN by the `LAN-Allow-ntopng` rule; enable it only after setting
 HTTPS, a non-default port and an alert retention window. The pinned collection
@@ -611,7 +611,7 @@ the raw `ntopng.general.interface`, `httpport`, `httpsport`, `cert` and
 `dnsmode` fields, and the ntopng HTTP API for the
 admin password, `ntopng.retention_days` (alert retention via the preferences
 API), the `ntfy` webhook endpoint and its alert recipient. Alert delivery is
-enabled with `ntopng.alerts.enabled` and posts to the configured ntfy topic
+enabled with `ntopng.alerts.enable` and posts to the configured ntfy topic
 using `vault_ntfy_admin_password`; `min_severity` filters the recipient. The
 role downloads `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` directly on the
 router into `/usr/local/share/ntopng/httpdocs/geoip/` and reconfigures ntopng
@@ -685,17 +685,17 @@ behavior:
   assignment, its gated firewall/NAT rules, the `netbird.selfhosted` Unbound
   forwarder and the NetBird xproxy exclusion; `os-netbird` stays installed.
 - `firewall`: disabled removes the declared rules, outbound NAT, port forwards,
-  xproxy rules/aliases and the `LOCAL_v6nets` alias; `firewall.enabled` remains a
+  xproxy rules/aliases and the `LOCAL_v6nets` alias; `firewall.enable` remains a
   project gate, not an OPNsense package.
 - `unbound`: disabled stops the resolver and clears its managed forwarders,
   DNSBL policies, ACLs, host overrides, DoT entries and cron jobs.
 - `acme`: clears ACME accounts, validations, actions and certificates, removes
   the auto-renewal cron job and stops the challenge server (`os-acme-client`
   stays installed).
-- `flow`: `flow.netflow.enabled: false` disables NetFlow capture/collection while
-  leaving vnstat running; `flow.vnstat.enabled: false` disables the vnstat plugin
+- `flow`: `flow.netflow.enable: false` disables NetFlow capture/collection while
+  leaving vnstat running; `flow.vnstat.enable: false` disables the vnstat plugin
   (retaining `os-vnstat`) and removes the dashboard widget while leaving NetFlow
-  running; `flow.enabled: false` disables both sub-slices.
+  running; `flow.enable: false` disables both sub-slices.
 - `suricata`: disables the engine and rulesets, removes IDS policies and stops
   the service while retaining the engine and ruleset content packages.
 - `node_exporter`, `mdns_repeater`, `ntopng`/Redis and `syslog`: stop and disable
@@ -714,14 +714,14 @@ behavior:
 
 - `node_exporter` installs `os-node_exporter` and starts the service;
   Prometheus scrapes the management address on 9100. The operator keys mirror
-  the raw `OPNsense/NodeExporter` fields (`enabled`, `listenaddress`,
+  the raw `OPNsense/NodeExporter` fields (`enable`, `listenaddress`,
   `listenport`, `cpu`…`zfs`); the firewall rules gate the scrape sources. The
   OpenWrt Lua collectors are not portable; the exporter equivalents are used.
 - `monit.general` enables OPNsense Monit with the system/filesystem checks plus
   process checks for `configd`, `syslog_ng`, `unbound`, `dnsmasq`,
   `suricata`, `radvd`, `captiveportal`, `ntopng`, `redis`, `node_exporter`,
   `vnstat`, `webgui` and the WAN link, gated on the owning slice being
-  enabled. When `network.xproxy.enabled` is true it also enables the
+  enabled. When `network.xproxy.enable` is true it also enables the
   `gateway_alert` custom program check; non-zero output from
   `gateway_alert.php` triggers the `GatewayAlertNotify` test, which runs
   `monit-ntfy.sh` (or raises an alert without ntfy). Missing processes notify

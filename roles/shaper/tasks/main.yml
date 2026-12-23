@@ -1,8 +1,8 @@
 ---
 - name: Converge the enabled shaper slice
   ansible.builtin.import_tasks: apply.yml
-  when: shaper_enabled | bool
+  when: shaper_enable | bool
 
 - name: Converge the disabled shaper slice off
   ansible.builtin.import_tasks: cleanup.yml
-  when: not shaper_enabled | bool
+  when: not shaper_enable | bool

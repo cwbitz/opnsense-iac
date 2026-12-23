@@ -25,7 +25,7 @@
     action: get
   register: unbound_settings_state
   changed_when: false
-  when: unbound_enabled
+  when: unbound_enable
 
 - name: Ensure Unbound statistics reporting matches the knob
   oxlorg.opnsense.raw:
@@ -38,7 +38,7 @@
         general:
           stats: "{{ '1' if unbound_cfg.general.stats | bool else '0' }}"
   when:
-    - unbound_enabled
+    - unbound_enable
     - (unbound_settings_state.response.unbound.general.stats | default('0') | string)
       != ('1' if unbound_cfg.general.stats | bool else '0')
   register: unbound_stats_result
@@ -54,7 +54,7 @@
         advanced:
           logqueries: "{{ '1' if unbound_logqueries | bool else '0' }}"
   when:
-    - unbound_enabled
+    - unbound_enable
     - (unbound_settings_state.response.unbound.advanced.logqueries | default('0') | string)
       != ('1' if unbound_logqueries | bool else '0')
   register: unbound_logqueries_result
@@ -76,7 +76,7 @@
     label: "{{ item.hostname }}.{{ item.domain }}"
   when:
     - unbound_hosts | length > 0
-    - item.enabled | default(true) | bool
+    - item.enable | default(true) | bool
   register: unbound_host_result
 
 - name: Read the live Unbound host overrides
@@ -84,14 +84,14 @@
     target: unbound_host
   register: unbound_live_hosts
   changed_when: false
-  when: unbound_enabled
+  when: unbound_enable
 
 - name: Derive the desired Unbound host PTR registration flags
   ansible.builtin.set_fact:
     unbound_desired_addptr: >-
       {%- set ns = namespace(items=[]) -%}
       {%- for item in unbound_hosts -%}
-      {%-   if item.enabled | default(true) | bool -%}
+      {%-   if item.enable | default(true) | bool -%}
       {%-     set ns.items = ns.items + [{
         'hostname': item.hostname,
         'domain': item.domain,
@@ -163,7 +163,7 @@
   loop: "{{ unbound_blocklist_entries }}"
   loop_control:
     label: "{{ item.description }}"
-  when: item.enabled | default(true) | bool
+  when: item.enable | default(true) | bool
   register: unbound_blocklist_result
 
 - name: Allow recursive resolution only from the local VLANs
@@ -176,7 +176,7 @@
   loop: "{{ unbound_acl_entries }}"
   loop_control:
     label: "{{ item.name }}"
-  when: item.enabled | default(true) | bool
+  when: item.enable | default(true) | bool
   register: unbound_acl_result
 
 - name: Schedule the daily DNSBL refresh
@@ -190,7 +190,7 @@
     weekdays: "*"
     who: root
     reload: false
-  when: unbound_cron.enabled | bool
+  when: unbound_cron.enable | bool
 
 - name: Reload the resolver after the daily DNSBL refresh
   oxlorg.opnsense.cron:
@@ -204,8 +204,8 @@
     who: root
     reload: false
   when:
-    - unbound_cron.enabled | bool
-    - unbound_cron_restart.enabled | bool
+    - unbound_cron.enable | bool
+    - unbound_cron_restart.enable | bool
 
 - name: Forward resolution to the proxy-side resolver
   oxlorg.opnsense.unbound_forward:
@@ -215,7 +215,7 @@
     type: forward
     description: Proxy-side DNS resolver
     reload: false
-  when: unbound_forward_enabled
+  when: unbound_forward_enable
   register: unbound_forward_result
 
 - name: Forward declared domains to their resolvers
@@ -229,7 +229,7 @@
   loop: "{{ unbound_domain_forwarders }}"
   loop_control:
     label: "{{ item.domain }}"
-  when: unbound_enabled
+  when: unbound_enable
   register: unbound_domain_forward_result
 
 - name: Ensure the local DHCP domains and reverse zones forward to Dnsmasq
@@ -241,7 +241,7 @@
     description: "Local DHCP DNS {{ item }}"
     reload: false
   loop: "{{ unbound_local_forward_zones }}"
-  when: dnsmasq_enabled | bool
+  when: dnsmasq_enable | bool
   register: unbound_local_forward_result
 
 - name: Read the live Unbound forwarders
@@ -249,14 +249,14 @@
     target: unbound_forward
   register: unbound_live_forwards
   changed_when: false
-  when: unbound_enabled
+  when: unbound_enable
 
 - name: Derive the desired Unbound forwarder domains
   ansible.builtin.set_fact:
     unbound_desired_forward_domains: >-
-      {{ ([''] if unbound_forward_enabled else [])
+      {{ ([''] if unbound_forward_enable else [])
          + (unbound_domain_forwarders | map(attribute='domain') | list)
-         + (unbound_local_forward_zones if dnsmasq_enabled | bool else []) }}
+         + (unbound_local_forward_zones if dnsmasq_enable | bool else []) }}
 
 - name: Find the proxy-side Unbound forwarders with the wrong fallback flag
   ansible.builtin.set_fact:
@@ -270,7 +270,7 @@
       {%-   endif -%}
       {%- endfor -%}
       {{ ns.items }}
-  when: unbound_forward_enabled | bool
+  when: unbound_forward_enable | bool
 
 - name: Align the proxy-side Unbound forwarder fallback flag
   oxlorg.opnsense.raw:
@@ -327,7 +327,7 @@
       - >-
         forwarder: {{ (unbound_forward_target ~ ':' ~ unbound_forward_port ~
         ' (proxy-side, fallback ' ~ ('enabled' if unbound_forward_first else 'disabled') ~ ')')
-        if unbound_forward_enabled else 'off (direct recursion)' }}
+        if unbound_forward_enable else 'off (direct recursion)' }}
       - "domain forwarders: {{ unbound_domain_forwarders | map(attribute='domain') | join(', ') }}"
       - "local DHCP DNS forwarders: {{ unbound_local_forward_zones | join(', ') }} -> 127.0.0.1:{{ unbound_local_forward_port }}"
       - "DNSBL policies: {{ unbound_blocklist_entries | map(attribute='description') | list | join(', ') }}"

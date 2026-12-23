@@ -41,7 +41,7 @@
         activeTimeout: "{{ flow_netflow.activeTimeout }}"
         inactiveTimeout: "{{ flow_netflow.inactiveTimeout }}"
   when:
-    - flow_netflow.enabled | bool
+    - flow_netflow.enable | bool
     - not (flow_netflow_matches | bool)
   register: flow_netflow_set
 
@@ -53,7 +53,7 @@
     action: get
   register: flow_netflow_status
   changed_when: false
-  when: flow_netflow.enabled | bool
+  when: flow_netflow.enable | bool
 
 - name: Reconfigure the NetFlow service after a change or when inactive
   oxlorg.opnsense.raw:
@@ -62,7 +62,7 @@
     command: reconfigure
     action: post
   when: >-
-    flow_netflow.enabled | bool and
+    flow_netflow.enable | bool and
     ((flow_netflow_set | default({'changed': false})).changed or
      ((flow_netflow_status | default({}, true)).get('response', {}).get('status', '') != 'active'))
 
@@ -70,7 +70,7 @@
   oxlorg.opnsense.package:
     name: "{{ flow_vnstat_package }}"
     action: install
-  when: flow_vnstat.enabled | bool
+  when: flow_vnstat.enable | bool
 
 - name: Read the current vnstat settings
   oxlorg.opnsense.raw:
@@ -83,14 +83,14 @@
   until: flow_vnstat_current is succeeded
   retries: 12
   delay: 5
-  when: flow_vnstat.enabled | bool
+  when: flow_vnstat.enable | bool
 
 - name: Derive the current vnstat interfaces
   ansible.builtin.set_fact:
     flow_vnstat_current_interfaces: >-
       {{ flow_vnstat_current.response.general.interface | default({}) | dict2items
          | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | sort | join(',') }}
-  when: flow_vnstat.enabled | bool
+  when: flow_vnstat.enable | bool
 
 - name: Compare the current vnstat state with the plan
   ansible.builtin.set_fact:
@@ -100,7 +100,7 @@
         'interface': flow_vnstat_current_interfaces,
         'month_rotate': flow_vnstat_current.response.general.month_rotate | default('')
       } }}
-  when: flow_vnstat.enabled | bool
+  when: flow_vnstat.enable | bool
 
 - name: Configure the vnstat plugin
   oxlorg.opnsense.raw:
@@ -111,7 +111,7 @@
     data:
       general: "{{ flow_vnstat_desired }}"
   when:
-    - flow_vnstat.enabled | bool
+    - flow_vnstat.enable | bool
     - (flow_vnstat_current_state | default({})) != flow_vnstat_desired
   register: flow_vnstat_set
 
@@ -123,7 +123,7 @@
     action: get
   register: flow_vnstat_status
   changed_when: false
-  when: flow_vnstat.enabled | bool
+  when: flow_vnstat.enable | bool
 
 - name: Reconfigure the vnstat plugin
   oxlorg.opnsense.raw:
@@ -132,7 +132,7 @@
     command: reconfigure
     action: post
   when:
-    - flow_vnstat.enabled | bool
+    - flow_vnstat.enable | bool
     - (flow_vnstat_set.changed | default(false)) or
       (flow_vnstat_status | default({}, true)).get('response', {}).get('status', '') != 'running'
   changed_when: false
@@ -145,7 +145,7 @@
     action: get
   register: flow_vnstat_status_after
   changed_when: false
-  when: flow_vnstat.enabled | bool
+  when: flow_vnstat.enable | bool
 
 - name: Start the vnstat service when it is still stopped
   oxlorg.opnsense.raw:
@@ -154,7 +154,7 @@
     command: start
     action: post
   when:
-    - flow_vnstat.enabled | bool
+    - flow_vnstat.enable | bool
     - (flow_vnstat_status_after | default({}, true)).get('response', {}).get('status', '') != 'running'
   changed_when: false
 
@@ -189,11 +189,11 @@
 
 - name: Converge the disabled NetFlow collector off
   ansible.builtin.include_tasks: disable_netflow.yml
-  when: not (flow_netflow.enabled | bool)
+  when: not (flow_netflow.enable | bool)
 
 - name: Converge the disabled vnstat plugin off
   ansible.builtin.include_tasks: disable_vnstat.yml
-  when: not (flow_vnstat.enabled | bool)
+  when: not (flow_vnstat.enable | bool)
 
 - name: Report the flow coverage
   ansible.builtin.debug:
@@ -203,6 +203,6 @@
       - "vnstat: {{ flow_vnstat_interfaces | join(', ') }} (WebUI: Services -> VnStat)"
       - >-
         vnstat dashboard widget:
-        {{ 'enabled' if flow_vnstat_widget_enabled | bool else 'disabled' }} for
+        {{ 'enabled' if flow_vnstat_widget_enable | bool else 'disabled' }} for
         {{ system_gui_users | join(', ') if system_gui_users | length > 0 else 'no GUI operators' }}
       - "Insight/NetFlow sees routed traffic only, not same-VLAN switched traffic."

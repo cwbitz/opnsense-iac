@@ -1,6 +1,6 @@
 ---
 - name: Retire the firewall policy when the slice is disabled
-  when: not firewall_enabled | bool
+  when: not firewall_enable | bool
   block:
     - name: Derive the declared filter rule descriptions to remove
       ansible.builtin.set_fact:

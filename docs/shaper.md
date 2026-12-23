@@ -10,9 +10,9 @@ on dummynet/ipfw. This project uses **FQ-CoDel**, the closest available AQM.
 ## Rates
 
 The operator keys mirror the raw `OPNsense/TrafficShaper` XML tree:
-`shaper.enabled` is the project gate, and `shaper.pipes.pipe` / `shaper.rules.rule`
+`shaper.enable` is the project gate, and `shaper.pipes.pipe` / `shaper.rules.rule`
 (or `queues.queue`) declare the pipes and rules with the raw fields
-`description`, `enabled`, `bandwidth`, `bandwidthMetric`, `mask`, `scheduler`,
+`description`, `enable`, `bandwidth`, `bandwidthMetric`, `mask`, `scheduler`,
 `codel_*`, `fqcodel_*`, and the rule fields `sequence`, `interface`, `proto`,
 `source`, `source_not`, `src_port`, `destination`, `destination_not`, `dst_port`,
 `direction` and `target` (the target pipe/queue description).
@@ -82,6 +82,6 @@ From a client:
 
 ## Rollback
 
-Set `shaper.enabled: false` and re-run the `shaper` slice, or disable the
+Set `shaper.enable: false` and re-run the `shaper` slice, or disable the
 pipes in `Firewall → Shaper`. A shaper change does not affect routing or the
 management path.

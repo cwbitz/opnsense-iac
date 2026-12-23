@@ -6,7 +6,7 @@
 # roles consume.
 
 firewall_defaults:
-  enabled: true
+  enable: true
   geoip:
     url: ""
   hosts: {}
@@ -16,13 +16,13 @@ firewall_defaults:
     outbound: []
     port_forwards: []
   policy_routing:
-    enabled: true
+    enable: true
   checks:
     expected_rule_count: 0
     required_descriptions: []
 
 firewall_cfg: "{{ firewall_defaults | combine(firewall | default({}, true), recursive=True) }}"
-firewall_enabled: "{{ firewall_cfg.enabled | bool }}"
+firewall_enable: "{{ firewall_cfg.enable | bool }}"
 firewall_hosts: "{{ firewall_cfg.hosts }}"
 firewall_port_aliases_cfg: "{{ firewall_cfg.port_aliases }}"
 firewall_geoip_url_raw: "{{ (firewall_cfg.geoip | default({}, true)).get('url', '') | string | trim }}"
@@ -32,7 +32,7 @@ firewall_geoip_url: >-
      | maxmind_url(vault_maxmind_license_key | default('', true),
                    'GeoLite2-Country-CSV', 'zip') }}
 firewall_gate_status:
-  netbird: "{{ netbird_enabled | default(false) | bool }}"
+  netbird: "{{ netbird_enable | default(false) | bool }}"
 firewall_rules: >-
   {%- set ns = namespace(items=[]) -%}
   {%- for rule in firewall_cfg.rules -%}
@@ -238,7 +238,7 @@ firewall_rules_rendered: >-
   {%- if (rule.source_port | default('')) is string and (rule.source_port | default('')) in firewall_port_alias_names -%}
   {%-   set rendered = rendered | combine({'source_port': firewall_port_alias_names[rule.source_port]}) -%}
   {%- endif -%}
-  {%- set divert_active = firewall_suricata_divert_active | default(suricata_divert_enabled) | bool -%}
+  {%- set divert_active = firewall_suricata_divert_active | default(suricata_divert_enable) | bool -%}
   {%- if divert_active and (rule.action | default('pass')) == 'pass' and rule.destination_not | default(false) | bool -%}
   {%-   set rendered = rendered | combine({'divert_to': suricata_divert_to}) -%}
   {%- endif -%}

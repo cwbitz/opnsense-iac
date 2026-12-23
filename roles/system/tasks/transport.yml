@@ -174,7 +174,7 @@
         'ntp_servers': system_ntp_servers,
         'dns_servers': system_dns_servers,
         'prefer_ipv4': system_cfg.prefer_ipv4 | default(false) | bool,
-        'ssh_enabled': system_ssh.enabled | bool,
+        'ssh_enable': system_ssh.enable | bool,
         'sshd_port': system_ssh.port | int,
         'permit_root_login': system_ssh.permitrootlogin,
         'password_authentication': system_ssh.passwordauth | bool,
@@ -249,7 +249,7 @@
     msg:
       - "timezone={{ system_timezone }} ntp={{ system_ntp_servers | join(',') }} resolvers={{ system_dns_servers | join(',') }}"
       - >-
-        ssh enabled={{ system_ssh.enabled }} port={{ system_ssh.port }}
+        ssh enabled={{ system_ssh.enable }} port={{ system_ssh.port }}
         permitrootlogin={{ system_ssh.permitrootlogin }}
         passwordauth={{ system_ssh.passwordauth }}
         kbdinteractive={{ system_ssh.kbdinteractive }}

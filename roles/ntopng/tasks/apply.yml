@@ -5,13 +5,13 @@
       - ntopng_cert | default('') | length > 0
     fail_msg: "ntopng.general.httpsport is set but ntopng.general.cert is empty."
     quiet: true
-  when: ntopng_https_enabled | bool
+  when: ntopng_https_enable | bool
 
 - name: Install Redis
   oxlorg.opnsense.package:
     name: "{{ ntopng_redis_package }}"
     action: install
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Read the current Redis settings
   oxlorg.opnsense.raw:
@@ -24,7 +24,7 @@
   until: ntopng_redis_current is succeeded
   retries: 12
   delay: 5
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Enable the Redis plugin
   oxlorg.opnsense.raw:
@@ -37,7 +37,7 @@
         general:
           enabled: "1"
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - (ntopng_redis_current | default({}, true)).get('response', {}).get('redis', {}).get('general', {}).get('enabled', '0') != '1'
   register: ntopng_redis_set
 
@@ -48,7 +48,7 @@
     command: reconfigure
     action: post
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - ntopng_redis_set.changed | default(false)
   changed_when: false
 
@@ -58,14 +58,14 @@
     controller: service
     command: start
     action: post
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
   changed_when: false
 
 - name: Install ntopng
   oxlorg.opnsense.package:
     name: os-ntopng
     action: install
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Read the current ntopng settings
   oxlorg.opnsense.raw:
@@ -78,7 +78,7 @@
   until: ntopng_general is succeeded
   retries: 30
   delay: 5
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Derive the current ntopng state
   ansible.builtin.set_fact:
@@ -91,7 +91,7 @@
     ntopng_current_cert: >-
       {{ ntopng_general.response.general.cert | default({}) | dict2items
          | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | first | default('') }}
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Compare the current ntopng state with the plan
   ansible.builtin.set_fact:
@@ -104,7 +104,7 @@
         'cert': ntopng_current_cert,
         'dnsmode': ntopng_current_dnsmode
       } }}
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Read the available TLS certificates
   oxlorg.opnsense.raw:
@@ -116,8 +116,8 @@
   changed_when: false
   no_log: true
   when:
-    - ntopng_enabled | bool
-    - ntopng_https_enabled | bool
+    - ntopng_enable | bool
+    - ntopng_https_enable | bool
     - ntopng_cert | default('') | length > 0
 
 - name: Resolve the ntopng TLS certificate reference
@@ -133,8 +133,8 @@
       {%- endfor -%}
       {{ ns.refid }}
   when:
-    - ntopng_enabled | bool
-    - ntopng_https_enabled | bool
+    - ntopng_enable | bool
+    - ntopng_https_enable | bool
     - ntopng_cert | default('') | length > 0
 
 - name: Assert the ntopng TLS certificate reference exists
@@ -146,8 +146,8 @@
       name or a Trust certificate reference.
     quiet: true
   when:
-    - ntopng_enabled | bool
-    - ntopng_https_enabled | bool
+    - ntopng_enable | bool
+    - ntopng_https_enable | bool
     - ntopng_cert | default('') | length > 0
 
 - name: Configure ntopng
@@ -159,7 +159,7 @@
     data:
       general: "{{ ntopng_desired_payload }}"
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - (ntopng_current_state | default({})) != ntopng_desired_payload
   register: ntopng_set
 
@@ -176,7 +176,7 @@
       - -o
       - UserKnownHostsFile=%d/.ssh/known_hosts
       - "iac@{{ ansible_host }}"
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Read the ntopng config template
   ansible.builtin.command:
@@ -185,7 +185,7 @@
   changed_when: false
   failed_when: false
   delegate_to: localhost
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Ensure the ntopng offline flag matches the knob
   ansible.builtin.command:
@@ -209,7 +209,7 @@
   changed_when: true
   delegate_to: localhost
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - ntopng_template.rc | default(1) == 0
     - (('--offline' in ntopng_template.stdout | default('')) != (ntopng_cfg.offline | bool))
 
@@ -219,7 +219,7 @@
   changed_when: true
   delegate_to: localhost
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - ntopng_offline_patch.changed | default(false)
 
 - name: Restart ntopng to apply the offline flag
@@ -228,7 +228,7 @@
   changed_when: true
   delegate_to: localhost
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - ntopng_offline_patch.changed | default(false)
 
 - name: Reconfigure ntopng when its configuration changed
@@ -238,7 +238,7 @@
     command: reconfigure
     action: post
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - ntopng_set.changed | default(false)
   changed_when: false
 
@@ -248,7 +248,7 @@
     controller: service
     command: start
     action: post
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
   changed_when: false
 
 - name: Wait for the ntopng HTTP endpoint
@@ -262,7 +262,7 @@
   retries: 60
   delay: 5
   changed_when: false
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Check whether the vault password already authenticates to ntopng
   ansible.builtin.uri:
@@ -279,7 +279,7 @@
   failed_when: false
   no_log: true
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
 
 - name: Check whether the ntopng default password still authenticates
@@ -297,7 +297,7 @@
   failed_when: false
   no_log: true
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
 
@@ -317,7 +317,7 @@
     status_code: 200
     timeout: 10
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
     - ntopng_default_auth.json.rc | default(1) == 0
@@ -341,7 +341,7 @@
   failed_when: false
   no_log: true
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
     - ntopng_default_auth.json.rc | default(1) != 0
@@ -358,7 +358,7 @@
       {%- endif -%}
   no_log: true
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
     - ntopng_default_auth.json.rc | default(1) != 0
@@ -378,7 +378,7 @@
   register: ntopng_change_password_form
   no_log: true
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_session_cookie | default('') | length > 0
 
@@ -401,7 +401,7 @@
   changed_when: ntopng_password_change.status | default(0) == 302
   no_log: true
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_session_cookie | default('') | length > 0
 
@@ -412,7 +412,7 @@
       default password. Reset it in the ntopng UI or remove the stale Redis
       user entry, then rerun the ntopng slice.
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
     - ntopng_default_auth.json.rc | default(1) != 0
@@ -434,7 +434,7 @@
   failed_when: ntopng_verify.json.rc | default(1) != 0
   no_log: true
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - vault_ntopng_admin_password | default('') | length > 0
 
 - name: Read the ntopng alert retention preference
@@ -450,7 +450,7 @@
   register: ntopng_preferences_state
   changed_when: false
   no_log: true
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Apply the ntopng alert retention window
   ansible.builtin.uri:
@@ -470,7 +470,7 @@
   register: ntopng_retention_set
   no_log: true
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - (ntopng_preferences_state.json.rsp.max_num_secs_before_delete_alert | default(0) | int)
       != (ntopng_retention_seconds | int)
 
@@ -485,11 +485,11 @@
   retries: 60
   delay: 5
   changed_when: false
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Configure alert delivery
   ansible.builtin.include_tasks: alerts.yml
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Patch the ntopng external-link redirect confirmation
   ansible.builtin.command:
@@ -552,7 +552,7 @@
   register: ntopng_redirect_patch
   changed_when: ntopng_redirect_patch.stdout | trim == 'changed'
   delegate_to: localhost
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool
 
 - name: Read the ntopng GeoIP database state
   ansible.builtin.command:
@@ -589,12 +589,12 @@
   no_log: true
   delegate_to: localhost
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - ntopng_geoip_url | length > 0
 
 - name: Update the ntopng GeoIP databases
   when:
-    - ntopng_enabled | bool
+    - ntopng_enable | bool
     - ntopng_geoip_url | length > 0
     - (ntopng_geoip_state.stdout | default('') | trim) == 'update'
   block:
@@ -765,6 +765,6 @@
       - "ntopng UI: {{ ntopng_scheme }}://{{ ansible_host }}:{{ ntopng_web_port }}"
       - "capture interfaces: {{ ntopng_interfaces | join(', ') }}"
       - "alert retention: {{ ntopng_retention_days }} days"
-      - "alert delivery: {{ 'ntfy ' ~ ntopng_ntfy_url if ntopng_alerts_enabled | bool else 'disabled' }}"
+      - "alert delivery: {{ 'ntfy ' ~ ntopng_ntfy_url if ntopng_alerts_enable | bool else 'disabled' }}"
       - "Restrict the UI to the management VLAN with the LAN-Allow-ntopng rule."
-  when: ntopng_enabled | bool
+  when: ntopng_enable | bool

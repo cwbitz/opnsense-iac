@@ -13,7 +13,7 @@
       - UserKnownHostsFile=%d/.ssh/known_hosts
       - "iac@{{ ansible_host }}"
   when:
-    - not node_exporter_cfg.enabled | bool
+    - not node_exporter_cfg.enable | bool
     - users.iac.ssh.private_key | default('') | length > 0
 
 - name: Probe the os-node_exporter package for disabled cleanup
@@ -24,12 +24,12 @@
   failed_when: false
   delegate_to: localhost
   when:
-    - not node_exporter_cfg.enabled | bool
+    - not node_exporter_cfg.enable | bool
     - users.iac.ssh.private_key | default('') | length > 0
 
 - name: Clean up the disabled node exporter plugin state
   when:
-    - not node_exporter_cfg.enabled | bool
+    - not node_exporter_cfg.enable | bool
     - "(node_exporter_package_probe | default({'rc': 1})).rc == 0"
   block:
     - name: Read the current node exporter settings for cleanup
@@ -79,13 +79,13 @@
 - name: Report the disabled node exporter surface
   ansible.builtin.debug:
     msg: "node exporter: disabled (os-node_exporter retained)"
-  when: not node_exporter_cfg.enabled | bool
+  when: not node_exporter_cfg.enable | bool
 
 - name: Install the OPNsense node exporter
   oxlorg.opnsense.package:
     name: "{{ node_exporter_package }}"
     action: install
-  when: node_exporter_cfg.enabled | bool
+  when: node_exporter_cfg.enable | bool
 
 - name: Read the current node exporter settings
   oxlorg.opnsense.raw:
@@ -98,7 +98,7 @@
   until: node_exporter_current is succeeded
   retries: 12
   delay: 5
-  when: node_exporter_cfg.enabled | bool
+  when: node_exporter_cfg.enable | bool
 
 - name: Configure the node exporter
   oxlorg.opnsense.raw:
@@ -109,7 +109,7 @@
     data:
       general: "{{ node_exporter_desired }}"
   when:
-    - node_exporter_cfg.enabled | bool
+    - node_exporter_cfg.enable | bool
     - (node_exporter_current | default({}, true)).get('response', {}).get('general', {}) != node_exporter_desired
   register: node_exporter_set
 
@@ -121,7 +121,7 @@
     action: get
   register: node_exporter_status
   changed_when: false
-  when: node_exporter_cfg.enabled | bool
+  when: node_exporter_cfg.enable | bool
 
 - name: Reconfigure the node exporter
   oxlorg.opnsense.raw:
@@ -130,7 +130,7 @@
     command: reconfigure
     action: post
   when:
-    - node_exporter_cfg.enabled | bool
+    - node_exporter_cfg.enable | bool
     - (node_exporter_set.changed | default(false)) or
       (node_exporter_status | default({}, true)).get('response', {}).get('status', '') != 'running'
   changed_when: false
@@ -143,7 +143,7 @@
     action: get
   register: node_exporter_status_after
   changed_when: false
-  when: node_exporter_cfg.enabled | bool
+  when: node_exporter_cfg.enable | bool
 
 - name: Start the node exporter when it is still stopped
   oxlorg.opnsense.raw:
@@ -152,7 +152,7 @@
     command: start
     action: post
   when:
-    - node_exporter_cfg.enabled | bool
+    - node_exporter_cfg.enable | bool
     - (node_exporter_status_after | default({}, true)).get('response', {}).get('status', '') != 'running'
   changed_when: false
 
@@ -166,7 +166,7 @@
   retries: 12
   delay: 5
   changed_when: false
-  when: node_exporter_cfg.enabled | bool
+  when: node_exporter_cfg.enable | bool
 
 - name: Report the scrape contract
   ansible.builtin.debug:
@@ -174,4 +174,4 @@
       - "node exporter: {{ ansible_host }}:{{ node_exporter_port }}"
       - "Suricata statistics: exported by the IDS plugin"
       - "The OpenWrt Lua collectors are not portable; use the OPNsense exporter equivalents."
-  when: node_exporter_cfg.enabled | bool
+  when: node_exporter_cfg.enable | bool

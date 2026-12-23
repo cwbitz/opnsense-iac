@@ -38,7 +38,7 @@
       | openssl base64 -d -A > {{ monit_notify_path }};
       chmod 0755 {{ monit_notify_path }}"
   when: >-
-    monit_ntfy_enabled | bool and
+    monit_ntfy_enable | bool and
     (monit_script_current.stdout | default('') | trim
      != lookup('ansible.builtin.file', role_path ~ '/files/monit-ntfy.sh') | trim)
   changed_when: true
@@ -48,7 +48,7 @@
   ansible.builtin.command:
     argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'rm', '-f', monit_notify_path] }}"
   when:
-    - not (monit_ntfy_enabled | bool)
+    - not (monit_ntfy_enable | bool)
     - (monit_script_current.stdout | default('') | length) > 0
   changed_when: true
   delegate_to: localhost
@@ -60,7 +60,7 @@
       MONIT_NTFY_USER_B64='{{ monit_ntfy.username | b64encode }}'
       MONIT_NTFY_PASSWORD_B64='{{ vault_ntfy_admin_password | default('') | b64encode }}'
   no_log: true
-  when: monit_ntfy_enabled | bool
+  when: monit_ntfy_enable | bool
 
 - name: Read the deployed Monit notification environment
   ansible.builtin.command:
@@ -80,7 +80,7 @@
       | openssl base64 -d -A > {{ monit_env_path }};
       chmod 0600 {{ monit_env_path }}"
   when:
-    - monit_ntfy_enabled | bool
+    - monit_ntfy_enable | bool
     - monit_env_current.stdout | default('') | trim != monit_ntfy_env | trim
   changed_when: true
   no_log: true
@@ -90,7 +90,7 @@
   ansible.builtin.command:
     argv: "{{ monit_ssh_prefix + ['sudo', '-n', 'rm', '-f', monit_env_path] }}"
   when:
-    - not (monit_ntfy_enabled | bool)
+    - not (monit_ntfy_enable | bool)
     - monit_env_current.stdout | default('') | length > 0
   changed_when: true
   no_log: true
