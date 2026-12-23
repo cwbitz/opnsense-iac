@@ -106,8 +106,8 @@
       - acme_account | length > 0
       - acme_validation | length > 0
       - acme_certificates | length > 0
-      - (acme_certificates | selectattr('enabled', 'defined')
-         | selectattr('enabled') | list | length) > 0
+      - (acme_certificates | selectattr('enable', 'defined')
+         | selectattr('enable') | list | length) > 0
       - acme_validation.dns_service in acme_dns_provider_fields
       - vault_acme_dns_api_key | default('') | length > 0
     fail_msg: >-
