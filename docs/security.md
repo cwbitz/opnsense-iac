@@ -34,8 +34,8 @@ OPNsense's local user database is integrated authentication: the GUI password
 is stored in `config.xml`, while `/etc/master.passwd` carries a locked
 placeholder (`*`). `sshd` uses PAM/`pam_unix`, so a GUI password change does
 **not** enable SSH password login and an OS password is not available for
-`sudo`. The `os` role therefore grants `sudo` with `NOPASSWD` to the automation
-and operator accounts through `/usr/local/etc/sudoers.d/90-opnsense-iac`;
+`sudo`. The `os` role therefore grants `NOPASSWD` sudo to `iac` and passworded
+sudo to the operator account through `/usr/local/etc/sudoers.d/90-opnsense-iac`;
 a GUI user update must not be assumed to refresh a PAM password. Use the
 per-user authorized key for SSH.
 
@@ -133,6 +133,7 @@ deploy bootstrap; the root password set there is also
 | `vault_suricata_etpro_oinkcode` | Suricata commercial ET Pro ruleset (`etpro.oinkcode`) |
 | `vault_suricata_etpro_telemetry_token` | ET Pro Telemetry Edition token (`et_telemetry.token`) |
 | `vault_ntopng_admin_password` | ntopng admin login |
+| `vault_maxmind_license_key` | optional MaxMind license key for firewall/ntopng GeoIP URLs |
 | `vault_netbird_setup_key` | NetBird `home-router` peer enrollment setup key |
 | `vault_ntfy_admin_password` | ntfy alert delivery (ntopng and Monit) |
 | `vault_acme_dns_api_key` | ACME DNS-01 provider token/key |
