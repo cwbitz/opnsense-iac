@@ -349,15 +349,21 @@
 - name: Capture the ntopng default-login session cookie
   ansible.builtin.set_fact:
     ntopng_session_cookie: >-
-      {%- set name = ntopng_default_form_login.cookies | list | first -%}
-      {{ name ~ '=' ~ ntopng_default_form_login.cookies[name] }}
+      {%- set cookies = ntopng_default_form_login.cookies | default({}) -%}
+      {%- if cookies | length > 0 -%}
+      {%- set name = cookies | list | first -%}
+      {{ name ~ '=' ~ cookies[name] }}
+      {%- else -%}
+      {{ ntopng_default_form_login.set_cookie | default('') | regex_search('^[^=]+=[^;]+') | default('', true) }}
+      {%- endif -%}
   no_log: true
   when:
     - ntopng_enabled | bool
     - vault_ntopng_admin_password | default('') | length > 0
     - ntopng_vault_auth.json.rc | default(1) != 0
     - ntopng_default_auth.json.rc | default(1) != 0
-    - ntopng_default_form_login.cookies | default({}) | length > 0
+    - (ntopng_default_form_login.cookies | default({})) | length > 0 or
+      (ntopng_default_form_login.set_cookie | default('')) | length > 0
 
 - name: Read the ntopng change-password form
   ansible.builtin.uri:
