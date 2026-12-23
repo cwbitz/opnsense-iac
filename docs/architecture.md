@@ -71,7 +71,7 @@ BooleanFields as `0`/`1` (and `../openwrt-iac` serializes UCI options as
    against the API, then one role per subsystem, tagged for staged cutover:
    `system` → `network` → `dnsmasq` → `unbound` → `mdns_repeater` → `netbird` →
    `suricata` → `firewall` → `shaper` → `acme` → `captiveportal` → `flow` →
-   `node_exporter` → `monit` → `syslog` → `ntopng`.
+   `node_exporter` → `syslog` → `ntopng` → `monit`.
 
 Each role owns one subsystem and uses the `reload` module once after its
 changes. A second run must be `changed=0`; the only exception is the documented

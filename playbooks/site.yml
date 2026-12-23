@@ -85,9 +85,9 @@
       tags: [flow]
     - role: node_exporter
       tags: [node_exporter]
-    - role: monit
-      tags: [monit]
     - role: syslog
       tags: [syslog]
     - role: ntopng
       tags: [ntopng]
+    - role: monit
+      tags: [monit]
