@@ -4,7 +4,7 @@
 
 | Identity | Purpose | Authentication | Notes |
 | --- | --- | --- | --- |
-| `operator` (`users.admin.name`) | GUI operator + SSH | GUI password + SSH key | `page-all` via `users.admin.webgui.privileges` (mirrored on the `admins` group); no API key |
+| `operator` (`users.admin.username`) | GUI operator + SSH | GUI password + SSH key | `page-all` via `users.admin.webgui.privileges` (mirrored on the `admins` group); no API key |
 | `iac` | Automation/API/SSH | API key + secret; SSH key | `page-all` user privilege; GUI password scrambled; `sudo` NOPASSWD |
 | `root` | Break-glass/console | OS/PAM console password (`vault_user_root_pam_password`) | No GUI privilege, no API key, SSH `no` |
 | Console | Recovery | Physical/serial | Never dependent on the API path |

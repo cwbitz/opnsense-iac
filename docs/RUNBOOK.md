@@ -59,7 +59,7 @@ install is:
       first. Verify `date`, `ntpq -p`, `/etc/resolv.conf`, `sshd -T` and the
       GUI scheme after the first run.
 - [ ] `users.iac.ssh.public_key` (and `users.admin.ssh.public_key` when
-      `users.admin.create` is true) point to the operator key files; password
+      `users.admin.username` is true) point to the operator key files; password
       authentication disabled. Root SSH is `no`; root is console-only and is
       not in the `admins` group. The transport play disables the temporary
       root login/password SSH used by the initial deploy bootstrap and the
