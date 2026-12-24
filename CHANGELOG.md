@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/cwbitz/opnsense-iac/compare/v0.3.1...v0.4.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** organize host configuration by OPNsense GUI domains ([#13](https://github.com/cwbitz/opnsense-iac/issues/13))
+
+### Code Refactoring
+
+* **config:** organize host configuration by OPNsense GUI domains ([#13](https://github.com/cwbitz/opnsense-iac/issues/13)) ([3d0370f](https://github.com/cwbitz/opnsense-iac/commit/3d0370f0844272bb70f0d3658efd0e9e319408e6))
+
 ## [0.3.1](https://github.com/cwbitz/opnsense-iac/compare/v0.3.0...v0.3.1) (2026-12-23)
 
 
