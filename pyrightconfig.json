@@ -1,0 +1,17 @@
+{
+  "include": [
+    "tests"
+  ],
+  "exclude": [
+    "collections",
+    ".ansible",
+    ".cache",
+    "backup",
+    "backups"
+  ],
+  "extraPaths": [
+    "filter_plugins",
+    "scripts"
+  ],
+  "pythonVersion": "3.11"
+}
