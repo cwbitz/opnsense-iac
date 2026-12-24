@@ -10,9 +10,9 @@ the switch trunk is moved at the end, not the beginning.
 - [ ] Record the switch port map: which port is the router trunk, which is the
       AP trunk, the native VLAN and the tagged VLANs.
 - [ ] Confirm the PPPoE credentials and the IPv6 `/60` PD behaviour
-      (`network.wan.pd_len`).
+      (`interfaces.wan.pd_len`).
 - [ ] Capture the current DHCP static mappings; add them to
-      `dnsmasq.hosts` in the host copy.
+      `services.dnsmasq.hosts` in the host copy.
 - [ ] Review [firewall.md](firewall.md) against the current rule set and
       confirm every `sid` is present.
 - [ ] Confirm console/serial access to the N100 and the switch.
@@ -42,13 +42,13 @@ On the console, before the first API run:
    creates the `iac` account/key/API pair, syncs the OS account, installs
    sudoers and writes the generated API pair into the encrypted vault.
 2. Assign the WAN NIC (PPPoE) and the trunk NIC (switch).
-3. Set `network.devices.wan_mac` / `trunk_mac`; the `network` role creates the
+3. Set `interfaces.devices.wan_mac` / `trunk_mac`; the `network` role creates the
    tagged VLAN devices for 20/30/40/50/60/70/254/255 through the API, binds
    `lan` to the trunk NIC and each declared `interface_id` to its VLAN device
    with description `VLAN<id> <name>` over SSH.
 4. The `network` role writes the static IPv4 addresses, the IPv6 PD tracking
    (`idassoc6`, `track6-interface=wan`, `track6-prefix-id` from
-   `track6_prefix_id`, and `dhcp6-ia-pd-len` from `network.wan.pd_len`), the
+   `track6_prefix_id`, and `dhcp6-ia-pd-len` from `interfaces.wan.pd_len`), the
    static transit IPv6, the PPPoE WAN from the vault and the stateless Radvd
    entries over SSH, then asserts the live result.
 5. The transport play sets hostname/timezone/NTP/resolver, SSH/HTTPS transport
@@ -59,7 +59,7 @@ On the console, before the first API run:
 
 The `network` role creates the VLAN devices and applies the interface
 assignments, static IPv4 and IPv6 plan in one run; keep
-`network.checks.require_addresses: true` so the role asserts the result.
+`interfaces.checks.require_addresses: true` so the role asserts the result.
 
 ## 4. Cutover order
 
@@ -108,5 +108,5 @@ console restore path is documented in [RUNBOOK.md](RUNBOOK.md).
 
 The proxy host is not migrated or modified here. Only the transit VLAN, gateway
 and policy rules are created. If the proxy is not ready, set
-`network.xproxy.enable: false`; the selected VLANs use the direct WAN path and
+`interfaces.xproxy.enable: false`; the selected VLANs use the direct WAN path and
 the rest of the router is unaffected.

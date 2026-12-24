@@ -1,9 +1,10 @@
 ---
 # Top-level knob contract. The expressions below guarantee that every
-# subsystem mapping and its required groups are present; the deep type and
-# format validation (CIDR, port, URL, enum, cron, path, host, uniqueness,
-# cross-references) is performed by the validate_plan filter in
-# filter_plugins/validate.py, called from playbooks/validate_knobs.yml.
+# GUI-domain container and its required groups are present and that no unknown
+# group is declared. The deep type and format validation (CIDR, port, URL,
+# enum, cron, path, host, uniqueness, cross-references) is performed by the
+# validate_plan filter in filter_plugins/validate.py, called from
+# playbooks/validate_knobs.yml.
 operator_knob_schema:
   is_test_host: "is_test_host is not defined or is_test_host is boolean"
   opnsense_version: >-
@@ -11,7 +12,6 @@ operator_knob_schema:
     (opnsense_version is string and opnsense_version is match('^[0-9]+\.[0-9]+\.[0-9]+$'))
   opnsense_api_port: "opnsense_api_port is not defined or (opnsense_api_port is integer and 1 <= opnsense_api_port <= 65535)"
   opnsense_api_ssl_verify: "opnsense_api_ssl_verify is not defined or opnsense_api_ssl_verify is boolean"
-  theme: "theme is not defined or theme in ['opnsense', 'opnsense-dark', 'opnsense-auto']"
   users: >-
     users is mapping and
     (users.keys() | difference(['root', 'iac', 'admin']) | length == 0) and
@@ -23,57 +23,49 @@ operator_knob_schema:
      or ((((users | default({}, true)).get('admin') | default({}, true)).get('username', '') | default('', true) | string) is match('^[a-z_][a-z0-9_-]*$'))) and
     (((((users.root | default({}, true)).ssh | default({}, true)).public_key | default('', true))) is string) and
     ((((users.iac.ssh | default({}, true)).public_key | default('', true))) is string)
+  lobby: >-
+    lobby is mapping and
+    (lobby.keys() | list | difference(['dashboard']) | length == 0) and
+    (['dashboard'] | difference(lobby.keys() | list) | length == 0) and
+    (lobby.dashboard is mapping)
+  reporting: >-
+    reporting is mapping and
+    (reporting.keys() | list | difference(['netflow']) | length == 0) and
+    (['netflow'] | difference(reporting.keys() | list) | length == 0) and
+    (reporting.netflow is mapping)
   system: >-
     system is mapping and
-    (['hostname', 'domain', 'timezone', 'language', 'timeservers', 'dnsserver',
-      'prefer_ipv4', 'ssh', 'webgui', 'pkg', 'firmware'] | difference(system.keys() | list) | length == 0)
-  network: >-
-    network is mapping and
-    (['wan', 'devices', 'interfaces', 'ipv6', 'xproxy', 'checks'] | difference(network.keys() | list) | length == 0)
-  dnsmasq: >-
-    dnsmasq is mapping and
-    (['enable', 'port', 'strictbind', 'dnssec', 'no_hosts', 'log_queries',
-      'strict_order', 'domain_needed', 'no_resolv', 'no_private_reverse',
-      'add_mac', 'add_subnet', 'strip_subnet', 'dhcp', 'dhcp_ranges', 'hosts']
-      | difference(dnsmasq.keys() | list) | length == 0)
+    (system.keys() | list | difference(['hostname', 'domain', 'timezone', 'language',
+      'theme', 'timeservers', 'dnsserver', 'prefer_ipv4', 'ssh', 'webgui', 'pkg',
+      'firmware', 'tunables', 'logging']) | length == 0) and
+    (['hostname', 'domain', 'timezone', 'language', 'theme', 'timeservers',
+      'dnsserver', 'prefer_ipv4', 'ssh', 'webgui', 'pkg', 'firmware', 'logging']
+      | difference(system.keys() | list) | length == 0)
+  interfaces: >-
+    interfaces is mapping and
+    (interfaces.keys() | list | difference(['enable', 'wan', 'devices', 'assignments',
+      'ipv6', 'xproxy', 'checks']) | length == 0) and
+    (['wan', 'devices', 'assignments', 'ipv6', 'xproxy', 'checks']
+      | difference(interfaces.keys() | list) | length == 0) and
+    (interfaces.assignments is mapping) and
+    ((interfaces.assignments.keys() | list | length) > 0)
   firewall: >-
     firewall is mapping and
-    (['geoip', 'hosts', 'port_aliases', 'rules', 'nat', 'policy_routing', 'checks'] | difference(firewall.keys() | list) | length == 0)
-  shaper: >-
-    shaper is mapping and
-    (['enable', 'pipes', 'queues', 'rules'] | difference(shaper.keys() | list) | length == 0)
-  unbound: >-
-    unbound is mapping and
-    (['general', 'advanced', 'acls', 'dnsbl', 'hosts', 'dots', 'cron']
-      | difference(unbound.keys() | list) | length == 0)
-  mdns_repeater: >-
-    mdns_repeater is mapping and
-    (['enable', 'interfaces', 'blocklist'] | difference(mdns_repeater.keys() | list) | length == 0)
-  acme: >-
-    acme is mapping and
-    (['settings', 'accounts', 'validations', 'certificates']
-      | difference(acme.keys() | list) | length == 0)
-  captiveportal: >-
-    captiveportal is mapping and
-    (['zones', 'voucher', 'local_auth', 'hostwatch', 'walled_garden'] | difference(captiveportal.keys() | list) | length == 0)
-  suricata: >-
-    suricata is mapping and
-    (['general', 'rulesets', 'disabled_sids', 'policies'] | difference(suricata.keys() | list) | length == 0)
-  flow: >-
-    flow is mapping and
-    (['enable', 'netflow', 'vnstat'] | difference(flow.keys() | list) | length == 0)
-  ntopng: >-
-    ntopng is mapping and
-    (['general', 'geoip'] | difference(ntopng.keys() | list) | length == 0)
-  node_exporter: >-
-    node_exporter is mapping and
-    (['enable'] | difference(node_exporter.keys() | list) | length == 0)
-  netbird: >-
-    netbird is mapping and
-    (['settings', 'authentication', 'overlay_network', 'dns_domain'] | difference(netbird.keys() | list) | length == 0)
-  monit: >-
-    monit is mapping and
-    (['general'] | difference(monit.keys() | list) | length == 0)
-  syslog: >-
-    syslog is mapping and
-    (['general', 'destinations'] | difference(syslog.keys() | list) | length == 0)
+    (firewall.keys() | list | difference(['enable', 'geoip', 'hosts', 'port_aliases',
+      'rules', 'nat', 'policy_routing', 'checks', 'shaper']) | length == 0) and
+    (['geoip', 'hosts', 'port_aliases', 'rules', 'nat', 'policy_routing', 'checks',
+      'shaper'] | difference(firewall.keys() | list) | length == 0) and
+    (firewall.shaper is mapping)
+  vpn: >-
+    vpn is mapping and
+    (vpn.keys() | list | difference(['netbird']) | length == 0) and
+    (['netbird'] | difference(vpn.keys() | list) | length == 0) and
+    (vpn.netbird is mapping)
+  services: >-
+    services is mapping and
+    (services.keys() | list | difference(['dnsmasq', 'unbound', 'mdns_repeater',
+      'acme', 'captiveportal', 'suricata', 'node_exporter', 'monit', 'ntopng',
+      'vnstat']) | length == 0) and
+    (['dnsmasq', 'unbound', 'mdns_repeater', 'acme', 'captiveportal', 'suricata',
+      'node_exporter', 'monit', 'ntopng', 'vnstat']
+      | difference(services.keys() | list) | length == 0)

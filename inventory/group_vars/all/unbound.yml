@@ -58,7 +58,7 @@ unbound_defaults:
       command: unbound restart
       minutes: "20"
 
-unbound_cfg: "{{ unbound_defaults | combine(unbound | default({}, true), recursive=True) }}"
+unbound_cfg: "{{ unbound_defaults | combine(((services | default({}, true)).get('unbound', {}) | default({}, true)), recursive=True) }}"
 unbound_enable: "{{ unbound_cfg.general.enable | bool }}"
 unbound_general: "{{ unbound_cfg.general }}"
 unbound_advanced: "{{ unbound_cfg.advanced }}"

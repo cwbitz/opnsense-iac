@@ -12,7 +12,7 @@ shaper_defaults:
   rules:
     rule: []
 
-shaper_cfg: "{{ shaper_defaults | combine(shaper | default({}, true), recursive=True) }}"
+shaper_cfg: "{{ shaper_defaults | combine(((firewall | default({}, true)).get('shaper', {}) | default({}, true)), recursive=True) }}"
 shaper_enable: "{{ shaper_cfg.enable | bool }}"
 shaper_pipes: "{{ shaper_cfg.pipes.pipe }}"
 shaper_rules: "{{ shaper_cfg.rules.rule }}"

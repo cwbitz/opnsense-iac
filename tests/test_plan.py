@@ -70,6 +70,7 @@ class PlanTest(unittest.TestCase):
             monit=plan["monit"],
             syslog=plan["syslog"],
             system=plan["system"],
+            lobby=plan["lobby"],
             theme=plan.get("theme"),
             acme=plan["acme"],
             netbird=plan["netbird"],
@@ -190,7 +191,7 @@ class PlanTest(unittest.TestCase):
     def test_unbound_dhcp_registration_must_be_off(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["general"]["regdhcp"] = True
-        self.assertTrue(any("unbound.general.regdhcp" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.general.regdhcp" in error for error in self.validate(plan)))
 
     def test_wrong_expected_count_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -277,17 +278,17 @@ class PlanTest(unittest.TestCase):
     def test_invalid_dns_host_address_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["hosts"]["host"][0]["server"] = "not-an-ip"
-        self.assertTrue(any("unbound.hosts.host[0].server" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.hosts.host[0].server" in error for error in self.validate(plan)))
 
     def test_invalid_unbound_host_key_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["hosts"]["host"][0]["address"] = "192.0.2.1"
-        self.assertTrue(any("unbound.hosts.host[0]: unknown keys" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.hosts.host[0]: unknown keys" in error for error in self.validate(plan)))
 
     def test_invalid_dnsbl_policy_and_nxdomain_address_are_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["dnsbl"]["blocklist"][0]["address"] = "not-an-ip"
-        self.assertTrue(any("unbound.dnsbl.blocklist[0].address" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.dnsbl.blocklist[0].address" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["dnsbl"]["blocklist"][0]["nxdomain_address"] = "0.0.0.0"
         self.assertTrue(any("unknown keys" in error for error in self.validate(plan)))
@@ -295,7 +296,7 @@ class PlanTest(unittest.TestCase):
     def test_invalid_dns_forward_port_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["dots"]["dot"][0]["port"] = 0
-        self.assertTrue(any("unbound.dots.dot[0].port" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.dots.dot[0].port" in error for error in self.validate(plan)))
 
     def test_unbound_proxy_forwarder_falls_back_by_default(self) -> None:
         dots = self.plan["unbound"]["dots"]["dot"]
@@ -303,7 +304,7 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(catchall["forward_first"])
         plan = copy.deepcopy(self.plan)
         next(dot for dot in plan["unbound"]["dots"]["dot"] if dot["domain"] == "")["forward_first"] = "yes"
-        self.assertTrue(any("unbound.dots.dot[0].forward_first" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.dots.dot[0].forward_first" in error for error in self.validate(plan)))
 
     def test_xproxy_gateway_group_fields_are_validated(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -311,24 +312,24 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(any("gateway and group names must be unique" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["network"]["xproxy"]["gateway"]["backup"] = "bad name!"
-        self.assertTrue(any("network.xproxy.gateway.backup" in error for error in self.validate(plan)))
+        self.assertTrue(any("interfaces.xproxy.gateway.backup" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["network"]["xproxy"]["gateway"]["unexpected"] = "X"
-        self.assertTrue(any("network.xproxy.gateway: unknown keys" in error for error in self.validate(plan)))
+        self.assertTrue(any("interfaces.xproxy.gateway: unknown keys" in error for error in self.validate(plan)))
 
     def test_invalid_wan_mtu_and_mss_are_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["network"]["wan"]["mtu"] = 500
-        self.assertTrue(any("network.wan.mtu" in error for error in self.validate(plan)))
+        self.assertTrue(any("interfaces.wan.mtu" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["network"]["wan"]["mss"] = plan["network"]["wan"]["mtu"]
-        self.assertTrue(any("network.wan.mss" in error for error in self.validate(plan)))
+        self.assertTrue(any("interfaces.wan.mss" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["network"]["wan"]["pd_len"] = 40
-        self.assertTrue(any("network.wan.pd_len" in error for error in self.validate(plan)))
+        self.assertTrue(any("interfaces.wan.pd_len" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["network"]["wan"]["pd_len"] = "60"
-        self.assertTrue(any("network.wan.pd_len" in error for error in self.validate(plan)))
+        self.assertTrue(any("interfaces.wan.pd_len" in error for error in self.validate(plan)))
 
     def test_invalid_system_dns_server_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -338,24 +339,24 @@ class PlanTest(unittest.TestCase):
     def test_invalid_dns_cron_fields_are_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["cron"]["minutes"] = "60"
-        self.assertTrue(any("unbound.cron.minutes" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.cron.minutes" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["cron"]["restart"]["minutes"] = "99"
-        self.assertTrue(any("unbound.cron.restart.minutes" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.cron.restart.minutes" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["cron"]["hours"] = "24"
-        self.assertTrue(any("unbound.cron.hours" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.unbound.cron.hours" in error for error in self.validate(plan)))
 
     def test_invalid_ntopng_retention_days_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["ntopng"]["general"]["enable"] = True
         plan["ntopng"]["retention_days"] = 0
-        self.assertTrue(any("ntopng.retention_days" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.ntopng.retention_days" in error for error in self.validate(plan)))
 
     def test_invalid_ntopng_geoip_url_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["ntopng"]["geoip"] = "ftp://example.com/geoip"
-        self.assertTrue(any("ntopng.geoip" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.ntopng.geoip" in error for error in self.validate(plan)))
 
     def test_netbird_settings_use_raw_xml_names(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -363,22 +364,22 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.validate(plan), [])
         plan = copy.deepcopy(self.plan)
         plan["netbird"]["settings"]["general"]["enable"] = "yes"
-        self.assertTrue(any("netbird.settings.general.enable" in error for error in self.validate(plan)))
+        self.assertTrue(any("vpn.netbird.settings.general.enable" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["netbird"]["settings"]["general"]["wireguardPort"] = 0
-        self.assertTrue(any("netbird.settings.general.wireguardPort" in error for error in self.validate(plan)))
+        self.assertTrue(any("vpn.netbird.settings.general.wireguardPort" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["netbird"]["settings"]["firewall"]["trafficHandling"] = "opnsense"
-        self.assertTrue(any("netbird.settings.firewall: unknown keys" in error for error in self.validate(plan)))
+        self.assertTrue(any("vpn.netbird.settings.firewall: unknown keys" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["netbird"]["authentication"]["setupKey"] = "secret"
-        self.assertTrue(any("netbird.authentication: unknown keys" in error for error in self.validate(plan)))
+        self.assertTrue(any("vpn.netbird.authentication: unknown keys" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["netbird"]["authentication"]["managementUrl"] = "not-a-url"
-        self.assertTrue(any("netbird.authentication.managementUrl" in error for error in self.validate(plan)))
+        self.assertTrue(any("vpn.netbird.authentication.managementUrl" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["netbird"]["overlay_network"] = "not-a-cidr"
-        self.assertTrue(any("netbird.overlay_network" in error for error in self.validate(plan)))
+        self.assertTrue(any("vpn.netbird.overlay_network" in error for error in self.validate(plan)))
         plan = copy.deepcopy(self.plan)
         plan["firewall"]["rules"][1]["gate"] = "unknown"
         self.assertTrue(any("firewall.rules[1].gate" in error for error in self.validate(plan)))
@@ -423,33 +424,33 @@ class PlanTest(unittest.TestCase):
     def test_invalid_ids_log_payload_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["suricata"]["general"]["LogPayload"] = "yes"
-        self.assertTrue(any("suricata.general.LogPayload" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.suricata.general.LogPayload" in error for error in self.validate(plan)))
 
     def test_invalid_ids_divert_listeners_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["suricata"]["general"]["divert_listeners"] = 0
-        self.assertTrue(any("suricata.general.divert_listeners" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.suricata.general.divert_listeners" in error for error in self.validate(plan)))
 
     def test_unknown_etpro_telemetry_key_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["suricata"]["rulesets"]["etpro_telemetry"]["unexpected"] = True
-        self.assertTrue(any("suricata.rulesets.etpro_telemetry" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.suricata.rulesets.etpro_telemetry" in error for error in self.validate(plan)))
 
     def test_unknown_ruleset_key_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["suricata"]["rulesets"]["unexpected"] = True
-        self.assertTrue(any("suricata.rulesets: unknown keys" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.suricata.rulesets: unknown keys" in error for error in self.validate(plan)))
 
     def test_et_pro_with_et_open_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["suricata"]["rulesets"]["et_pro"]["enable"] = True
-        self.assertTrue(any("suricata.rulesets.et_pro" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.suricata.rulesets.et_pro" in error for error in self.validate(plan)))
 
     def test_et_pro_with_telemetry_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["suricata"]["rulesets"]["et_pro"]["enable"] = True
         plan["suricata"]["rulesets"]["etpro_telemetry"]["enable"] = True
-        self.assertTrue(any("suricata.rulesets.et_pro" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.suricata.rulesets.et_pro" in error for error in self.validate(plan)))
 
     def test_et_open_with_telemetry_is_rejected_as_duplicate(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -493,19 +494,19 @@ class PlanTest(unittest.TestCase):
     def test_unknown_vnstat_interface_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["flow"]["vnstat"]["interface"] = ["no-such-vlan"]
-        self.assertTrue(any("flow.vnstat.interface" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.vnstat.interface" in error for error in self.validate(plan)))
 
     def test_invalid_vnstat_month_rotate_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["flow"]["vnstat"]["month_rotate"] = 29
-        self.assertTrue(any("flow.vnstat.month_rotate" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.vnstat.month_rotate" in error for error in self.validate(plan)))
 
     def test_netflow_pppoe_wan_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["flow"]["netflow"]["capture"]["interfaces"] = ["wan"]
         self.assertTrue(
             any(
-                "flow.netflow.capture.interfaces" in error and "PPPoE" in error
+                "reporting.netflow.capture.interfaces" in error and "PPPoE" in error
                 for error in self.validate(plan)
             )
         )
@@ -513,35 +514,35 @@ class PlanTest(unittest.TestCase):
     def test_invalid_monit_threshold_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["monit"]["thresholds"]["cpu_percent"] = 101
-        self.assertTrue(any("monit.thresholds.cpu_percent" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.monit.thresholds.cpu_percent" in error for error in self.validate(plan)))
 
     def test_invalid_portal_voucher_length_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["captiveportal"]["voucher"]["usernameLength"] = 0
-        self.assertTrue(any("captiveportal.voucher.usernameLength" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.captiveportal.voucher.usernameLength" in error for error in self.validate(plan)))
 
     def test_invalid_portal_voucher_password_length_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["captiveportal"]["voucher"]["passwordLength"] = -1
-        self.assertTrue(any("captiveportal.voucher.passwordLength" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.captiveportal.voucher.passwordLength" in error for error in self.validate(plan)))
 
     def test_local_auth_enforce_group_is_rejected_with_vouchers(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["captiveportal"]["local_auth"]["enable"] = True
         plan["captiveportal"]["local_auth"]["authEnforceGroup"] = "portal-users"
-        self.assertTrue(any("captiveportal.local_auth.authEnforceGroup" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.captiveportal.local_auth.authEnforceGroup" in error for error in self.validate(plan)))
 
     def test_local_auth_invalid_group_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["captiveportal"]["local_auth"]["authEnforceGroup"] = "bad group!"
-        self.assertTrue(any("captiveportal.local_auth.authEnforceGroup" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.captiveportal.local_auth.authEnforceGroup" in error for error in self.validate(plan)))
 
     def enable_acme_portal(self, plan: dict) -> None:
         plan["acme"]["settings"]["enable"] = True
         plan["acme"]["certificates"]["certificate"] = [
             {
                 "enable": True,
-                "name": "captiveportal.example.com",
+                "name": "services.captiveportal.example.com",
                 "altNames": [],
                 "account": "opnsense-iac",
                 "validationMethod": "acme-dns01",
@@ -550,8 +551,8 @@ class PlanTest(unittest.TestCase):
                 "autoRenewal": True,
             }
         ]
-        plan["captiveportal"]["zones"]["zone"][0]["certificate"] = "captiveportal.example.com"
-        plan["captiveportal"]["zones"]["zone"][0]["servername"] = "captiveportal.example.com"
+        plan["captiveportal"]["zones"]["zone"][0]["certificate"] = "services.captiveportal.example.com"
+        plan["captiveportal"]["zones"]["zone"][0]["servername"] = "services.captiveportal.example.com"
 
     def test_acme_valid_enabled_configuration(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -562,7 +563,7 @@ class PlanTest(unittest.TestCase):
     def test_acme_enabled_requires_an_enabled_certificate(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["acme"]["settings"]["enable"] = True
-        self.assertTrue(any("acme.certificates.certificate" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.acme.certificates.certificate" in error for error in self.validate(plan)))
 
     def test_acme_certificate_requires_domain(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -617,13 +618,13 @@ class PlanTest(unittest.TestCase):
         plan = copy.deepcopy(self.plan)
         self.enable_acme_portal(plan)
         plan["acme"]["validations"]["validation"][0]["dns_service"] = "cloudflare"
-        self.assertTrue(any("acme.validations.validation[0].dns_service" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.acme.validations.validation[0].dns_service" in error for error in self.validate(plan)))
 
     def test_acme_invalid_dns_sleep_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         self.enable_acme_portal(plan)
         plan["acme"]["validations"]["validation"][0]["dns_sleep"] = 90000
-        self.assertTrue(any("acme.validations.validation[0].dns_sleep" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.acme.validations.validation[0].dns_sleep" in error for error in self.validate(plan)))
 
     def test_portal_acme_certificate_unknown_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -634,13 +635,13 @@ class PlanTest(unittest.TestCase):
     def test_portal_zone_unknown_key_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["captiveportal"]["zones"]["zone"][0]["unexpected"] = "6b1cd41238ad4"
-        self.assertTrue(any("captiveportal.zones.zone[0]: unknown keys" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.captiveportal.zones.zone[0]: unknown keys" in error for error in self.validate(plan)))
 
     def test_portal_acme_certificate_requires_acme_enabled(self) -> None:
         plan = copy.deepcopy(self.plan)
         self.enable_acme_portal(plan)
         plan["acme"]["settings"]["enable"] = False
-        self.assertTrue(any("requires acme.settings.enable true" in error for error in self.validate(plan)))
+        self.assertTrue(any("requires services.acme.settings.enable true" in error for error in self.validate(plan)))
 
     def test_portal_servername_must_match_selected_certificate(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -659,22 +660,22 @@ class PlanTest(unittest.TestCase):
         plan = copy.deepcopy(self.plan)
         plan["mdns_repeater"]["enable"] = True
         plan["mdns_repeater"]["interfaces"] = ["lan"]
-        self.assertTrue(any("mdns_repeater.interfaces" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.mdns_repeater.interfaces" in error for error in self.validate(plan)))
 
     def test_mdns_repeater_rejects_non_ipv4_blocklist_entry(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["mdns_repeater"]["blocklist"] = ["2001:db8::/32"]
-        self.assertTrue(any("mdns_repeater.blocklist" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.mdns_repeater.blocklist" in error for error in self.validate(plan)))
 
     def test_monit_ntfy_password_is_rejected_inline(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["monit"]["ntfy"]["password"] = "plaintext"
-        self.assertTrue(any("monit.ntfy.password" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.monit.ntfy.password" in error for error in self.validate(plan)))
 
     def test_invalid_vnstat_widget_flag_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["flow"]["vnstat"]["widget"] = "yes"
-        self.assertTrue(any("flow.vnstat.widget" in error for error in self.validate(plan)))
+        self.assertTrue(any("services.vnstat.widget" in error for error in self.validate(plan)))
 
     def test_vnstat_dashboard_widget_add_and_remove(self) -> None:
         import base64

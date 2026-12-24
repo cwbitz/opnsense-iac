@@ -95,7 +95,7 @@ no endpoint for these. The `os` role applies the OS/PAM passwords from
 root's OS/PAM password is the console and `su` break-glass credential, while
 its OPNsense GUI local-auth password is not managed because root has no GUI
 privilege, API key or SSH access. The `system` role applies the GUI language,
-the top-level `theme` value and idle session timeout
+the `system.theme` value and idle session timeout
 (`system.webgui.session_timeout`, 15 minutes by default instead of OPNsense's
 240-minute default) over SSH. Session timeout is enforced by the GUI/PHP
 request code, and a timeout change regenerates the WebGui PHP template without
@@ -195,8 +195,8 @@ never automated because it can replace the management path. See
   the `iac` group because it manages every slice. Rotate the pair if it is
   ever exposed; update the vault and re-run the preflight.
 - The GUI certificate is operator-owned. The captive portal uses the
-  `os-acme-client` certificate selected by `captiveportal.zones.zone[].certificate` when
-  `acme.settings.enable` is true; ACME DNS API credentials stay in the encrypted vault
+  `os-acme-client` certificate selected by `services.captiveportal.zones.zone[].certificate` when
+  `services.acme.settings.enable` is true; ACME DNS API credentials stay in the encrypted vault
   and private keys stay on the firewall, never in this repository.
 - `no_log: true` is set on every task that handles a secret. The collection
   also treats `api_secret` as `no_log`.
@@ -204,10 +204,10 @@ never automated because it can replace the management path. See
 ## Logging and retention
 
 Firewall, Dnsmasq, Unbound and Suricata logs go to the central receiver over
-UDP. Query logging is off unless `unbound.advanced.logqueries` is enabled. The
-`syslog.general.maxpreserve` knob sets OPNsense's local syslog preservation;
+UDP. Query logging is off unless `services.unbound.advanced.logqueries` is enabled. The
+`system.logging.general.maxpreserve` knob sets OPNsense's local syslog preservation;
 cap retention on the receiver separately and in Suricata
-(`suricata.general.AlertSaveLogs`). Suricata payload capture is off by default
-(`suricata.general.LogPayload: false`); enable it only for a bounded debugging
+(`services.suricata.general.AlertSaveLogs`). Suricata payload capture is off by default
+(`services.suricata.general.LogPayload: false`); enable it only for a bounded debugging
 window.
 NetFlow/Insight retention is bounded by the collector, not the router.

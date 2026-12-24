@@ -20,7 +20,7 @@ monit_defaults:
     topic: "monit_alerts"
     username: "admin"
 
-monit_cfg: "{{ monit_defaults | combine(monit | default({}, true), recursive=True) }}"
+monit_cfg: "{{ monit_defaults | combine(((services | default({}, true)).get('monit', {}) | default({}, true)), recursive=True) }}"
 monit_enable: "{{ monit_cfg.general.enable | bool }}"
 monit_thresholds: "{{ monit_cfg.thresholds }}"
 monit_restart_limit: "{{ monit_cfg.restart_limit }}"

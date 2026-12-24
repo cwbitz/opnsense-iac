@@ -74,7 +74,7 @@ timezone, NTP, resolver order), sshd settings, HTTPS GUI transport, logical
 interface assignment, per-interface addresses/IPv6 tracking or PPPoE. The
 transport play (over SSH, before the API preflight) applies hostname/domain,
 timezone, NTP servers, resolver order, SSH enablement/sshd policy,
-`system.language`, top-level `theme`, `system.webgui.session_timeout`,
+`system.language`, `system.theme`, `system.webgui.session_timeout`,
 `system.webgui.protocol` (`https` by default) and
 `system.webgui.disablehttpredirect`. The `os` role sets the OS/PAM passwords
 (including root's console/`su` password from `vault_user_root_pam_password`) over
@@ -95,8 +95,8 @@ bootstrap is:
   deploy first connects as root over SSH, creates or updates `iac`, syncs the
   OS account, installs the sudoers drop-in, generates the API key/secret and
   writes it into the encrypted host vault, then converges the router. Set
-  `network.devices.wan_mac`/`trunk_mac` and each
-  `network.interfaces.<name>.track6_prefix_id`; the `network` role assigns the
+  `interfaces.devices.wan_mac`/`trunk_mac` and each
+  `interfaces.assignments.<name>.track6_prefix_id`; the `network` role assigns the
   trunk VLANs to `lan`/`opt1`…`opt8`, writes their descriptions and static
   IPv4 addresses, and applies the IPv6 plan over SSH.
 

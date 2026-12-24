@@ -9,7 +9,8 @@
         dest: "{{ playbook_dir }}/.plan.json"
         content: >-
           {{ {'network': network_cfg,
-              'theme': theme,
+              'lobby': lobby_cfg,
+              'theme': system_theme,
               'dnsmasq': dnsmasq_cfg,
               'dnsmasq_forward_zones': dnsmasq_forward_zones,
               'firewall': firewall_cfg,

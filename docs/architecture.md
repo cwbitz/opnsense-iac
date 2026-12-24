@@ -32,19 +32,27 @@ together.
 
 ## Operator knob naming and value types
 
+Top-level operator containers mirror the OPNsense GUI menu layout: `lobby`
+(Dashboard), `reporting` (NetFlow), `system` (Settings/Firmware/Logging),
+`interfaces` (Assignments/Devices/VLANs/xproxy), `firewall` (Aliases/Rules/NAT/
+Shaper), `vpn` (NetBird) and `services` (DNS/DHCP/security/monitoring
+plugins). `users` remains the top-level OS/PAM identity contract (System >
+Access > Users); the API contract and deployment-scope fields stay top-level.
+
 OPNsense-backed operator keys use the exact raw `config.xml` field names and
-the original XML tree hierarchy. For example, Dnsmasq uses `dnsmasq.enable`,
-`dnsmasq.dhcp.domain`, `dnsmasq.dhcp_ranges[].start_addr` and
-`dnsmasq.hosts[].hwaddr`; Unbound uses `unbound.general.*`,
-`unbound.advanced.logqueries`, `unbound.acls.acl`, `unbound.dnsbl.blocklist[]`,
-`unbound.hosts.host[].rr`/`.server` and `unbound.dots.dot`; Syslog uses
-`syslog.general.*` and `syslog.destinations.destination[].*`. The collection
+the original XML tree hierarchy underneath those GUI-domain containers. For example, Dnsmasq uses `services.dnsmasq.enable`,
+`services.dnsmasq.dhcp.domain`, `services.dnsmasq.dhcp_ranges[].start_addr` and
+`services.dnsmasq.hosts[].hwaddr`; Unbound uses `services.unbound.general.*`,
+`services.unbound.advanced.logqueries`, `services.unbound.acls.acl`, `services.unbound.dnsbl.blocklist[]`,
+`services.unbound.hosts.host[].rr`/`.server` and `services.unbound.dots.dot`; Syslog uses
+`system.logging.general.*` and `system.logging.destinations.destination[].*`. The collection
 module argument names (`dhcp_domain`, `record_type`, `value`, `providers`,
 `target`, ...) are an internal adapter detail, not the operator schema.
 
 The remaining keys are limited to documented structural containers (for
-example `users`), cross-resource gates/derived sets (`firewall.policy_routing`,
-`firewall.checks`, `monit.thresholds`, `unbound.cron`), and project-only
+example `lobby.dashboard`, `interfaces.assignments`, `firewall.shaper`,
+`users`), cross-resource gates/derived sets (`firewall.policy_routing`,
+`firewall.checks`, `services.monit.thresholds`, `services.unbound.cron`), and project-only
 extensions. Every extension is documented in [services.md](services.md).
 
 YAML operator knobs use native booleans (`true`/`false`) by convention.
@@ -115,7 +123,7 @@ The OPNsense REST API deliberately does not expose:
 - logical interface assignment (`lan`, `opt1`, …);
 - per-interface IPv4 addresses, IPv6 tracking (`ipaddrv6=idassoc6`,
   `track6-interface`, `track6-prefix-id`) and RA;
-- the GUI language (`system/language`), theme (top-level `config.xml` `theme` value) and
+- the GUI language (`system/language`), theme (`system.theme`, stored in the top-level `config.xml` `theme` value) and
   idle session timeout (`system/webgui/session_timeout`).
 
 The project does not fake these. It:
@@ -169,11 +177,11 @@ repository does **not** install or configure it. It owns only:
 - egress WAN access and NAT rules for the proxy host's own traffic.
 
 The source VLANs and the excluded local destinations are knobs under
-`network.xproxy.policy_routing`. Guest is not policy-routed: its public IPv4
+`interfaces.xproxy.policy_routing`. Guest is not policy-routed: its public IPv4
 TCP/UDP traffic uses the direct-WAN rule `GUEST-to-WAN-TCP-UDP`, IPv6 is
 disabled, and local destinations are rejected. `prod` and `dmz`
 are included because the proxy host's forwarding egress is the dedicated
-VLAN 255. The direct fallback is `network.xproxy.enable: false`
+VLAN 255. The direct fallback is `interfaces.xproxy.enable: false`
 (removes the gateway and the policy rules); the runbook documents the cutover.
 
 ## IPv6 tunnel / WireGuard boundary

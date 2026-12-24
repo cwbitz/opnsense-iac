@@ -41,13 +41,13 @@ The WAN and trunk NICs are **not** hard-coded as `igc0`/`igc1`. The role reads
 `Interfaces → Overview` through the API and matches the NIC MAC against:
 
 ```yaml
-network:
+interfaces:
   devices:
     wan_mac: "02:00:00:00:00:01"
     trunk_mac: "02:00:00:00:00:02"
 ```
 
-An explicit `network.devices.wan_device` / `trunk_device` is an escape hatch
+An explicit `interfaces.devices.wan_device` / `trunk_device` is an escape hatch
 for a NIC with no readable MAC. When neither resolves, the run fails with an
 actionable message.
 
@@ -61,13 +61,13 @@ interfaces and reading the API overview back:
 1. `lan` (the declared `native` interface) is bound to the resolved physical
    trunk NIC; each tagged interface is bound to the VLAN device matching its
    `vlan` tag on the trunk NIC, with identifier
-   `network.interfaces.<name>.interface_id` (for example `opt1`…`opt8`) and
+   `interfaces.assignments.<name>.interface_id` (for example `opt1`…`opt8`) and
    description `VLAN<id> <name>`.
 2. Each declared static IPv4 CIDR becomes `ipaddr`/`subnet` on that interface.
 3. Each `ipv6: true` interface gets `ipaddrv6=idassoc6`, `subnetv6=64`,
    `track6-interface=wan` and its declared `track6-prefix-id`; `ipv6: false`
    interfaces get IPv6 removed; the xproxy transit gets the static
-   `network.xproxy.transit.ipv6`.
+   `interfaces.xproxy.transit.ipv6`.
 4. The PPPoE entry is created from the resolved WAN NIC, `wan` is bound to
    `pppoe0`, and the vault credentials, MTU and DHCPv6 mode are applied.
 5. The plan refuses to reassign a device that is already bound to a different
@@ -89,11 +89,11 @@ enablement for deploy's `iac` bootstrap.
   SSH because the REST API has no PPPoE or per-interface address endpoint. It
   compares the stored values, reconfigures only changed interfaces, and reads
   the API overview afterward.
-- `network.wan.mtu` sets the PPPoE MTU (1492). `network.wan.mss` sets the TCP
+- `interfaces.wan.mtu` sets the PPPoE MTU (1492). `interfaces.wan.mss` sets the TCP
   MSS clamp (1452) on the `wan` interface; OPNsense stores the MTU-equivalent
   value (`mss + 40`) and renders the IPv4/IPv6 scrub clamp. The PPPoE link
   keeps OPNsense's default `tcpmssfix` enabled.
-- `network.wan.pd_len` is the delegated IPv6 prefix length in bits (60 in the
+- `interfaces.wan.pd_len` is the delegated IPv6 prefix length in bits (60 in the
   example). OPNsense stores the per-interface SLA length as
   `dhcp6-ia-pd-len = 64 - pd_len` (4 for a `/60`); the role writes the raw
   value when IPv6 is enabled so the tracked VLANs receive their `/64`s.
@@ -105,7 +105,7 @@ enablement for deploy's `iac` bootstrap.
 
 ## IPv6
 
-- DHCPv6-PD with a `/60` (`network.wan.pd_len: 60`), tracked on every VLAN
+- DHCPv6-PD with a `/60` (`interfaces.wan.pd_len: 60`), tracked on every VLAN
   except `guest`, which stays IPv4-only so the captive portal cannot be
   bypassed over IPv6. Tracked
   interfaces use OPNsense's modern **Identity Association** (`idassoc6`) mode
@@ -119,7 +119,7 @@ enablement for deploy's `iac` bootstrap.
   minute) with the static `LOCAL_SCOPE_v6nets`, and IPv6 rule sources use the
   interface key; an ISP prefix rotation therefore needs no deployment.
 - The WAN input rules allow ICMPv6 control, MLD and DHCPv6 client traffic.
-- `network.checks.require_ipv6` fails the run when the WAN has no IPv6
+- `interfaces.checks.require_ipv6` fails the run when the WAN has no IPv6
   address, so a silently broken PD does not pass validation.
 
 ### IPv6 follows the policy path
@@ -133,7 +133,7 @@ uses the direct-WAN rule instead. The IPv6 policy rule is a VLAN's only
 IPv6 internet path: there are no `*-to-WAN-IPv6` rules.
 
 The transit leg is a ULA between the router and the VM. The transit interface
-holds the static `network.xproxy.transit.ipv6` (`2001:db8:254::1/64` in the
+holds the static `interfaces.xproxy.transit.ipv6` (`2001:db8:254::1/64` in the
 real plan) and the VM the peer `2001:db8:254::2`; the VM's egress NIC takes a global
 address from the RA on the egress VLAN, so proxied traffic leaves through the
 proxy's own egress. `network` asserts the static transit address because a
@@ -168,7 +168,7 @@ forwarding for clients.
 ## xproxy transit
 
 ```yaml
-network:
+interfaces:
   xproxy:
     enable: true
     transit:
@@ -202,8 +202,8 @@ network:
   `gateway: XPROXY_FAILOVER` (IPv4) and `gateway: XPROXY_V6_FAILOVER` (IPv6)
   for the source VLANs, excluding every local
   destination and every CIDR listed in
-  `network.xproxy.policy_routing.exclude_networks`. When NetBird is enabled,
-  `netbird.overlay_network` is added to that exclusion set automatically and
+  `interfaces.xproxy.policy_routing.exclude_networks`. When NetBird is enabled,
+  `vpn.netbird.overlay_network` is added to that exclusion set automatically and
   removed together with its alias when NetBird is disabled. The IPv4 exclusion group also nests
   `LOCAL_SCOPE_v4nets` (`224.0.0.0/4`, `255.255.255.255/32`) so multicast and
   broadcast stay local (for example mDNS to the repeater). Guest is not routed
@@ -225,7 +225,7 @@ network:
 ## Address changes
 
 The role never rewrites `ansible_host`, resets the connection or edits
-`known_hosts`. If `network.interfaces.lan.ipv4` moves away from the inventory
+`known_hosts`. If `interfaces.assignments.lan.ipv4` moves away from the inventory
 address:
 
 1. update `ansible_host` in the gitignored `inventory/hosts.yml`;

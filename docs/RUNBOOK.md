@@ -30,7 +30,7 @@ install is:
       encrypted host vault. The operator `admin` account is still managed by
       the `system` role from `users.admin.*`.
 - [ ] WAN NIC identified (PPPoE) and trunk NIC identified (switch); set
-      `network.devices.wan_mac` and `network.devices.trunk_mac`.
+      `interfaces.devices.wan_mac` and `interfaces.devices.trunk_mac`.
 - [ ] The `network` role creates the tagged VLAN devices through the API, then
       over SSH binds `lan` to the physical trunk NIC and each declared
       `interface_id` (`opt1`, …, `opt7` for the transit, `opt8` for the proxy
@@ -40,17 +40,17 @@ install is:
       different logical interface is refused instead of reassigned.
 - [ ] The `network` role creates the PPPoE entry from the vault credentials
       and binds `wan` to `pppoe0`.
-- [ ] IPv6 DHCPv6-PD `/60` on the WAN (`network.wan.pd_len`); the `network`
+- [ ] IPv6 DHCPv6-PD `/60` on the WAN (`interfaces.wan.pd_len`); the `network`
       role writes `dhcp6-ia-pd-len = 64 - pd_len` and the declared per-interface
       `idassoc6` tracking (`track6-interface=wan` and `track6-prefix-id` from
-      `network.interfaces.<name>.track6_prefix_id`), stateless Radvd entries
+      `interfaces.assignments.<name>.track6_prefix_id`), stateless Radvd entries
       and the static xproxy transit ULA over SSH. It also removes IPv6 from
       interfaces declared `ipv6: false` (for example `guest`). Verify the live
       interface overview after the first run.
 - [ ] The transport play applies hostname/domain, timezone, NTP servers,
       resolver order (`system.timezone`, `system.timeservers`,
       `system.dnsserver`, `system.prefer_ipv4`), SSH enablement/port/root-login/
-      password settings (`system.ssh`), GUI language, top-level `theme`,
+      password settings (`system.ssh`), GUI language, `system.theme`,
       15-minute idle session timeout and HTTPS transport
       (`system.webgui.protocol: https`,
       `system.webgui.disablehttpredirect: false`) over SSH by editing
@@ -170,7 +170,7 @@ addresses.
 - [ ] `nslookup`/`dig` through the router resolves a public name on `lan`.
 - [ ] The router resolves as `router-1.internal` from the explicit Unbound
       host override, and the router address has PTR `router-1.internal`; automatic
-      system records remain disabled (`unbound.general.noregrecords: true`).
+      system records remain disabled (`services.unbound.general.noregrecords: true`).
 - [ ] Static host overrides (`ap-1.lan.internal`, `docker-1.prod.internal`,
       …) resolve with one canonical PTR per IP; aliases such as
       `ntopng.example.com` are A-only (`addptr: false`).
@@ -197,7 +197,7 @@ addresses.
 - [ ] `Update Unbound DNSBLs` exists in the cron list and has run; trigger it
       once on the console with `configctl unbound dnsbl`, then
       `configctl unbound restart` (the daily follow-up restart runs at minute
-      20 of `unbound.cron.hours`).
+      20 of `services.unbound.cron.hours`).
 
 ### Guest portal
 
@@ -215,10 +215,10 @@ addresses.
       not appear), lets iOS re-query the RFC 8908 API (`captive:false`) and
       dismisses the “not connected to Internet” sheet without reconnecting
       Wi-Fi.
-- [ ] With `acme.settings.enable`: `Services → ACME Client → Certificates` shows the
+- [ ] With `services.acme.settings.enable`: `Services → ACME Client → Certificates` shows the
       issued certificates and `Services → ACME Client → Logs` shows no renewal
       error; the portal zone uses the certificate selected by
-      `captiveportal.zones.zone[].certificate` and a matching hostname.
+      `services.captiveportal.zones.zone[].certificate` and a matching hostname.
 - [ ] With a portal certificate: an HTTP probe receives the portal over HTTP
       (old-device fallback), while `/index.html` over HTTPS on the zone port
       serves the certificate; an RFC 8910/8908 client sees the API on HTTPS.
@@ -226,7 +226,7 @@ addresses.
       `Hostwatch` is enabled/running.
 - [ ] A pre-auth allowed address is reachable before login if configured.
 - [ ] The guest cap applies when guest pipes/rules are declared under
-      `shaper.pipes.pipe` and `shaper.rules.rule`.
+      `firewall.shaper.pipes.pipe` and `firewall.shaper.rules.rule`.
 
 ### Firewall and NAT
 
@@ -245,7 +245,7 @@ addresses.
 ### IDS
 
 - [ ] Suricata is running in IPS (`divert`) mode with `divert_listeners: 4`;
-      `ps` shows the `-d 8000` listeners and `suricata.general.mode=divert`.
+      `ps` shows the `-d 8000` listeners and `services.suricata.general.mode=divert`.
 - [ ] Firewall policy rules carry `divert-to 8000` for client internet paths
       (`XPROXY-Policy-Route`, `XPROXY-Policy-Route-v6-<VLAN>` and
       `GUEST-to-WAN-TCP-UDP`); management/self rules do not.
@@ -265,7 +265,7 @@ addresses.
       destination is the local `127.0.0.1:2056` collector.
 - [ ] `Services → VnStat` is enabled with `WAN` selected and shows WAN
       totals; the `Vnstat Traffic` widget is present on the Lobby dashboard of
-      every `webgui.login: true` operator (`flow.vnstat.widget`) and has data.
+      every `webgui.login: true` operator (`services.vnstat.widget`) and has data.
 - [ ] The `Vnstat Traffic` widget lists interfaces present in
       `/var/lib/vnstat/vnstat.db` (`vnstat --dbiflist 1`); interfaces from an
       earlier wider selection can remain listed with stale data until the
@@ -278,10 +278,10 @@ addresses.
       OPNsense GeoIP URL is cleared, and no Country-CSV download is configured.
 - [ ] OpenSearch Dashboards shows non-zero `Suricata IDS` events from the
       `suricata-*` index; OPNsense has the `OpenSearch Suricata EVE receiver`
-      syslog destination (UDP 5515) and `suricata.general.syslog_eve: true`.
+      syslog destination (UDP 5515) and `services.suricata.general.syslog_eve: true`.
 - [ ] `Services → Monit → Status` shows all managed service checks `OK`;
       stopping a test daemon triggers a bounded restart and an ntfy alert.
-- [ ] The Lobby dashboard matches `system.webgui.dashboard.widgets` (health,
+- [ ] The Lobby dashboard matches `lobby.dashboard.widgets` (health,
       firewall, interface/traffic/vnstat and service rows) for those accounts.
 - [ ] `curl http://<router>:9100/metrics` returns 200; Prometheus scrapes
       `:9100` and the existing Grafana alerts fire.
@@ -320,16 +320,16 @@ on the console:
 | API connection refused | installer left the GUI on HTTP and `opnsense_api_port` points at 443 | console/SSH enable HTTPS (`system.webgui.protocol: https`); the transport play converges it once SSH is reachable |
 | API unreachable | management VLAN/address changed | console; restore the address or the last backup; update `ansible_host` |
 | WAN down | PPPoE credentials/MTU | vault credentials; re-run `TAGS=network` or fix in GUI, then verify `pppoe0` |
-| No IPv6 | PD/idassoc6 | verify `network.wan.pd_len` (matches the ISP delegation), `network.interfaces.<name>.track6_prefix_id` and `TAGS=network`; check `dhcp6c` and radvd entries |
+| No IPv6 | PD/idassoc6 | verify `interfaces.wan.pd_len` (matches the ISP delegation), `interfaces.assignments.<name>.track6_prefix_id` and `TAGS=network`; check `dhcp6c` and radvd entries |
 | A dual-stack site stalls then loads | AAAA on a VLAN with no proxied IPv6 path | set `policy_routing.sources6` once the VM proxies IPv6; otherwise keep the VLAN IPv4-only (RA off on the console) |
 | DHCP clients get no lease | Dnsmasq range/interface mismatch or Kea still enabled | `validate_knobs`; `configctl dnsmasq status`; check the generated `/usr/local/etc/dnsmasq.conf` ranges and that `kea` is inactive |
 | DNS broken | Unbound ACL/port or local forwarder | console; `unbound-checkconf`; check the ACL, listener and `internal`/reverse forwarders to `127.0.0.1:53053` |
-| A censored site answers SERVFAIL | the resolver has no proxy-side path | check `unbound.dots.dot` (catch-all domain/server/port) and that the proxy DNS service answers on the transit peer; the forwarder must not point at a public resolver |
+| A censored site answers SERVFAIL | the resolver has no proxy-side path | check `services.unbound.dots.dot` (catch-all domain/server/port) and that the proxy DNS service answers on the transit peer; the forwarder must not point at a public resolver |
 | Firewall locks SSH/GUI | input rule | console; restore the backup or disable the rule |
 | Portal redirects forever | pre-auth addresses/portal ports | check 8000/9000 and the walled garden |
 | IDS no alerts | wrong mode or divert rules | confirm Suricata runs in the configured `pcap` or `divert` mode and client rules carry `divert-to 8000`; do not use Netmap on the `igc` trunk |
-| IDS change cuts management | drop policy or over-broad divert rule | console/SSH rollback: set `suricata.general.mode: pcap` and redeploy `TAGS=suricata,firewall`; keep management/self rules out of divert |
-| NetFlow empty | target/interface | check the collector; confirm `flow.netflow.capture.interfaces` is the physical trunk (`lan`), not PPPoE `wan`; check `flowctl_stats.py` and `/var/log/flowd.log` |
+| IDS change cuts management | drop policy or over-broad divert rule | console/SSH rollback: set `services.suricata.general.mode: pcap` and redeploy `TAGS=suricata,firewall`; keep management/self rules out of divert |
+| NetFlow empty | target/interface | check the collector; confirm `reporting.netflow.capture.interfaces` is the physical trunk (`lan`), not PPPoE `wan`; check `flowctl_stats.py` and `/var/log/flowd.log` |
 | Announcements widget fails to load | `firmware feed` exceeds the widget's 5s AJAX timeout when the router selects a stalled IPv6 path to the forum feed | set `system.prefer_ipv4: true` and redeploy `TAGS=system`; verify `configctl firmware feed` returns within 5s and `/api/core/dashboard/product_info_feed` returns JSON |
 
 Rollback is always a console operation; the project never automates a
@@ -346,7 +346,7 @@ notifies ntfy. Ansible only configures those layers; no deploy is needed when
 the proxy goes down. Failover is fail-open to the direct WAN path while the
 proxy is unavailable. To take the proxy out of the path permanently:
 
-1. set `network.xproxy.enable: false`;
+1. set `interfaces.xproxy.enable: false`;
 2. run `make deploy TAGS=network,firewall` (the firewall pass drops the rules
    that reference the failover groups; a following run removes the groups and
    transit gateways);

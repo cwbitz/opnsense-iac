@@ -68,7 +68,7 @@ The proxy host runs separately. OPNsense owns only:
 - the `xproxy` gateway to the proxy host's transit address;
 - the floating policy rule for the selected VLANs;
 - the host/QBT bypass, transit bypass, egress allow and NAT rules;
-- a direct fallback (`network.xproxy.enable: false`).
+- a direct fallback (`interfaces.xproxy.enable: false`).
 
 The VM's own management traffic and the forwarded BT port are bypassed before
 the policy route. `prod` and `dmz` are policy sources because the VM's egress

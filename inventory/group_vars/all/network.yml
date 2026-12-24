@@ -1,5 +1,6 @@
 ---
-# Interfaces, VLANs, PPPoE, IPv6 and the xproxy transit leg.
+# Interfaces (Interfaces > Assignments / Devices / VLANs), PPPoE, IPv6 and the
+# xproxy transit leg.
 #
 # The REST API can create VLAN devices, but it cannot assign logical
 # interfaces or set per-interface addresses. The role creates the VLAN devices
@@ -7,7 +8,7 @@
 # the PPPoE WAN and the IPv6 plan over SSH, and asserts the declared plan
 # against the running configuration before any other slice changes anything.
 
-network_defaults:
+interfaces_defaults:
   enable: true
   wan:
     proto: pppoe
@@ -23,7 +24,7 @@ network_defaults:
     trunk_mac: ""
     wan_device: ""
     trunk_device: ""
-  interfaces:
+  assignments:
     lan:
       vlan: 10
       native: true
@@ -88,7 +89,11 @@ network_defaults:
     require_ipv6: true
     require_addresses: true
 
-network_cfg: "{{ network_defaults | combine(network | default({}, true), recursive=True) }}"
+interfaces_cfg: "{{ interfaces_defaults | combine(interfaces | default({}, true), recursive=True) }}"
+network_cfg: >-
+  {{ interfaces_cfg
+     | dict2items | rejectattr('key', 'equalto', 'assignments') | items2dict
+     | combine({'interfaces': interfaces_cfg.assignments}, recursive=True) }}
 network_enable: "{{ network_cfg.enable | bool }}"
 network_interfaces: "{{ network_cfg.interfaces }}"
 network_vlans: >-

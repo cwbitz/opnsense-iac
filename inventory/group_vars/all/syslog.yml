@@ -51,7 +51,7 @@ syslog_defaults:
         rfc5424: false
         description: OpenSearch Suricata EVE receiver
 
-syslog_cfg: "{{ syslog_defaults | combine(syslog | default({}, true), recursive=True) }}"
+syslog_cfg: "{{ syslog_defaults | combine(((system | default({}, true)).get('logging', {}) | default({}, true)), recursive=True) }}"
 syslog_enable: "{{ syslog_cfg.general.enable | bool }}"
 syslog_destinations: "{{ syslog_cfg.destinations.destination }}"
 syslog_maxpreserve: "{{ syslog_cfg.general.maxpreserve | int }}"

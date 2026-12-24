@@ -15,7 +15,7 @@ node_exporter_defaults:
   ntp: true
   zfs: true
 
-node_exporter_cfg: "{{ node_exporter_defaults | combine(node_exporter | default({}, true), recursive=True) }}"
+node_exporter_cfg: "{{ node_exporter_defaults | combine(((services | default({}, true)).get('node_exporter', {}) | default({}, true)), recursive=True) }}"
 node_exporter_enable: "{{ node_exporter_cfg.enable | bool }}"
 node_exporter_port: "{{ node_exporter_cfg.listenport | int }}"
 node_exporter_package: os-node_exporter

@@ -1,10 +1,10 @@
 ---
-# Flow accounting: local NetFlow collection for the built-in Insight view.
+# Flow accounting: local NetFlow collection for the built-in Insight view
+# (Reporting > NetFlow) and WAN accounting with os-vnstat (Services > vnStat).
 # NetFlow keys mirror OPNsense/Netflow; vnstat keys mirror
 # OPNsense/vnstat/general.
 
-flow_defaults:
-  enable: true
+reporting_defaults:
   netflow:
     enable: true
     capture:
@@ -17,14 +17,24 @@ flow_defaults:
       enable: true
     activeTimeout: 60
     inactiveTimeout: 15
-  vnstat:
-    enable: true
-    interface:
-      - wan
-    month_rotate: 1
-    widget: true
 
-flow_cfg: "{{ flow_defaults | combine(flow | default({}, true), recursive=True) }}"
+reporting_cfg: "{{ reporting_defaults | combine(reporting | default({}, true), recursive=True) }}"
+
+vnstat_defaults:
+  enable: true
+  interface:
+    - wan
+  month_rotate: 1
+  widget: true
+
+vnstat_cfg: "{{ vnstat_defaults | combine(((services | default({}, true)).get('vnstat', {}) | default({}, true)), recursive=True) }}"
+
+flow_cfg: >-
+  {{ {
+    'enable': (reporting_cfg.netflow.enable | default(false) | bool) or (vnstat_cfg.enable | default(false) | bool),
+    'netflow': reporting_cfg.netflow,
+    'vnstat': vnstat_cfg
+  } }}
 flow_enable: "{{ flow_cfg.enable | bool }}"
 flow_netflow: "{{ flow_cfg.netflow }}"
 flow_vnstat: "{{ flow_cfg.vnstat }}"

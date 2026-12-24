@@ -1,0 +1,167 @@
+---
+# Lobby dashboard defaults. Widget coordinates are the 12-column grid.
+
+lobby_defaults:
+  dashboard:
+    widgets:
+      - id: systeminformation
+        x: 0
+        y: 0
+        w: 2
+        h: 467
+        minW: 2
+      - id: memory
+        x: 2
+        y: 0
+        w: 1
+        h: 114
+        minW: 1
+      - id: disk
+        x: 3
+        y: 0
+        w: 1
+        h: 114
+        minW: 1
+      - id: interfacestatistics
+        x: 4
+        y: 0
+        w: 4
+        h: 289
+        minW: 2
+      - id: firewall
+        x: 8
+        y: 629
+        w: 4
+        h: 289
+        minW: 2
+        widget:
+          colorscheme: contrast
+      - id: cpu
+        x: 2
+        y: 228
+        w: 2
+        h: 377
+        minW: 2
+        widget:
+          graphs:
+            - total
+            - intr
+            - user
+            - sys
+      - id: gateways
+        x: 2
+        y: 724
+        w: 2
+        h: 422
+        minW: 2
+        sizeToContent: 650
+      - id: interfaces
+        x: 4
+        y: 289
+        w: 4
+        h: 728
+        minW: 2
+        sizeToContent: 733
+      - id: traffic
+        x: 8
+        y: 0
+        w: 4
+        h: 445
+        minW: 2
+        widget:
+          interfaces:
+            - lan
+            - wan
+      - id: vnstat
+        x: 8
+        y: 445
+        w: 4
+        h: 184
+        minW: 2
+        sizeToContent: 1000
+        widget:
+          excluded_interfaces: []
+          refresh_interval: '300'
+          show_avg_rate: 'no'
+      - id: services
+        x: 0
+        y: 467
+        w: 2
+        h: 783
+        minW: 2
+        sizeToContent: 934
+      - id: firewallstates
+        x: 8
+        y: 918
+        w: 2
+        h: 172
+        minW: 1
+      - id: announcements
+        x: 9
+        y: 1122
+        w: 3
+        h: 1063
+        minW: 2
+        sizeToContent: 1123
+      - id: certificates
+        x: 6
+        y: 1017
+        w: 2
+        h: 236
+        minW: 2
+        sizeToContent: 650
+        widget:
+          hiddenItems: []
+      - id: kealeases
+        x: 10
+        y: 918
+        w: 2
+        h: 204
+        minW: 2
+        sizeToContent: 650
+        widget:
+          leasesToShow: '2'
+      - id: livelog
+        x: 0
+        y: 1253
+        w: 9
+        h: 999
+        minW: 2
+        sizeToContent: 1169
+        widget:
+          lineCount: '25'
+          searchFilter: ''
+          severity: Notice
+          source: system
+      - id: mbuf
+        x: 2
+        y: 114
+        w: 1
+        h: 114
+        minW: 1
+      - id: monit
+        x: 2
+        y: 1146
+        w: 2
+        h: 102
+        minW: 2
+      - id: swap
+        x: 3
+        y: 114
+        w: 1
+        h: 114
+        minW: 1
+      - id: etpro_telemetry
+        x: 4
+        y: 1017
+        w: 2
+        h: 203
+        minW: 2
+      - id: thermalsensors
+        x: 2
+        y: 605
+        w: 2
+        h: 119
+        minW: 2
+
+lobby_cfg: "{{ lobby_defaults | combine(lobby | default({}, true), recursive=True) }}"

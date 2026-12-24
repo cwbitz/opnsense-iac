@@ -33,8 +33,8 @@
       - captiveportal_zone.certificate in acme_certificates_by_name
       - acme_certificates_by_name[captiveportal_zone.certificate].enable | bool
     fail_msg: >-
-      captiveportal.zones.zone[].certificate must reference an enabled acme.certificates.certificate name
-      entry with acme.settings.enable true.
+      services.captiveportal.zones.zone[].certificate must reference an enabled services.acme.certificates.certificate name
+      entry with services.acme.settings.enable true.
     quiet: true
   when:
     - captiveportal_enable | bool
@@ -66,7 +66,7 @@
       - (captiveportal_acme_cert.stdout | from_json).servername_allowed | bool
     fail_msg: >-
       ACME certificate '{{ acme_certificates_by_name[captiveportal_zone.certificate].name }}'
-      is not issued/imported or does not cover captiveportal.zone.servername
+      is not issued/imported or does not cover services.captiveportal.zones.zone[].servername
       '{{ captiveportal_zone.servername }}'; run `make deploy HOST={{ inventory_hostname }}
       TAGS=acme` or fix servername/alt_names.
     quiet: true
@@ -255,7 +255,10 @@
   ansible.builtin.assert:
     that:
       - captiveportal_local_auth_gid | default('') | length > 0
-    fail_msg: "captiveportal.local_auth.enforce_group '{{ captiveportal_local_auth_group }}' does not exist in OPNsense; create the group before deploying."
+    fail_msg: >-
+      services.captiveportal.local_auth.authEnforceGroup
+      '{{ captiveportal_local_auth_group }}' does not exist in OPNsense;
+      create the group before deploying.
     quiet: true
   when:
     - captiveportal_enable | bool
@@ -284,7 +287,7 @@
   ansible.builtin.assert:
     that:
       - captiveportal_zone_template_uuid | length > 0
-    fail_msg: "captiveportal.zones.zone[].template '{{ captiveportal_zone.template }}' is not installed."
+    fail_msg: "services.captiveportal.zones.zone[].template '{{ captiveportal_zone.template }}' is not installed."
     quiet: true
   when: captiveportal_enable | bool and captiveportal_zone.template | default('') | length > 0
 

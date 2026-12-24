@@ -5,7 +5,7 @@ mdns_repeater_defaults:
   interfaces: []
   blocklist: []
 
-mdns_repeater_cfg: "{{ mdns_repeater_defaults | combine(mdns_repeater | default({}, true), recursive=True) }}"
+mdns_repeater_cfg: "{{ mdns_repeater_defaults | combine(((services | default({}, true)).get('mdns_repeater', {}) | default({}, true)), recursive=True) }}"
 mdns_repeater_enable: "{{ mdns_repeater_cfg.enable | bool }}"
 mdns_repeater_interfaces: >-
   {%- set ns = namespace(items=[]) -%}
