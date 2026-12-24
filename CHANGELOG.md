@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/cwbitz/opnsense-iac/compare/v0.4.0...v0.4.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **tooling:** configure Pyright import paths for tests ([#15](https://github.com/cwbitz/opnsense-iac/issues/15)) ([aa4d5cd](https://github.com/cwbitz/opnsense-iac/commit/aa4d5cd69fe71999aefedfb4093da1e7ffd13cc3))
+
 ## [0.4.0](https://github.com/cwbitz/opnsense-iac/compare/v0.3.1...v0.4.0) (2026-12-24)
 
 
