@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that:
       - network_enable
-    fail_msg: "network.enable is false; refusing to create VLAN devices."
+    fail_msg: "interfaces.enable is false; refusing to create VLAN devices."
     quiet: true
 
 - name: Read the interface overview
@@ -33,8 +33,8 @@
       - network_wan_device_resolved | length > 0
       - network_trunk_device_resolved | length > 0
     fail_msg: >-
-      Could not resolve the WAN/trunk NIC. Set network.devices.wan_mac and
-      network.devices.trunk_mac (or the explicit *_device names).
+      Could not resolve the WAN/trunk NIC. Set interfaces.devices.wan_mac and
+      interfaces.devices.trunk_mac (or the explicit *_device names).
     quiet: true
 
 - name: Require the iac SSH key for the network settings

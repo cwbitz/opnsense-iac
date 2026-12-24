@@ -24,7 +24,7 @@ ntopng_defaults:
       username: "admin"
   retention_days: 30
 
-ntopng_cfg: "{{ ntopng_defaults | combine(ntopng | default({}, true), recursive=True) }}"
+ntopng_cfg: "{{ ntopng_defaults | combine(((services | default({}, true)).get('ntopng', {}) | default({}, true)), recursive=True) }}"
 ntopng_enable: "{{ ntopng_cfg.general.enable | bool }}"
 ntopng_geoip_url: "{{ ntopng_cfg.geoip | default('', true) | string | trim }}"
 ntopng_geoip_uses_maxmind: "{{ 'download.maxmind.com' in ntopng_geoip_url }}"

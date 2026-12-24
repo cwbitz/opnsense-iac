@@ -34,7 +34,8 @@
                monit=monit_cfg,
                syslog=syslog_cfg,
                system=system_cfg,
-               theme=theme,
+               lobby=lobby_cfg,
+               theme=system_theme,
                acme=acme_cfg,
                netbird=netbird_cfg)) | length == 0
         fail_msg: >-
@@ -52,7 +53,8 @@
                monit=monit_cfg,
                syslog=syslog_cfg,
                system=system_cfg,
-               theme=theme,
+               lobby=lobby_cfg,
+               theme=system_theme,
                acme=acme_cfg,
                netbird=netbird_cfg) | join('\n') }}
         quiet: true

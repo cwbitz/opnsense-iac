@@ -111,7 +111,7 @@
       - acme_validation.dns_service in acme_dns_provider_fields
       - vault_acme_dns_api_key | default('') | length > 0
     fail_msg: >-
-      acme.settings.enable is true but no account/validation/enabled
+      services.acme.settings.enable is true but no account/validation/enabled
       certificate, DNS provider or vault_acme_dns_api_key is missing;
       supported dns_service values:
       {{ acme_dns_provider_fields.keys() | sort | join(', ') }}.

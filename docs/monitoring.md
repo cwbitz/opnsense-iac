@@ -45,13 +45,13 @@ queries next to the dashboard.
 
 `syslog` manages the OPNsense remote syslog destinations:
 
-- `syslog.destinations.destination[]` mirrors the OPNsense Syslog plugin
+- `system.logging.destinations.destination[]` mirrors the OPNsense Syslog plugin
   XML tree. The first destination (`Central Fluent Bit receiver`) sends
   `filterlog`, `dnsmasq`, `unbound` and `suricata` to the central Alloy syslog
   receiver (`hostname: 192.0.2.31`, `port: 5514`).
 - The second destination (`OpenSearch Suricata EVE receiver`) forwards the
   Suricata EVE stream to the OpenSearch Fluent Bit receiver (`port: 5515`).
-  `suricata.general.syslog_eve: true` enables OPNsense's `eve-log` syslog
+  `services.suricata.general.syslog_eve: true` enables OPNsense's `eve-log` syslog
   output; the Fluent Bit syslog input parses the RFC3164 wrapper and indexes
   the EVE JSON as `suricata-*`.
 
@@ -59,18 +59,18 @@ queries next to the dashboard.
 - DHCP: `dnsmasq` (Dnsmasq serves DHCP and local DHCP DNS; Kea is disabled).
 - DNS: `unbound`.
 - IDS: `suricata` (legacy alert syslog on 5514 and EVE JSON on 5515).
-- Query logging is off unless `unbound.advanced.logqueries` is enabled; the
+- Query logging is off unless `services.unbound.advanced.logqueries` is enabled; the
   `unbound` role writes it to Unbound's `advanced.logqueries`.
-  `syslog.general.maxpreserve` sets the local OPNsense syslog preservation
+  `system.logging.general.maxpreserve` sets the local OPNsense syslog preservation
   count; cap retention on the central receiver separately.
 
 ## NetFlow and Insight
 
 `flow` enables NetFlow v9 and local collection for Insight. Capture uses
-`flow.netflow.capture.interfaces: [lan]` (the physical LAN trunk, resolved to the
+`reporting.netflow.capture.interfaces: [lan]` (the physical LAN trunk, resolved to the
 trunk NIC): OPNsense's netgraph NetFlow implementation does not capture PPPoE
 `wan` (`pppoe0`), while the trunk sees every VLAN-tagged client frame. The
-default `flow.netflow.capture.targets: []` leaves only the local `127.0.0.1:2056`
+default `reporting.netflow.capture.targets: []` leaves only the local `127.0.0.1:2056`
 collector; no external NetFlow collector is running. Verify:
 
 - `diagnostics/netflow/status` reports active collectors;
@@ -80,7 +80,7 @@ collector; no external NetFlow collector is running. Verify:
 
 Coverage: routed client traffic only. Same-VLAN switched traffic and
 router-originated traffic are invisible on the trunk capture.
-`os-vnstat` covers WAN totals by default (`flow.vnstat.interface: [wan]`);
+`os-vnstat` covers WAN totals by default (`services.vnstat.interface: [wan]`);
 the Lobby `Vnstat Traffic` widget lists interfaces present in the vnstat
 database independently of the selected Services → VnStat interface. OPNsense's
 `vnstat` plugin stores all interfaces in one `/var/lib/vnstat/vnstat.db`;
@@ -91,22 +91,22 @@ therefore remain selectable in the widget (with stale data) until the vnstat
 database is reset, even when `vnstat.conf` now probes only `pppoe0`.
 The `flow` role enables the plugin through its MVC API so `Services → VnStat`
 and the `Vnstat Traffic` dashboard widget display the statistics.
-`flow.vnstat.widget` keeps that widget in the Lobby layout of every managed
-operator account with `webgui.login: true`; the `system.webgui.dashboard`
+`services.vnstat.widget` keeps that widget in the Lobby layout of every managed
+operator account with `webgui.login: true`; the `lobby.dashboard`
 knob defines the full 12-column widget layout (see [services.md](services.md)).
 Add it manually from **Lobby → Edit Dashboard → Add Widget** only when the
-layout knob is left unmanaged (`dashboard.widgets: []`).
+layout knob is left unmanaged (`lobby.dashboard.widgets: []`).
 
 ## ntopng
 
 Optional. When enabled, install `os-ntopng` + `os-redis`, start Redis, then
 write the plugin's MVC API (`ntopng/general/get|set`) with the raw
-`ntopng.general` fields: `enable`, `interface`, `httpport`, `httpsport`,
+`services.ntopng.general` fields: `enable`, `interface`, `httpport`, `httpsport`,
 `cert` and `dnsmode` (interfaces mapped to IDs such as `lan,opt3` for
 `lan`/`prod`). The service template is regenerated and the UI is verified
 over HTTP. The UI is restricted to the management VLAN with the
-`LAN-Allow-ntopng` rule. HTTPS is opt-in: set `ntopng.general.httpsport` and
-`ntopng.general.cert` to an ACME certificate `name` (resolved to its current
+`LAN-Allow-ntopng` rule. HTTPS is opt-in: set `services.ntopng.general.httpsport` and
+`services.ntopng.general.cert` to an ACME certificate `name` (resolved to its current
 Trust `refid`) or to an existing certificate reference.
 The N100 shares RAM with Suricata, Unbound and the shaper; if the shared
 mirror/VM ntopng is preferred, leave it disabled.
@@ -121,7 +121,7 @@ form when ntopng requires it) to set the admin password from the vault; later
 runs authenticate with the vault password and skip the write.
 If it is empty, the role leaves the ntopng default `admin/admin` in place. The
 ntopng UI login is therefore `admin` plus the vault password when configured,
-otherwise `admin`. `ntopng.retention_days` is applied to the ntopng alert
+otherwise `admin`. `services.ntopng.retention_days` is applied to the ntopng alert
 preference `max_num_secs_before_delete_alert`; ntopng has no memory-cap knob,
 so monitor its RSS from the node exporter if it is enabled.
 
@@ -136,13 +136,13 @@ automatically; other URLs are passed through unchanged.
 
 ntopng's country/AS maps use MaxMind-format `.mmdb` files in
 `/usr/local/share/ntopng/httpdocs/geoip/` (`GeoLite2-City.mmdb` and
-`GeoLite2-ASN.mmdb`). `ntopng.geoip` is the source URL; empty disables the
+`GeoLite2-ASN.mmdb`). `services.ntopng.geoip` is the source URL; empty disables the
 GeoIP refresh. The current URL is the P3TERX project
 (`https://github.com/P3TERX/GeoLite.mmdb`), which the role resolves to
 `https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download/` plus
 `GeoLite2-City.mmdb` or `GeoLite2-ASN.mmdb`. The role does not fall back to
 mirrors automatically. If direct access to `raw.githubusercontent.com` is
-unstable, set `ntopng.geoip` explicitly to a proxy-prefixed base URL or
+unstable, set `services.ntopng.geoip` explicitly to a proxy-prefixed base URL or
 template, for example
 `https://gh-proxy.com/https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download/`
 or
@@ -170,7 +170,7 @@ plugin settings:
   `/usr/local/share/ntopng/httpdocs/geoip/GeoLite2-{City,ASN}.mmdb`.
 - **No recipient configured for Emergency Alerts / Create an Endpoint**:
   the `ntopng` role creates a webhook endpoint and recipient from
-  `ntopng.alerts` when alert delivery is enabled, targeting the ntfy topic with
+  `services.ntopng.alerts` when alert delivery is enabled, targeting the ntfy topic with
   the `vault_ntfy_admin_password` credential. The ntopng UI is only needed to
   inspect or tune the alert categories after the role has run.
 - **Monitoring DHCP Hosts**: informational. ntopng sees DHCP traffic and
@@ -193,11 +193,11 @@ enabled slices so disabled services are not watched:
 - when enabled: `unbound` (DNS), `dnsmasq` (DHCP), `suricata` (IDS),
   `radvd` (IPv6 RA), `captiveportal` (guest portal), `ntopng` + `redis`,
   `node_exporter` (metrics), `vnstat` (WAN accounting), and `gateway_alert`
-  (xproxy gateway-group health when `network.xproxy.enable` is true).
+  (xproxy gateway-group health when `interfaces.xproxy.enable` is true).
 
 Process checks use the live PID files. A missing process triggers an alert and
 a bounded restart (`ServiceDown` then `unbound`/`dnsmasq`/etc. start command);
-after `monit.restart_limit` restarts in as many cycles the service
+after `services.monit.restart_limit` restarts in as many cycles the service
 is unmonitored instead of looping. The thresholds and the ntfy alert target
 are operator knobs; the script writes to the existing ntfy topic with the
 `vault_ntfy_admin_password` credential. The ntfy delivery is verified with

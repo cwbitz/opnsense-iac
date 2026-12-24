@@ -239,6 +239,33 @@ def _append(errors: list[str], condition: bool, message: str) -> None:
         errors.append(message)
 
 
+
+_OPERATOR_PATH_REMAP = [
+    (re.compile(r"(?<![\w.])network\.interfaces\b"), "interfaces.assignments"),
+    (re.compile(r"(?<![\w.])flow\.netflow\b"), "reporting.netflow"),
+    (re.compile(r"(?<![\w.])flow\.vnstat\b"), "services.vnstat"),
+    (re.compile(r"(?<![\w.])network(?=[.:])"), "interfaces"),
+    (re.compile(r"(?<![\w.])dnsmasq(?=[.:])"), "services.dnsmasq"),
+    (re.compile(r"(?<![\w.])unbound(?=[.:])"), "services.unbound"),
+    (re.compile(r"(?<![\w.])mdns_repeater(?=[.:])"), "services.mdns_repeater"),
+    (re.compile(r"(?<![\w.])acme(?=[.:])"), "services.acme"),
+    (re.compile(r"(?<![\w.])captiveportal(?=[.:])"), "services.captiveportal"),
+    (re.compile(r"(?<![\w.])suricata(?=[.:])"), "services.suricata"),
+    (re.compile(r"(?<![\w.])node_exporter(?=[.:])"), "services.node_exporter"),
+    (re.compile(r"(?<![\w.])monit(?=[.:])"), "services.monit"),
+    (re.compile(r"(?<![\w.])ntopng(?=[.:])"), "services.ntopng"),
+    (re.compile(r"(?<![\w.])shaper(?=[.:])"), "firewall.shaper"),
+    (re.compile(r"(?<![\w.])syslog(?=[.:])"), "system.logging"),
+    (re.compile(r"(?<![\w.])netbird(?=[.:])"), "vpn.netbird"),
+]
+
+
+def _operator_error(error: str) -> str:
+    """Rewrite resolved-config paths to the operator's GUI-domain paths."""
+    for pattern, replacement in _OPERATOR_PATH_REMAP:
+        error = pattern.sub(replacement, error)
+    return error
+
 def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     """Return a list of human-readable validation errors (empty when valid)."""
     errors: list[str] = []
@@ -255,6 +282,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     monit = kwargs.get("monit")
     syslog = kwargs.get("syslog")
     system = kwargs.get("system")
+    lobby = kwargs.get("lobby")
     acme = kwargs.get("acme")
     netbird = kwargs.get("netbird")
 
@@ -263,18 +291,18 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         ("shaper", shaper), ("unbound", unbound), ("mdns_repeater", mdns_repeater),
         ("captiveportal", captiveportal), ("suricata", suricata),
         ("flow", flow), ("ntopng", ntopng), ("node_exporter", node_exporter),
-        ("monit", monit), ("syslog", syslog), ("system", system), ("acme", acme),
-        ("netbird", netbird),
+        ("monit", monit), ("syslog", syslog), ("system", system), ("lobby", lobby),
+        ("acme", acme), ("netbird", netbird),
     ):
         _append(errors, isinstance(value, Mapping), f"{name}: must be a mapping")
 
-    if not all(isinstance(v, Mapping) for v in (network, dnsmasq, firewall, shaper, unbound, mdns_repeater, captiveportal, suricata, flow, ntopng, node_exporter, monit, syslog, acme, netbird)):
-        return errors
+    if not all(isinstance(v, Mapping) for v in (network, dnsmasq, firewall, shaper, unbound, mdns_repeater, captiveportal, suricata, flow, ntopng, node_exporter, monit, syslog, acme, netbird, lobby)):
+        return [_operator_error(error) for error in errors]
 
     # --- system -------------------------------------------------------------
     theme = kwargs.get("theme")
     if theme is not None:
-        _append(errors, theme in WEBGUI_THEMES, f"theme: one of {sorted(WEBGUI_THEMES)}")
+        _append(errors, theme in WEBGUI_THEMES, f"system.theme: one of {sorted(WEBGUI_THEMES)}")
     if isinstance(system, Mapping):
         _append(errors, bool(ZONE_RE.match(str(system.get("timezone", "")))), "system.timezone: expected Area/City")
         _append(errors, bool(LANGUAGE_RE.match(str(system.get("language", "")))), "system.language: expected a locale code such as en_US or zh_CN")
@@ -332,71 +360,6 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 isinstance(timeout, int) and not isinstance(timeout, bool) and 1 <= timeout <= 1440,
                 "system.webgui.session_timeout: must be an integer in 1..1440 minutes",
             )
-            dashboard = webgui.get("dashboard", {})
-            _append(errors, isinstance(dashboard, Mapping), "system.webgui.dashboard: must be a mapping")
-            if isinstance(dashboard, Mapping):
-                widgets = dashboard.get("widgets", [])
-                _append(errors, isinstance(widgets, list), "system.webgui.dashboard.widgets: must be a list")
-                if isinstance(widgets, list):
-                    widget_ids: list[str] = []
-                    for index, widget in enumerate(widgets):
-                        if not isinstance(widget, Mapping):
-                            errors.append(f"system.webgui.dashboard.widgets[{index}]: must be a mapping")
-                            continue
-                        widget_id = widget.get("id") or widget.get("type")
-                        _append(
-                            errors,
-                            isinstance(widget_id, str) and widget_id.strip() != "",
-                            f"system.webgui.dashboard.widgets[{index}].id: required",
-                        )
-                        if isinstance(widget_id, str):
-                            widget_ids.append(widget_id)
-                        for field, minimum, maximum in (("x", 0, 11), ("y", 0, 100000), ("w", 1, 12)):
-                            value = widget.get(field)
-                            _append(
-                                errors,
-                                isinstance(value, int)
-                                and not isinstance(value, bool)
-                                and minimum <= value <= maximum,
-                                f"system.webgui.dashboard.widgets[{index}].{field}: must be {minimum}..{maximum}",
-                            )
-                        if "h" in widget:
-                            height = widget.get("h")
-                            _append(
-                                errors,
-                                isinstance(height, int)
-                                and not isinstance(height, bool)
-                                and 1 <= height <= 10000,
-                                f"system.webgui.dashboard.widgets[{index}].h: must be 1..10000",
-                            )
-                        if "minW" in widget:
-                            min_w = widget.get("minW")
-                            _append(
-                                errors,
-                                isinstance(min_w, int)
-                                and not isinstance(min_w, bool)
-                                and 1 <= min_w <= 12,
-                                f"system.webgui.dashboard.widgets[{index}].minW: must be 1..12",
-                            )
-                        if "sizeToContent" in widget:
-                            size = widget.get("sizeToContent")
-                            _append(
-                                errors,
-                                (isinstance(size, int) and not isinstance(size, bool) and 0 <= size <= 10000)
-                                or isinstance(size, bool),
-                                f"system.webgui.dashboard.widgets[{index}].sizeToContent: must be a boolean or 0..10000",
-                            )
-                        if "widget" in widget:
-                            _append(
-                                errors,
-                                isinstance(widget.get("widget"), Mapping),
-                                f"system.webgui.dashboard.widgets[{index}].widget: must be a mapping",
-                            )
-                    _append(
-                        errors,
-                        len(widget_ids) == len(set(widget_ids)),
-                        "system.webgui.dashboard.widgets: ids must be unique",
-                    )
         pkg = system.get("pkg", {})
         _append(errors, isinstance(pkg, Mapping), "system.pkg: must be a mapping")
         if isinstance(pkg, Mapping):
@@ -412,11 +375,78 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                     f"system.firmware.{key}: must be a boolean",
                 )
 
+    if isinstance(lobby, Mapping):
+        dashboard = lobby.get("dashboard", {})
+        _append(errors, isinstance(dashboard, Mapping), "lobby.dashboard: must be a mapping")
+        if isinstance(dashboard, Mapping):
+            widgets = dashboard.get("widgets", [])
+            _append(errors, isinstance(widgets, list), "lobby.dashboard.widgets: must be a list")
+            if isinstance(widgets, list):
+                widget_ids: list[str] = []
+                for index, widget in enumerate(widgets):
+                    if not isinstance(widget, Mapping):
+                        errors.append(f"lobby.dashboard.widgets[{index}]: must be a mapping")
+                        continue
+                    widget_id = widget.get("id") or widget.get("type")
+                    _append(
+                        errors,
+                        isinstance(widget_id, str) and widget_id.strip() != "",
+                        f"lobby.dashboard.widgets[{index}].id: required",
+                    )
+                    if isinstance(widget_id, str):
+                        widget_ids.append(widget_id)
+                    for field, minimum, maximum in (("x", 0, 11), ("y", 0, 100000), ("w", 1, 12)):
+                        value = widget.get(field)
+                        _append(
+                            errors,
+                            isinstance(value, int)
+                            and not isinstance(value, bool)
+                            and minimum <= value <= maximum,
+                            f"lobby.dashboard.widgets[{index}].{field}: must be {minimum}..{maximum}",
+                        )
+                    if "h" in widget:
+                        height = widget.get("h")
+                        _append(
+                            errors,
+                            isinstance(height, int)
+                            and not isinstance(height, bool)
+                            and 1 <= height <= 10000,
+                            f"lobby.dashboard.widgets[{index}].h: must be 1..10000",
+                        )
+                    if "minW" in widget:
+                        min_w = widget.get("minW")
+                        _append(
+                            errors,
+                            isinstance(min_w, int)
+                            and not isinstance(min_w, bool)
+                            and 1 <= min_w <= 12,
+                            f"lobby.dashboard.widgets[{index}].minW: must be 1..12",
+                        )
+                    if "sizeToContent" in widget:
+                        size = widget.get("sizeToContent")
+                        _append(
+                            errors,
+                            (isinstance(size, int) and not isinstance(size, bool) and 0 <= size <= 10000)
+                            or isinstance(size, bool),
+                            f"lobby.dashboard.widgets[{index}].sizeToContent: must be a boolean or 0..10000",
+                        )
+                    if "widget" in widget:
+                        _append(
+                            errors,
+                            isinstance(widget.get("widget"), Mapping),
+                            f"lobby.dashboard.widgets[{index}].widget: must be a mapping",
+                        )
+                _append(
+                    errors,
+                    len(widget_ids) == len(set(widget_ids)),
+                    "lobby.dashboard.widgets: ids must be unique",
+                )
+
     # --- network ------------------------------------------------------------
     interfaces = network.get("interfaces", {})
     _append(errors, isinstance(interfaces, Mapping) and len(interfaces) > 0, "network.interfaces: at least one interface is required")
     if not isinstance(interfaces, Mapping):
-        return errors
+        return [_operator_error(error) for error in errors]
 
     vlan_ids: list[int] = []
     interface_ids: list[str] = []
@@ -1743,7 +1773,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
                 _append(errors, _is_bool(destination.get("rfc5424", False)), f"syslog.destinations.destination[{index}].rfc5424: must be a boolean")
                 _append(errors, isinstance(destination.get("description"), str) and destination.get("description","").strip() != "", f"syslog.destinations.destination[{index}].description: required")
 
-    return errors
+    return [_operator_error(error) for error in errors]
 
 
 class FilterModule:

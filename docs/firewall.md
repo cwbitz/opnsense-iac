@@ -34,7 +34,7 @@ sets one-to-one (internally the derived lists are `firewall_custom_rules` and
   `icmp6type`, `source_net`, `destination_net`, `destination_not`,
   `source_port`, `destination_port`, `divert-to`, `gateway`, `action`,
   `description`). Project-only `gate: netbird` marks the rule as active only
-  while `netbird.settings.general.enable` is true; the same `gate` applies to
+  while `vpn.netbird.settings.general.enable` is true; the same `gate` applies to
   `firewall.nat.outbound` entries. Inactive gated rules/NAT are removed on the
   next run and excluded from the rendered rule count and required descriptions.
   Each rule is applied on its
@@ -66,7 +66,7 @@ sets one-to-one (internally the derived lists are `firewall_custom_rules` and
   `XPROXY-Bypass-Transit` keeps the transit network on the direct path.
   `exclude_networks` accepts VLAN names or IPv4 CIDRs; CIDR entries become
   `XPROXY_EXCLUDE_*` network aliases included in `XPROXY_EXCLUDE_nets`.
-  While NetBird is enabled, `netbird.overlay_network` is appended to that list;
+  While NetBird is enabled, `vpn.netbird.overlay_network` is appended to that list;
   disabling NetBird updates the group and prunes the stale `XPROXY_EXCLUDE_*`
   alias. When Suricata divert is declared,
   the role checks the live `ids` service status and only writes `divert-to
@@ -265,7 +265,7 @@ keeps its own path because the proxy only carries TCP and UDP (the same split as
 the fw4 mark rule). `XPROXY-Bypass-Transit` is a pass rule on the transit
 interface with no gateway, so xproxy's egress is never sent back to xproxy.
 
-`network.xproxy.enable: false` removes the gateway and both rules and restores
+`interfaces.xproxy.enable: false` removes the gateway and both rules and restores
 the direct path. The proxy host is managed separately; do not add proxy software here.
 Disabling the `firewall` slice removes the declared rules, NAT, port forwards,
 aliases and generated xproxy rules (the firewall package stays installed).

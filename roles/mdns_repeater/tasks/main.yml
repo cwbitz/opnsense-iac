@@ -85,7 +85,7 @@
     that:
       - mdns_repeater_interfaces | length >= 2
       - mdns_repeater_interfaces | length <= 5
-    fail_msg: "mdns_repeater.interfaces must name 2..5 OPNsense interfaces."
+    fail_msg: "services.mdns_repeater.interfaces must name 2..5 OPNsense interfaces."
     quiet: true
   when: mdns_repeater_enable
 

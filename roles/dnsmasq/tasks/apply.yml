@@ -215,7 +215,7 @@
     that:
       - captiveportal_interface_id in dnsmasq_interface_names
     fail_msg: >-
-      dnsmasq.dhcp_ranges has no range for captive portal interface
+      services.dnsmasq.dhcp_ranges has no range for captive portal interface
       '{{ captiveportal_interface_id }}'.
     quiet: true
   when: dnsmasq_portal_option_enable | bool

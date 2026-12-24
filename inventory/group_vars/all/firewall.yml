@@ -21,7 +21,10 @@ firewall_defaults:
     expected_rule_count: 0
     required_descriptions: []
 
-firewall_cfg: "{{ firewall_defaults | combine(firewall | default({}, true), recursive=True) }}"
+firewall_operator: >-
+  {{ (firewall | default({}, true)) | dict2items
+     | rejectattr('key', 'equalto', 'shaper') | items2dict }}
+firewall_cfg: "{{ firewall_defaults | combine(firewall_operator, recursive=True) }}"
 firewall_enable: "{{ firewall_cfg.enable | bool }}"
 firewall_hosts: "{{ firewall_cfg.hosts }}"
 firewall_port_aliases_cfg: "{{ firewall_cfg.port_aliases }}"

@@ -38,7 +38,7 @@ captiveportal_defaults:
   walled_garden:
     addresses: []
 
-captiveportal_cfg: "{{ captiveportal_defaults | combine(captiveportal | default({}, true), recursive=True) }}"
+captiveportal_cfg: "{{ captiveportal_defaults | combine(((services | default({}, true)).get('captiveportal', {}) | default({}, true)), recursive=True) }}"
 captiveportal_zone: "{{ (captiveportal_cfg.zones.zone | default([]) | first) | default({}) }}"
 captiveportal_enable: "{{ captiveportal_zone.enable | default(false) | bool }}"
 captiveportal_voucher: "{{ captiveportal_cfg.voucher }}"

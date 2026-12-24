@@ -9,7 +9,7 @@
     that:
       - suricata_trunk_device | length > 0
     fail_msg: >-
-      Set network.devices.trunk_device (or run the network slice first) so
+      Set interfaces.devices.trunk_device (or run the network slice first) so
       Suricata captures the physical trunk NIC.
     quiet: true
 

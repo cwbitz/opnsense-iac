@@ -91,4 +91,4 @@
   ansible.builtin.debug:
     msg:
       - "syslog destinations: {{ syslog_destinations | map(attribute='description') | list | join(', ') }}"
-      - "local retention: {{ syslog_maxpreserve }} days (`syslog.general.maxpreserve`)"
+      - "local retention: {{ syslog_maxpreserve }} days (`system.logging.general.maxpreserve`)"

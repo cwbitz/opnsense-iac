@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that:
       - ntopng_cert | default('') | length > 0
-    fail_msg: "ntopng.general.httpsport is set but ntopng.general.cert is empty."
+    fail_msg: "services.ntopng.general.httpsport is set but services.ntopng.general.cert is empty."
     quiet: true
   when: ntopng_https_enable | bool
 
@@ -142,7 +142,7 @@
     that:
       - ntopng_cert_resolved | default('') | length > 0
     fail_msg: >-
-      ntopng.general.cert '{{ ntopng_cert }}' did not match an ACME certificate
+      services.ntopng.general.cert '{{ ntopng_cert }}' did not match an ACME certificate
       name or a Trust certificate reference.
     quiet: true
   when:
@@ -675,7 +675,7 @@
         that:
           - vault_maxmind_license_key | default('') | length > 0
         fail_msg: >-
-          ntopng.geoip uses an official MaxMind URL but
+          services.ntopng.geoip uses an official MaxMind URL but
           vault_maxmind_license_key is empty; set the key or use another URL.
         quiet: true
       no_log: true

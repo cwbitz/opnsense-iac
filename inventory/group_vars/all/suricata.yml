@@ -38,7 +38,7 @@ suricata_defaults:
   disabled_sids: []
   policies: []
 
-suricata_cfg: "{{ suricata_defaults | combine(suricata | default({}, true), recursive=True) }}"
+suricata_cfg: "{{ suricata_defaults | combine(((services | default({}, true)).get('suricata', {}) | default({}, true)), recursive=True) }}"
 suricata_enable: "{{ suricata_cfg.general.enable | bool }}"
 suricata_mode: "{{ suricata_cfg.general.mode }}"
 suricata_divert_enable: "{{ suricata_enable | bool and suricata_mode == 'divert' }}"

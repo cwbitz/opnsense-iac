@@ -26,7 +26,7 @@
 - name: Warn when divert is declared but Suricata is not running
   ansible.builtin.debug:
     msg: >-
-      suricata.general.mode is divert but the Suricata service is not running;
+      services.suricata.general.mode is divert but the Suricata service is not running;
       firewall rules for this run omit divert-to 8000. Run the suricata slice
       before the firewall slice, or re-run firewall after Suricata starts.
   when:

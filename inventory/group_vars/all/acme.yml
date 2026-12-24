@@ -22,7 +22,7 @@ acme_defaults:
   certificates:
     certificate: []
 
-acme_cfg: "{{ acme_defaults | combine(acme | default({}, true), recursive=True) }}"
+acme_cfg: "{{ acme_defaults | combine(((services | default({}, true)).get('acme', {}) | default({}, true)), recursive=True) }}"
 acme_enable: "{{ acme_cfg.settings.enable | bool }}"
 acme_account: "{{ (acme_cfg.accounts.account | default([]) | first) | default({}) }}"
 acme_validation: "{{ (acme_cfg.validations.validation | default([]) | first) | default({}) }}"

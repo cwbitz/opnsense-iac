@@ -57,10 +57,10 @@ SSH, and creates the `XPROXY` gateway:
 1. **VLAN 254 / VLAN 255 devices**: created through the API on the resolved
    trunk NIC, descriptions `VLAN254 xproxy` and `VLAN255 egress`.
 2. **Logical interfaces**: bound to
-   `network.interfaces.xproxy.interface_id` (for example `opt7`) and
-   `network.interfaces.egress.interface_id` (for example `opt8`), enabled,
+   `interfaces.assignments.xproxy.interface_id` (for example `opt7`) and
+   `interfaces.assignments.egress.interface_id` (for example `opt8`), enabled,
    with static IPv4 `198.18.254.1/24` and `198.18.255.1/24` and no gateway.
-3. **IPv6**: xproxy gets static `network.xproxy.transit.ipv6` (no gateway; the
+3. **IPv6**: xproxy gets static `interfaces.xproxy.transit.ipv6` (no gateway; the
    firewall alias tracks the interface address); egress gets Identity
    Association (`idassoc6`) with RA stateless so the VM's egress NIC takes an
    address from the router. The transit is private by design and does not carry
@@ -72,14 +72,14 @@ The `network` role asserts the assignments and addresses after the reconfigure.
 
 `oxlorg.opnsense.gateway` creates two gateways and the routing gateway-group
 API creates one failover group per family, driven by
-`network.xproxy.gateway`:
+`interfaces.xproxy.gateway`:
 
 | Field | IPv4 | IPv6 |
 | --- | --- | --- |
 | Gateway name | `gateway.name` (`XPROXY`) | `gateway.name6` (`XPROXY_V6`) |
 | Failover group | `gateway.group` (`XPROXY_FAILOVER`) | `gateway.group6` (`XPROXY_V6_FAILOVER`) |
 | Backup member | `gateway.backup` (`WAN_PPPOE`) | `gateway.backup6` (`WAN_DHCP6`) |
-| Interface | `network.xproxy.transit.interface_id` | same |
+| Interface | `interfaces.xproxy.transit.interface_id` | same |
 | Address family | IPv4 | IPv6 |
 | IP address | `transit.peer_address` | `transit.peer_address6` |
 | Default gateway | off | off |
@@ -93,7 +93,7 @@ group moves to `WAN_PPPOE` without an Ansible run. The same applies to
 `monitor: false` the primary is treated as always up, so the group does not
 fail over; keep monitoring enabled for automatic failover.
 
-The IPv6 gateway and group are created only when `network.ipv6.enable` is
+The IPv6 gateway and group are created only when `interfaces.ipv6.enable` is
 true and `policy_routing.sources6` is non-empty. With `sources6` empty the
 source VLANs keep IPv4 only; `firewall` rejects their internet-bound IPv6 so
 an AAAA answer cannot leak around the policy path (see Step 4).
@@ -101,7 +101,7 @@ an AAAA answer cannot leak around the policy path (see Step 4).
 ## Step 3 — Destination exclusion
 
 `firewall` derives `XPROXY_EXCLUDE_nets` from
-`network.xproxy.policy_routing.exclude_networks`: every local VLAN, the transit
+`interfaces.xproxy.policy_routing.exclude_networks`: every local VLAN, the transit
 and egress networks, and any declared IPv4 CIDR such as the NetBird overlay.
 The rules use it **inverted**, so private destinations never go to xproxy.
 IPv6 uses `LOCAL_v6nets` instead — the live per-VLAN /64s plus `fe80::/10`,
@@ -159,7 +159,7 @@ Three independent runtime mechanisms cover a proxy host outage:
    clients still reach the internet, directly through WAN, without the proxy
    (so the proxy-only IP/geography is not preserved during the outage).
 2. **DNS fallback** — the catch-all Unbound forwarder
-   (`unbound.dots.dot` domain `""`, port `53535`) has `forward_first: true`.
+   (`services.unbound.dots.dot` domain `""`, port `53535`) has `forward_first: true`.
    Unbound tries the proxy-side resolver first and falls back to direct
    recursion when that forwarder fails. Local DHCP/`internal`, reverse and
    NetBird forward zones remain separate and keep their own targets. A failed
@@ -181,7 +181,7 @@ continuously at runtime; no Ansible execution is required for an outage.
 `firewall` creates `XPROXY-Bypass-Transit` on the transit interface: source
 `XPROXY_net`, destination any, no gateway, pass, quick. This keeps the VM's
 egress on the direct path if it returns through the transit interface. The IPv6
-twin `XPROXY-Bypass-Transit-v6` matches the transit interface network (`network.xproxy.transit.interface_id`).
+twin `XPROXY-Bypass-Transit-v6` matches the transit interface network (`interfaces.xproxy.transit.interface_id`).
 
 The `egress` interface gets `EGRESS-to-WAN` (source `LOCAL_nets`, destination any)
 and `EGRESS-Allow-ICMPv6`; `NAT-EGRESS` masquerades the VM's own egress address.
@@ -243,7 +243,7 @@ outside this repository.
 
 ## Step 7 — Rollback
 
-1. Set `network.xproxy.enable: false` and re-run the `network` and `firewall`
+1. Set `interfaces.xproxy.enable: false` and re-run the `network` and `firewall`
    slices, or disable `XPROXY-Policy-Route` in the GUI.
 2. Traffic falls back to the default gateway immediately. A second run removes
    the failover groups and transit gateways after the firewall has dropped the

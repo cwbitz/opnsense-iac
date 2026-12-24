@@ -17,12 +17,15 @@ make test
   pinned collections come from `./collections`.
 - `yamllint` with the project configuration.
 - `validate-knobs` when `inventory/hosts.yml` exists:
-  - the top-level knob contract (`inventory/knob_schema.yml`);
-  - the deep `validate_plan` filter: raw XML field names/hierarchy (for
-    example `dnsmasq.dhcp.domain`, `unbound.hosts.host[].rr`/`.server`,
-    `netbird.settings.general.enable`, `syslog.destinations.destination[]`);
-    project-only integration keys are `netbird.overlay_network`,
-    `netbird.dns_domain` and the `gate: netbird` rule/NAT selector, types, CIDR/port/MAC/enum formats,
+  - the top-level knob contract (`inventory/knob_schema.yml`), including the
+    GUI-menu domains (`lobby`, `reporting`, `system`, `interfaces`, `firewall`,
+    `vpn`, `services`) and rejection of unknown groups inside them;
+  - the deep `validate_plan` filter: raw XML field names/hierarchy under those
+    domains (for example `services.dnsmasq.dhcp.domain`,
+    `services.unbound.hosts.host[].rr`/`.server`,
+    `vpn.netbird.settings.general.enable`, `system.logging.destinations.destination[]`);
+    project-only integration keys are `vpn.netbird.overlay_network`,
+    `vpn.netbird.dns_domain` and the `gate: netbird` rule/NAT selector, types, CIDR/port/MAC/enum formats,
     VLAN and IPv6 prefix-id uniqueness, pool containment, reservation
     containment, alias/port references, unique rule descriptions, expected
     rule count and named exceptions. Boolean fields follow the native YAML
