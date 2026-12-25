@@ -172,6 +172,24 @@ class PlanTest(unittest.TestCase):
         plan["dnsmasq"]["hosts"][0]["ip"] = ["198.51.100.30"]
         self.assertTrue(any("expected kid.internal" in error for error in self.validate(plan)))
 
+    def test_dnsmasq_dhcp_options_are_declared(self) -> None:
+        options = self.plan["dnsmasq"]["dhcp_options"]
+        self.assertEqual(len(options), 1)
+        self.assertEqual(options[0]["option"], 119)
+        self.assertEqual(
+            options[0]["value"],
+            "lan.internal,kid.internal,guest.internal",
+        )
+
+    def test_invalid_dnsmasq_dhcp_option_is_rejected(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["dnsmasq"]["dhcp_options"][0]["option"] = 119
+        plan["dnsmasq"]["dhcp_options"][0]["value"] = "not a domain"
+        self.assertTrue(any("comma-separated domain list" in error for error in self.validate(plan)))
+        plan = copy.deepcopy(self.plan)
+        plan["dnsmasq"]["dhcp_options"][0]["unknown"] = True
+        self.assertTrue(any("unknown keys" in error for error in self.validate(plan)))
+
     def test_dnsmasq_forward_zones_cover_internal_and_reverse_zones(self) -> None:
         self.assertEqual(
             self.plan["dnsmasq_forward_zones"],
@@ -187,6 +205,13 @@ class PlanTest(unittest.TestCase):
         plan = copy.deepcopy(self.plan)
         plan["unbound"]["general"]["local_zone_type"] = "static"
         self.assertTrue(any("must be transparent" in error for error in self.validate(plan)))
+
+    def test_unbound_private_domains_accept_domains_only(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["unbound"]["advanced"]["privatedomain"] = ["codez.example.org"]
+        self.assertEqual(self.validate(plan), [])
+        plan["unbound"]["advanced"]["privatedomain"] = ["not a domain"]
+        self.assertTrue(any("privatedomain" in error for error in self.validate(plan)))
 
     def test_unbound_dhcp_registration_must_be_off(self) -> None:
         plan = copy.deepcopy(self.plan)

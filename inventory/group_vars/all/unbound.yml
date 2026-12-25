@@ -23,6 +23,7 @@ unbound_defaults:
     enable_wpad: false
   advanced:
     logqueries: false
+    privatedomain: []
   acls:
     default_action: allow
     acl:
@@ -77,6 +78,7 @@ unbound_cron: "{{ unbound_cfg.cron }}"
 unbound_cron_restart: "{{ unbound_cfg.cron.restart }}"
 unbound_cron_hours: "{{ unbound_cfg.cron.hours }}"
 unbound_logqueries: "{{ unbound_cfg.advanced.logqueries | bool }}"
+unbound_private_domains: "{{ unbound_cfg.advanced.privatedomain | default([], true) }}"
 
 unbound_forward_dot: >-
   {%- set ns = namespace(item={}) -%}

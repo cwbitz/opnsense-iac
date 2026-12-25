@@ -61,7 +61,7 @@ make dry-run HOST=router-1
 make deploy HOST=router-1        # fresh install: auto-bootstraps iac/API pair over root SSH
 # after reinstalling/reimaging the router:
 # make deploy HOST=router-1 FORCE=1
-make rotate vault_api_key HOST=router-1   # rotate a generated secret (omit SECRET for all)
+make rotate vault_api_key HOST=router-1   # rotate the policy-managed API pair (omit SECRET for all eligible)
 ```
 
 Run `make dry-run` first and read `docs/RUNBOOK.md` before the first live
@@ -100,9 +100,10 @@ bootstrap is:
   trunk VLANs to `lan`/`opt1`…`opt8`, writes their descriptions and static
   IPv4 addresses, and applies the IPv6 plan over SSH.
 
-Use `make rotate [SECRET...] HOST=<host>` to rotate project-generated vault
-secrets (default: all; here `vault_api_key`/`vault_api_secret` as an atomic
-pair).
+Use `make rotate [SECRET...] HOST=<host>` to rotate policy-eligible vault
+secrets: `rotate_policy.yml` declares `vault_api_key`/`vault_api_secret` as an
+`api-handler` pair rotated atomically through the OPNsense PHP API; the other
+credentials are operator/project-owned with `rotate: never` and refused.
 
 If the GUI is unavailable, console menu `8) Shell` can enable SSH directly;
 see [security.md](docs/security.md) for the command.

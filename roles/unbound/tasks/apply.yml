@@ -59,6 +59,32 @@
       != ('1' if unbound_logqueries | bool else '0')
   register: unbound_logqueries_result
 
+- name: Derive the live Unbound private domains
+  ansible.builtin.set_fact:
+    unbound_live_private_domains: >-
+      {{ (unbound_settings_state.response.unbound.advanced.privatedomain | default({}, true))
+         | dict2items
+         | selectattr('value.selected', 'defined')
+         | selectattr('value.selected', 'equalto', 1)
+         | map(attribute='value.value') | map('string') | select
+         | sort | list }}
+  when: unbound_enable
+
+- name: Ensure Unbound private domains match the knob
+  oxlorg.opnsense.raw:
+    module: unbound
+    controller: settings
+    command: set
+    action: post
+    data:
+      unbound:
+        advanced:
+          privatedomain: "{{ unbound_private_domains | map('lower') | sort | join(',') }}"
+  when:
+    - unbound_enable
+    - (unbound_private_domains | map('lower') | sort | list) != unbound_live_private_domains
+  register: unbound_privatedomain_result
+
 - name: Serve the static host records locally
   oxlorg.opnsense.unbound_host:
     hostname: "{{ item.hostname }}"
@@ -85,6 +111,53 @@
   register: unbound_live_hosts
   changed_when: false
   when: unbound_enable
+
+- name: Derive the desired Unbound host override identities
+  ansible.builtin.set_fact:
+    unbound_desired_host_keys: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for item in unbound_hosts -%}
+      {%-   if item.enable | default(true) | bool -%}
+      {%-     set ns.items = ns.items + [[item.hostname, item.domain,
+        item.rr | default('A')]] -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ ns.items }}
+  when: unbound_enable
+
+- name: Find Unbound host overrides not declared in the plan
+  ansible.builtin.set_fact:
+    unbound_host_prune: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for row in unbound_live_hosts.data | default([]) -%}
+      {%-   set rr = row.rr | default(row.record_type | default('A')) -%}
+      {%-   if [row.hostname, row.domain, rr] not in unbound_desired_host_keys -%}
+      {%-     set ns.items = ns.items + [{
+        'hostname': row.hostname,
+        'domain': row.domain,
+        'rr': rr
+      }] -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ ns.items }}
+  when: unbound_enable
+
+- name: Remove Unbound host overrides not declared in the plan
+  oxlorg.opnsense.unbound_host:
+    hostname: "{{ item.hostname }}"
+    domain: "{{ item.domain }}"
+    record_type: "{{ item.rr }}"
+    state: absent
+    match_fields:
+      - hostname
+      - domain
+      - record_type
+    reload: false
+  loop: "{{ unbound_host_prune }}"
+  loop_control:
+    label: "{{ item.hostname }}.{{ item.domain }} ({{ item.rr }})"
+  when: unbound_enable
+  register: unbound_host_pruned
 
 - name: Derive the desired Unbound host PTR registration flags
   ansible.builtin.set_fact:
@@ -307,12 +380,13 @@
   when: >-
     (unbound_general_result | default({'changed': false})).changed or
     (unbound_host_result | default({'changed': false})).changed or
-    (unbound_router_host_removed | default({'changed': false})).changed or
+    (unbound_host_pruned | default({'changed': false})).changed or
     (unbound_addptr_result | default({'changed': false})).changed or
     (unbound_blocklist_result | default({'changed': false})).changed or
     (unbound_acl_result | default({'changed': false})).changed or
     (unbound_stats_result | default({'changed': false})).changed or
     (unbound_logqueries_result | default({'changed': false})).changed or
+    (unbound_privatedomain_result | default({'changed': false})).changed or
     (unbound_forward_result | default({'changed': false})).changed or
     (unbound_domain_forward_result | default({'changed': false})).changed or
     (unbound_forward_removed | default({'changed': false})).changed or

@@ -1,0 +1,98 @@
+---
+vault_acme_dns_api_account_id:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_acme_dns_api_email:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_acme_dns_api_key:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_acme_dns_api_secret:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_api_key:
+  owner: service
+  rotate: api-handler
+  handler: scripts/rotate_opnsense_pair.py
+  set: apply
+  verify: deploy
+vault_api_secret:
+  owner: service
+  rotate: api-handler
+  handler: scripts/rotate_opnsense_pair.py
+  set: apply
+  verify: deploy
+vault_maxmind_license_key:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_netbird_setup_key:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_ntfy_admin_password:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_ntopng_admin_password:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_pppoe_password:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_pppoe_username:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_suricata_etpro_oinkcode:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_suricata_etpro_telemetry_token:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_suricata_snort_vrt_oinkcode:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_user_admin_gui_password:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual
+vault_user_admin_pam_password:
+  owner: project
+  rotate: never
+  set: apply
+  verify: deploy
+vault_user_iac_pam_password:
+  owner: project
+  rotate: never
+  set: apply
+  verify: deploy
+vault_user_root_pam_password:
+  owner: operator
+  rotate: never
+  set: manual
+  verify: manual

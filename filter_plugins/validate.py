@@ -42,7 +42,8 @@ CAPTIVEPORTAL_ZONE_KEYS = {
 DNSMASQ_KEYS = {
     "enable", "port", "strictbind", "dnssec", "no_hosts", "log_queries",
     "strict_order", "domain_needed", "no_resolv", "no_private_reverse",
-    "add_mac", "add_subnet", "strip_subnet", "dhcp", "dhcp_ranges", "hosts",
+    "add_mac", "add_subnet", "strip_subnet", "dhcp", "dhcp_ranges",
+    "dhcp_options", "hosts",
 }
 DNSMASQ_DHCP_KEYS = {
     "fqdn", "domain", "local", "authoritative", "default_fw_rules",
@@ -53,6 +54,10 @@ DNSMASQ_RANGE_KEYS = {
     "subnet_mask", "constructor", "mode", "prefix_len", "lease_time",
     "domain_type", "domain", "nosync", "ra_mode", "ra_priority",
     "ra_mtu", "ra_interval", "ra_router_lifetime",
+}
+DNSMASQ_OPTION_KEYS = {
+    "description", "type", "option", "option6", "interface", "tag",
+    "set_tag", "value", "force",
 }
 DNSMASQ_HOST_KEYS = {
     "descr", "host", "domain", "local", "ip", "cnames", "client_id",
@@ -694,6 +699,77 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             len(range_descriptions) == len(set(range_descriptions)),
             "dnsmasq.dhcp_ranges: descriptions must be unique",
         )
+    options = dnsmasq.get("dhcp_options", [])
+    _append(errors, isinstance(options, list), "dnsmasq.dhcp_options: must be a list")
+    if isinstance(options, list):
+        option_descriptions: list[str] = []
+        for index, item in enumerate(options):
+            if not isinstance(item, Mapping):
+                errors.append(f"dnsmasq.dhcp_options[{index}]: must be a mapping")
+                continue
+            _append(errors, item.keys() - DNSMASQ_OPTION_KEYS == set(), f"dnsmasq.dhcp_options[{index}]: unknown keys")
+            description = item.get("description")
+            _append(
+                errors,
+                isinstance(description, str) and description.strip() != "",
+                f"dnsmasq.dhcp_options[{index}].description: required",
+            )
+            if isinstance(description, str):
+                option_descriptions.append(description)
+            option_type = item.get("type", "set")
+            _append(errors, option_type in {"set", "match"}, f"dnsmasq.dhcp_options[{index}].type: one of ['set', 'match']")
+            option = item.get("option")
+            option6 = item.get("option6")
+            has_v4 = isinstance(option, int) and not isinstance(option, bool) and 1 <= option <= 255
+            has_v6 = isinstance(option6, int) and not isinstance(option6, bool) and 1 <= option6 <= 255
+            _append(
+                errors,
+                has_v4 or has_v6,
+                f"dnsmasq.dhcp_options[{index}]: set option or option6 between 1 and 255",
+            )
+            if "option" in item:
+                _append(errors, has_v4, f"dnsmasq.dhcp_options[{index}].option: must be 1..255")
+            if "option6" in item:
+                _append(errors, has_v6, f"dnsmasq.dhcp_options[{index}].option6: must be 1..255")
+            if "interface" in item:
+                _append(
+                    errors,
+                    item.get("interface") in by_id,
+                    f"dnsmasq.dhcp_options[{index}].interface: unknown interface {item.get('interface')}",
+                )
+            if "tag" in item:
+                tags = item.get("tag")
+                _append(
+                    errors,
+                    isinstance(tags, list) and all(isinstance(tag, str) and tag for tag in tags),
+                    f"dnsmasq.dhcp_options[{index}].tag: must be a list of strings",
+                )
+            if "set_tag" in item:
+                _append(
+                    errors,
+                    isinstance(item.get("set_tag"), str) and item.get("set_tag").strip() != "",
+                    f"dnsmasq.dhcp_options[{index}].set_tag: must be a non-empty string",
+                )
+            if option_type == "match":
+                _append(errors, bool(item.get("set_tag")), f"dnsmasq.dhcp_options[{index}].set_tag: required for match")
+                _append(errors, "interface" not in item, f"dnsmasq.dhcp_options[{index}].interface: not allowed for match")
+                _append(errors, "tag" not in item, f"dnsmasq.dhcp_options[{index}].tag: not allowed for match")
+            if "value" in item:
+                _append(errors, isinstance(item.get("value"), str), f"dnsmasq.dhcp_options[{index}].value: must be a string")
+            if "force" in item:
+                _append(errors, _is_bool(item.get("force")), f"dnsmasq.dhcp_options[{index}].force: must be a boolean")
+            if option == 119 and isinstance(item.get("value"), str):
+                domains = [part.strip() for part in item["value"].split(",") if part.strip()]
+                _append(
+                    errors,
+                    len(domains) > 0 and all(_domain(domain) for domain in domains),
+                    f"dnsmasq.dhcp_options[{index}].value: expected a comma-separated domain list",
+                )
+        _append(
+            errors,
+            len(option_descriptions) == len(set(option_descriptions)),
+            "dnsmasq.dhcp_options: descriptions must be unique",
+        )
     hosts = dnsmasq.get("hosts", [])
     _append(errors, isinstance(hosts, list), "dnsmasq.hosts: must be a list")
     if isinstance(hosts, list):
@@ -951,8 +1027,12 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
     advanced = unbound.get("advanced", {})
     _append(errors, isinstance(advanced, Mapping), "unbound.advanced: must be a mapping")
     if isinstance(advanced, Mapping):
-        _append(errors, advanced.keys() - {"logqueries"} == set(), "unbound.advanced: unknown keys")
+        _append(errors, advanced.keys() - {"logqueries", "privatedomain"} == set(), "unbound.advanced: unknown keys")
         _append(errors, _is_bool(advanced.get("logqueries")), "unbound.advanced.logqueries: must be a boolean")
+        _append(errors, isinstance(advanced.get("privatedomain"), list), "unbound.advanced.privatedomain: must be a list")
+        if isinstance(advanced.get("privatedomain"), list):
+            for domain in advanced.get("privatedomain"):
+                _append(errors, _domain(domain), f"unbound.advanced.privatedomain: invalid domain {domain!r}")
     acls = unbound.get("acls", {})
     _append(errors, isinstance(acls, Mapping), "unbound.acls: must be a mapping")
     if isinstance(acls, Mapping):

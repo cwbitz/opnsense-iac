@@ -539,6 +539,12 @@ services:
           - 192.0.2.30
         hwaddr:
           - 02:00:00:00:00:30
+    dhcp_options:
+      - description: Internal domain search
+        type: set
+        option: 119
+        value: lan.internal,kid.internal,guest.internal
+        force: true
   unbound:
     general:
       enable: true
@@ -562,6 +568,8 @@ services:
       enable_wpad: false
     advanced:
       logqueries: false
+      # Domains allowed to resolve to private addresses through the public resolver.
+      privatedomain: []
     acls:
       default_action: allow
       acl:
