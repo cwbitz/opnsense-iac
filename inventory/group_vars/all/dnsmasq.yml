@@ -26,6 +26,7 @@ dnsmasq_defaults:
     enable_ra: false
     host_ping: false
   dhcp_ranges: []
+  dhcp_options: []
   hosts: []
 
 dnsmasq_cfg: "{{ dnsmasq_defaults | combine(((services | default({}, true)).get('dnsmasq', {}) | default({}, true)), recursive=True) }}"
@@ -34,7 +35,12 @@ dnsmasq_port: "{{ dnsmasq_cfg.port | int }}"
 dnsmasq_dhcp_domain: "{{ dnsmasq_cfg.dhcp.domain }}"
 dnsmasq_ranges: "{{ dnsmasq_cfg.dhcp_ranges }}"
 dnsmasq_hosts: "{{ dnsmasq_cfg.hosts }}"
-dnsmasq_interfaces: "{{ dnsmasq_ranges | map(attribute='interface') | unique | list }}"
+dnsmasq_dhcp_options: "{{ dnsmasq_cfg.dhcp_options | default([], true) }}"
+dnsmasq_option_descriptions: "{{ dnsmasq_dhcp_options | map(attribute='description') | list }}"
+dnsmasq_interfaces: >-
+  {{ (dnsmasq_ranges | map(attribute='interface') | list
+      + dnsmasq_dhcp_options | selectattr('interface', 'defined') | map(attribute='interface') | list)
+     | unique }}
 dnsmasq_range_descriptions: "{{ dnsmasq_ranges | map(attribute='description') | list }}"
 dnsmasq_host_descriptions: "{{ dnsmasq_hosts | map(attribute='descr') | list }}"
 

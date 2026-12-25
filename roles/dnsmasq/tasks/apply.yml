@@ -232,6 +232,46 @@
   when: dnsmasq_portal_option_enable | bool
   register: dnsmasq_portal_option_result
 
+- name: Read the live Dnsmasq DHCP options
+  oxlorg.opnsense.list:
+    target: dnsmasq_option
+  register: dnsmasq_live_options
+  changed_when: false
+
+- name: Build the managed Dnsmasq DHCP option descriptions
+  ansible.builtin.set_fact:
+    dnsmasq_managed_option_descriptions: >-
+      {{ (dnsmasq_option_descriptions | default([]))
+         + (['Captive Portal API'] if (dnsmasq_portal_option_enable | bool) else []) }}
+
+- name: Remove Dnsmasq DHCP options not declared in the plan
+  oxlorg.opnsense.dnsmasq_option:
+    description: "{{ item.description }}"
+    state: absent
+    reload: false
+  loop: "{{ dnsmasq_live_options.data | default([]) }}"
+  loop_control:
+    label: "{{ item.description }}"
+  when: item.description not in dnsmasq_managed_option_descriptions
+  register: dnsmasq_option_removed
+
+- name: Configure Dnsmasq DHCP options
+  oxlorg.opnsense.dnsmasq_option:
+    description: "{{ item.description }}"
+    type: "{{ item.type | default('set') }}"
+    option: "{{ item.option | default(omit) }}"
+    option6: "{{ item.option6 | default(omit) }}"
+    interface: "{{ dnsmasq_interface_names[item.interface] if item.interface is defined else omit }}"
+    tag: "{{ item.tag | default(omit) }}"
+    set_tag: "{{ item.set_tag | default(omit) }}"
+    value: "{{ item.value | default(omit) }}"
+    force: "{{ item.force | default(false) }}"
+    reload: false
+  loop: "{{ dnsmasq_dhcp_options }}"
+  loop_control:
+    label: "{{ item.description }}"
+  register: dnsmasq_option_result
+
 - name: Apply the Dnsmasq changes once
   oxlorg.opnsense.reload:
     target: dnsmasq
@@ -242,7 +282,9 @@
     (dnsmasq_range_removed | default({'changed': false})).changed or
     (dnsmasq_host_result | default({'changed': false})).changed or
     (dnsmasq_host_removed | default({'changed': false})).changed or
-    (dnsmasq_portal_option_result | default({'changed': false})).changed
+    (dnsmasq_portal_option_result | default({'changed': false})).changed or
+    (dnsmasq_option_removed | default({'changed': false})).changed or
+    (dnsmasq_option_result | default({'changed': false})).changed
 
 - name: Report the Dnsmasq surface
   ansible.builtin.debug:

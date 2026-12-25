@@ -9,7 +9,7 @@ OPNsense's DHCP server and local DHCP DNS are provided by **Dnsmasq** on
 port 53053; **Unbound** remains the only recursive resolver on port 53. The
 operator keys mirror the raw OPNsense Dnsmasq XML model: `services.dnsmasq.enable`,
 `services.dnsmasq.port`, `services.dnsmasq.dhcp.{fqdn,domain,local,authoritative,default_fw_rules,enable_ra,host_ping}`,
-`services.dnsmasq.dhcp_ranges` and `services.dnsmasq.hosts`. In particular `services.dnsmasq.no_hosts`,
+`services.dnsmasq.dhcp_ranges`, `services.dnsmasq.dhcp_options` and `services.dnsmasq.hosts`. In particular `services.dnsmasq.no_hosts`,
 `services.dnsmasq.no_resolv` and `services.dnsmasq.no_private_reverse` are the raw inverted
 fields for reading `/etc/hosts`, using `/etc/resolv.conf` and forwarding
 private reverse lookups; the role maps them to the collection's module
@@ -26,12 +26,20 @@ arguments when it calls the API.
   from the plan are removed. Dnsmasq serves each reservation's A and PTR
   immediately, before a lease is active, and serves dynamic leases and their
   PTR records natively from the lease table;
+- `services.dnsmasq.dhcp_options` — raw Dnsmasq DHCP option entries (`description`,
+  `type`, `option`, `option6`, `interface`, `tag`, `set_tag`, `value`, `force`).
+  Entries absent from the plan are removed. Option 119 (`value` as a
+  comma-separated search-domain list, `force: true`) publishes the internal
+  domain search list so bare hostnames such as `ws-dev-2` resolve across
+  VLANs from clients whose primary DHCP suffix is another VLAN domain;
 - `services.dnsmasq.dhcp.host_ping` is exposed directly as a raw knob (the collection
   module does not expose it); it stays `false` on the reference host, so
   Dnsmasq does not ping-probe an unused address before offering it;
 - `dnsmasq_option` — the RFC 8910 Captive Portal API option (DHCP option 114)
   on the captive portal VLAN interface when `captiveportal` is enabled with a
-  `servername`. The option value is `captiveportal_captive_api_url`.
+  `servername`. The option value is `captiveportal_captive_api_url`; its
+  description `Captive Portal API` is reserved and preserved by the option
+  prune.
 
 Each VLAN range sets its own domain (`lan.internal`, `kid.internal`, …),
 mirroring the OpenWrt dnsmasq `option domain` / `dhcp_option 15`. The base
@@ -71,13 +79,23 @@ end addresses must be inside that VLAN's subnet with start ≤ end, and its
 `<vlan>.<system.domain>` domain must match the interface's VLAN; each
 reservation's host and domain must be valid, its addresses must belong to the
 matching VLAN subnet with no duplicate IP or MAC, and its hardware addresses
-must be valid MACs. Range and reservation descriptions must be unique.
+must be valid MACs. DHCP options must name a declared interface (when set),
+carry `option` or `option6` 1..255, use `set_tag` without `interface`/`tag`
+for `match`, and option 119 must carry a comma-separated list of valid
+domains. Range, reservation and option descriptions must be unique.
 
 ## Unbound DNS and DNSBL
 
 The operator keys mirror the raw `OPNsense/unboundplus` XML tree:
-`services.unbound.general.*`, `services.unbound.advanced.logqueries`, `services.unbound.acls`,
+`services.unbound.general.*`, `services.unbound.advanced.logqueries`,
+`services.unbound.advanced.privatedomain`, `services.unbound.acls`,
 `services.unbound.dnsbl.blocklist`, `services.unbound.hosts.host` and `services.unbound.dots.dot`.
+
+`services.unbound.advanced.privatedomain` is a list of public zones whose
+authoritative records may point at private addresses; Unbound's DNS rebinding
+protection would otherwise strip those answers. Exempt a zone here instead of
+adding a wildcard host override for a public zone, because a local wildcard
+zone shadows the same zone's SOA/TXT records and breaks ACME DNS-01 validation.
 
 `services.unbound.general` configures the resolver: `enable`, `port`, `stats`,
 `active_interface`, `dnssec`, `dns64`, `regdhcp: false`,

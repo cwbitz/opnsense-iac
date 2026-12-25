@@ -96,11 +96,13 @@ SSH bootstrap to create the new `iac` user/API pair and stores it in the vault.
 `FORCE` is explicit and opt-in; without it a changed host key is refused
 (use `FORCE=1` only after out-of-band fingerprint verification).
 
-`make rotate [SECRET...] HOST=<host>` rotates project-generated vault secrets
-through the running `iac` SSH account: with no `SECRET` it rotates all
-generated keys (`vault_api_key`/`vault_api_secret`), with named keys (comma or
-space separated, e.g. `make rotate vault_api_key HOST=router-1`) it rotates
-only those; the API key/secret pair is atomic. It is the credential-rotation
+`make rotate [SECRET...] HOST=<host>` rotates policy-eligible vault secrets
+through the running `iac` SSH account according to `rotate_policy.yml`: with no
+`SECRET` it rotates all eligible keys (here the `vault_api_key`/`vault_api_secret`
+`api-handler` pair), with named keys (comma or space separated, e.g. `make rotate
+vault_api_key HOST=router-1`) it invokes the handler for the selected eligible
+key; the API key/secret pair is rotated atomically. Operators, shared credentials
+and all other keys are `rotate: never` and refused. It is the credential-rotation
 path for an unchanged host and does not touch cache or host keys.
 
 ## 1. Local preflight
@@ -186,6 +188,9 @@ addresses.
 - [ ] The static Dnsmasq reservations (`host-1`, `workstation-1`,
       …) resolve and have PTR records immediately, before a lease is active,
       and the desktop's DHCP reservation receives its fixed address.
+- [ ] DHCP option 119 publishes the internal search domains; after renewing
+      its lease a client on `lan` resolves a `dev.internal` host by its bare
+      name as well as its FQDN.
 - [ ] The local service zone (`lan.example.com`) resolves to the declared
       address; its AAAA query is authoritative NOERROR (NODATA), not an
       upstream recursion.
@@ -358,7 +363,7 @@ repository. See [xproxy-transit.md](xproxy-transit.md).
 ## 7. Routine operations
 
 - `make backup HOST=...` — configuration export.
-- `make rotate [SECRET...] HOST=...` — rotate generated vault secrets.
+- `make rotate [SECRET...] HOST=...` — rotate policy-eligible vault secrets (`rotate_policy.yml`).
 - `make print HOST=...` — resolved variables (no secrets; the vault is
   decrypted only by `make view`).
 - `make lint` / `make test` — local validation before a change.
@@ -374,9 +379,9 @@ repository. See [xproxy-transit.md](xproxy-transit.md).
   through the API and applies the logical interface assignments/descriptions,
   static IPv4 and IPv6 plan over SSH; the API-only interface summary is read
   back afterward.
-- `make rotate [SECRET...] HOST=...` rotates project-generated vault secrets
-  through the running `iac` SSH account (default: all generated keys; the
-  `vault_api_key`/`vault_api_secret` pair is atomic); `make deploy
+- `make rotate [SECRET...] HOST=...` rotates policy-eligible vault secrets
+  through the running `iac` SSH account (default: all eligible keys; here the
+  `vault_api_key`/`vault_api_secret` `api-handler` pair, atomic); `make deploy
   HOST=... FORCE=1` is the rebuilt-host path (host-key accept, cache drop,
   vault API-pair prune with a backup under `backup/vaults/`, then automatic
   root SSH bootstrap).

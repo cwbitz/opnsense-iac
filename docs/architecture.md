@@ -158,8 +158,9 @@ and idempotent, with SSH used only for settings the REST API does not expose:
 the hostname/domain and GUI/SSH/webgui settings in the `system` transport play,
 the interface assignments/IPv4/PPPoE/IPv6 entries in the `network` role, the
 OS/PAM passwords in the `os` role, and the host-side ntopng template.
-`make rotate [SECRET...] HOST=<host>` rotates project-generated vault secrets
-over the running `iac` SSH account.
+`make rotate [SECRET...] HOST=<host>` rotates policy-eligible vault secrets
+(`rotate_policy.yml`; here the `api-handler` `vault_api_key`/`vault_api_secret`
+pair) over the running `iac` SSH account.
 
 ## xproxy boundary
 

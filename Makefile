@@ -172,10 +172,37 @@ hostkeys: vault-init
 	[ "$$failures" -eq 0 ] || { echo "some host keys were not refreshed; known_hosts updated for the rest" >&2; exit 1; }; \
 	echo "host keys refreshed in $$nh"
 
-rotate: vault-init ## Rotate project-generated vault secrets; make rotate <SECRET>... HOST=<host> (default: all generated)
+POLICY := rotate_policy.yml
+
+.PHONY: rotate
+rotate: vault-init ## Rotate eligible vault secrets per rotate_policy.yml; make rotate <SECRET>... HOST=<host> (default: all eligible)
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
 	@test -n "$(DEPLOY_HOSTS)" || { echo "ERROR: every host is is_test_host: true; pass HOST=<name> deliberately."; exit 2; }
-	$(ANS_PLAY) -i $(INV) playbooks/rotate.yml $(DEPLOY_ARG) -e rotate_secrets='$(ROTATE_SECRETS)'
+	@set -e; hosts="$(strip $(subst $(comma), ,$(DEPLOY_HOSTS)))"; set -- $$hosts; if [ "$$#" -ne 1 ]; then echo "ERROR: rotate needs exactly one HOST; pass HOST=<host>." >&2; exit 2; fi; host="$$1"; \
+	python3 $(CURDIR)/scripts/rotate_vault.py "inventory/host_vars/$$host/vault.yml" \
+		--policy "$(POLICY)" \
+		--backup-dir "backup/vaults/$$host" \
+		--host "$$host" \
+		--inventory "$(INV)" \
+		$(if $(ROTATE_SECRETS),--keys "$(ROTATE_SECRETS)")
+
+SET_APPLY := deploy
+SET_POSITIONAL := $(if $(filter set,$(MAKECMDGOALS)),$(filter-out set,$(MAKECMDGOALS)),)
+SET_SECRETS := $(strip $(subst $(comma), ,$(SECRET)) $(SET_POSITIONAL))
+ifneq ($(filter set,$(MAKECMDGOALS)),)
+$(foreach secret,$(SET_POSITIONAL),$(eval $(secret):; @:))
+endif
+
+.PHONY: set
+set: vault-init ## Set vault secrets from hidden input, then apply; make set <VAULT>... HOST=<host>
+	@set -e; hosts="$(strip $(subst $(comma), ,$(DEPLOY_HOSTS)))"; set -- $$hosts; if [ "$$#" -ne 1 ]; then echo "ERROR: set needs exactly one HOST; pass HOST=<host>." >&2; exit 2; fi; host="$$1"; \
+	python3 $(CURDIR)/scripts/set_vault_secret.py "inventory/host_vars/$$host/vault.yml" \
+		--policy "$(POLICY)" \
+		--backup-dir "backup/vaults/$$host" \
+		--host "$$host" \
+		--inventory "$(INV)" \
+		--keys "$(SET_SECRETS)" \
+		--apply "$(MAKE) --no-print-directory $(SET_APPLY) HOST=$$host"
 
 interfaces: vault-init ## Show NIC devices, MACs, assignments and addresses; HOST=<hosts>
 	@test -f $(INV) || { echo "ERROR: $(INV) missing; run make prep."; exit 2; }
@@ -224,6 +251,7 @@ lint: vault-init validate-knobs
 	fi
 	@if command -v yamllint >/dev/null 2>&1; then yamllint -c .yamllint .; else echo "WARN: yamllint not installed, skipped"; fi
 	python3 scripts/audit_example_knobs.py
+	python3 scripts/rotate_vault.py --check-policy rotate_policy.yml
 	python3 scripts/check_host_keys.py
 	python3 scripts/check_repo_privacy.py
 	python3 scripts/check_script_modes.py

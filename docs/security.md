@@ -81,8 +81,9 @@ remotely.
 
 Creating the `iac` API key is part of the initial deploy bootstrap; the key
 and secret are stored in the host vault and never in `host_vars`, task names
-or logs. `make rotate [SECRET...] HOST=<host>` rotates the generated API pair
-through `iac` SSH without a host rebuild.
+or logs. `make rotate [SECRET...] HOST=<host>` rotates the policy-declared
+`api-handler` API pair through `iac` SSH without a host rebuild (other keys are
+`rotate: never` and refused).
 The operator `admin` account is managed by the `system` role from
 `users.admin.*` after API access exists.
 
