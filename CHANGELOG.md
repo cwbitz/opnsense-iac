@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/cwbitz/opnsense-iac/compare/v0.4.1...v0.5.0) (2026-12-25)
+
+
+### Features
+
+* add vault policy tooling, PAM convergence, and resolver convergence ([#17](https://github.com/cwbitz/opnsense-iac/issues/17)) ([29bc522](https://github.com/cwbitz/opnsense-iac/commit/29bc522b3bf5f83b16b61474f93d51b39e0488f0))
+
 ## [0.4.1](https://github.com/cwbitz/opnsense-iac/compare/v0.4.0...v0.4.1) (2026-12-24)
 
 
