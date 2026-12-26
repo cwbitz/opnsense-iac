@@ -67,6 +67,22 @@ make rotate vault_api_key HOST=router-1   # rotate the policy-managed API pair (
 Run `make dry-run` first and read `docs/RUNBOOK.md` before the first live
 run: the network, PPPoE, DHCP and firewall slices can end the management path.
 
+## Commands
+
+| Target | Purpose |
+| --- | --- |
+| `make install` | Install the pinned toolchain and Ansible collections |
+| `make prep HOST=<name> IP=<address>` | Scaffold `inventory/host_vars/<name>/` and the inventory entry |
+| `make edit HOST=<name>` / `make view HOST=<name>` | Edit or print a host vault (`HOST` is implicit when the inventory holds one host) |
+| `make rotate [SECRET...] HOST=<host>` | Rotate policy-eligible vault secrets (`rotate_policy.yml`; default: the `vault_api_key`/`vault_api_secret` API pair), backing up the vault under `backup/vaults/<host>/` |
+| `make set <VAULT>... HOST=<host>` | Replace eligible vault secrets from a hidden prompt, back up and atomically write the vault, then deploy; keys declared `set: manual` are refused |
+| `make interfaces HOST=<hosts>` | Show NIC devices, MACs, assignments and addresses |
+| `make dry-run HOST=<hosts> [TAGS=<tags>]` | Preview the deploy with `--check --diff` |
+| `make deploy HOST=<hosts> [TAGS=<tags>]` | Configure the live router; bootstraps `iac`/API over root SSH when the vault has no API pair |
+| `make backup HOST=<host>` | Export the current configuration to `backups/` |
+| `make print HOST=<name>` | Print resolved host variables with `vault_*` values redacted |
+| `make help` | Show the help |
+
 ## One-time bootstrap (console)
 
 The OPNsense REST API does not expose the system identity (hostname,
