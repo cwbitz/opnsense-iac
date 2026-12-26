@@ -36,7 +36,7 @@ DEPLOY_HOSTS = $(if $(HOST),$(HOST),$(shell python3 scripts/deploy_hosts.py $(IN
 DEPLOY_ARG   = $(if $(DEPLOY_HOSTS),--limit '$(DEPLOY_HOSTS)',)
 DEPLOY_LIST  = $(strip $(subst $(comma), ,$(DEPLOY_HOSTS)))
 
-HELP_TARGETS := install prep edit view rotate interfaces deploy dry-run backup print help
+HELP_TARGETS := install prep edit view rotate set interfaces deploy dry-run backup print help
 
 .PHONY: help install vault-init prep edit view rotate interfaces lint test \
         validate-knobs deploy dry-run backup print \

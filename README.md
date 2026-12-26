@@ -49,25 +49,26 @@ from `true` to `false` stops/disables the service and removes managed runtime
 configuration (including NetBird's interface, gated firewall/NAT, Unbound
 forwarder and xproxy exclusion) while retaining downloaded plugin packages.
 
-## Quick start
+## Quick Start
+
+Run `make help` for the public target list. A minimal first deployment:
 
 ```sh
 make install
 make prep HOST=router-1 IP=192.0.2.1
 make edit HOST=router-1          # root/console password, PPPoE, Suricata oinkcodes, ACME DNS token
-make interfaces HOST=router-1    # record the WAN/trunk MACs
+make interfaces HOST=router-1    # show the WAN/trunk MACs
 $EDITOR inventory/host_vars/router-1/main.yml
 make dry-run HOST=router-1
 make deploy HOST=router-1        # fresh install: auto-bootstraps iac/API pair over root SSH
 # after reinstalling/reimaging the router:
 # make deploy HOST=router-1 FORCE=1
-make rotate vault_api_key HOST=router-1   # rotate the policy-managed API pair (omit SECRET for all eligible)
 ```
 
 Run `make dry-run` first and read `docs/RUNBOOK.md` before the first live
 run: the network, PPPoE, DHCP and firewall slices can end the management path.
 
-## Commands
+## Makefile Targets
 
 | Target | Purpose |
 | --- | --- |
@@ -77,11 +78,14 @@ run: the network, PPPoE, DHCP and firewall slices can end the management path.
 | `make rotate [SECRET...] HOST=<host>` | Rotate policy-eligible vault secrets (`rotate_policy.yml`; default: the `vault_api_key`/`vault_api_secret` API pair), backing up the vault under `backup/vaults/<host>/` |
 | `make set <VAULT>... HOST=<host>` | Replace eligible vault secrets from a hidden prompt, back up and atomically write the vault, then deploy; keys declared `set: manual` are refused |
 | `make interfaces HOST=<hosts>` | Show NIC devices, MACs, assignments and addresses |
-| `make dry-run HOST=<hosts> [TAGS=<tags>]` | Preview the deploy with `--check --diff` |
 | `make deploy HOST=<hosts> [TAGS=<tags>]` | Configure the live router; bootstraps `iac`/API over root SSH when the vault has no API pair |
+| `make dry-run HOST=<hosts> [TAGS=<tags>]` | Preview the deploy with `--check --diff` |
 | `make backup HOST=<host>` | Export the current configuration to `backups/` |
 | `make print HOST=<name>` | Print resolved host variables with `vault_*` values redacted |
-| `make help` | Show the help |
+| `make help` | Show the public target list |
+
+Internal and one-shot targets are hidden from `make help` and documented in
+`docs/RUNBOOK.md` / `AGENTS.md`.
 
 ## One-time bootstrap (console)
 
