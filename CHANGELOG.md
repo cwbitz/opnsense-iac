@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/cwbitz/opnsense-iac/compare/v0.5.0...v0.5.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **vault:** accept the admin key as an independent PAM bootstrap fallback ([#19](https://github.com/cwbitz/opnsense-iac/issues/19)) ([cb685b5](https://github.com/cwbitz/opnsense-iac/commit/cb685b5824dd55a22b916790a1052e4bbe97dad2))
+
 ## [0.5.0](https://github.com/cwbitz/opnsense-iac/compare/v0.4.1...v0.5.0) (2026-12-25)
 
 
