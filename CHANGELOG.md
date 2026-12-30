@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/cwbitz/opnsense-iac/compare/v0.5.1...v0.6.0) (2026-12-30)
+
+
+### Features
+
+* **firewall:** add NETBIRD_net alias and netbird interface support ([#21](https://github.com/cwbitz/opnsense-iac/issues/21)) ([45d4afa](https://github.com/cwbitz/opnsense-iac/commit/45d4afa32fcafc87e75ed048707dfc6902b7c5d2))
+
+
+### Bug Fixes
+
+* **captiveportal:** use China-reachable fallback landing URLs ([#22](https://github.com/cwbitz/opnsense-iac/issues/22)) ([f5c9e83](https://github.com/cwbitz/opnsense-iac/commit/f5c9e832a908f924e800dd748f1aed38fdb2523a))
+* **firewall:** replace LuCI rules with LAN-Allow-OPNsense-HTTPS ([#23](https://github.com/cwbitz/opnsense-iac/issues/23)) ([4305e19](https://github.com/cwbitz/opnsense-iac/commit/4305e1964a51971095a26a563e06e872c121cd53))
+
 ## [0.5.1](https://github.com/cwbitz/opnsense-iac/compare/v0.5.0...v0.5.1) (2026-12-26)
 
 
