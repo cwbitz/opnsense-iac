@@ -399,6 +399,12 @@ firewall:
       protocol: TCP
       destination_net: (self)
       destination_port: ssh
+    - description: LAN-Allow-OPNsense-HTTPS
+      interface:
+        - lan
+      protocol: TCP
+      destination_net: (self)
+      destination_port: https
     - description: GUEST-Allow-DHCP
       interface:
         - guest
@@ -436,10 +442,11 @@ firewall:
   policy_routing:
     enable: true
   checks:
-    expected_rule_count: 8
+    expected_rule_count: 9
     required_descriptions:
       - WAN-Allow-ICMP
       - WAN-Allow-NetBird
+      - LAN-Allow-OPNsense-HTTPS
       - KID-to-WAN-TCP-UDP
   shaper:
     enable: false
