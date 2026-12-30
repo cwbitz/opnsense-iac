@@ -884,6 +884,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
         "LOCAL_nets",
         "LOCAL_v6nets",
         "LOCAL_SCOPE_v4nets",
+        "NETBIRD_net",
         "XPROXY_SRC_nets",
         "XPROXY_EXCLUDE_nets",
     }
@@ -911,7 +912,7 @@ def validate_plan(network: object = None, **kwargs: object) -> list[str]:
             _append(errors, isinstance(rule_interfaces, list) and len(rule_interfaces) > 0, f"firewall.rules[{index}].interface: must be a non-empty list")
             if isinstance(rule_interfaces, list):
                 for interface in rule_interfaces:
-                    _append(errors, interface in set(interfaces) | {"wan"}, f"firewall.rules[{index}].interface: unknown interface {interface}")
+                    _append(errors, interface in set(interfaces) | {"wan", "netbird"}, f"firewall.rules[{index}].interface: unknown interface {interface}")
                     if interface in interfaces:
                         _append(errors, interfaces[interface].get("enable", True), f"firewall.rules[{index}].interface: VLAN {interface} is disabled")
             _append(errors, rule.get("action", "pass") in ACTIONS, f"firewall.rules[{index}].action: one of {sorted(ACTIONS)}")

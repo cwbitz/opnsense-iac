@@ -92,6 +92,19 @@ firewall_network_aliases: >-
   {%- endfor -%}
   {{ ns.items }}
 
+firewall_netbird_aliases: >-
+  {%- set ns = namespace(items=[]) -%}
+  {%- if (netbird_enable | default(false) | bool)
+         and (netbird_overlay_network | default('', true) | length > 0) -%}
+  {%-   set ns.items = ns.items + [{
+        'name': 'NETBIRD_net',
+        'type': 'network',
+        'content': [netbird_overlay_network],
+        'description': 'NetBird overlay network'
+      }] -%}
+  {%- endif -%}
+  {{ ns.items }}
+
 firewall_xproxy_exclude_names: >-
   {%- set ns = namespace(items=[]) -%}
   {%- for item in network_xproxy_policy_exclude_networks -%}
@@ -195,6 +208,7 @@ firewall_port_aliases: >-
 
 firewall_aliases: >-
   {{ firewall_network_aliases
+     + firewall_netbird_aliases
      + firewall_xproxy_cidr_aliases
      + firewall_group_aliases
      + firewall_host_aliases
@@ -223,6 +237,8 @@ firewall_rules_rendered: >-
   {%- for name in rule.interface -%}
   {%-   if name == 'wan' -%}
   {%-     set ni.items = ni.items + ['wan'] -%}
+  {%-   elif name == 'netbird' -%}
+  {%-     set ni.items = ni.items + ['opt9'] -%}
   {%-   else -%}
   {%-     set ni.items = ni.items + [network_interfaces[name].interface_id] -%}
   {%-   endif -%}

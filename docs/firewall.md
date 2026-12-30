@@ -15,7 +15,10 @@ sets one-to-one (internally the derived lists are `firewall_custom_rules` and
   derived `ROUTER_LAN`) and shared ports (`dns`,
   `dhcp`, `ssh`, `http`, `https`, `node_exporter`, `ha_http`, `nfs`, `smb`,
   `mqtt_tls`, `bt`) are knobs. A single-use port is written directly in its rule
-  instead of creating a port alias. Rule CIDRs are never repeated. The transit
+  instead of creating a port alias. When NetBird is enabled and
+  `vpn.netbird.overlay_network` is set, the `NETBIRD_net` network alias carries
+  that overlay; rules select the NetBird tunnel interface with the logical
+  `netbird` name, rendered to `opt9`. Rule CIDRs are never repeated. The transit
   VLAN is `xproxy`, so its aliases are `XPROXY_net`, `XPROXY_SRC_nets`,
   `XPROXY_EXCLUDE_nets` and the host alias `XPROXY_HOST`, like the OpenWrt
   `xproxy` zone.
