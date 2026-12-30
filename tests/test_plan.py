@@ -130,7 +130,7 @@ class PlanTest(unittest.TestCase):
 
     def test_gated_netbird_rules_and_nat_are_inactive_when_disabled(self) -> None:
         self.assertFalse(self.plan["netbird"]["settings"]["general"]["enable"])
-        self.assertEqual(self.plan["firewall_expected_rule_count"], 7)
+        self.assertEqual(self.plan["firewall_expected_rule_count"], 8)
         self.assertNotIn(
             "NAT-NetBird",
             [rule["description"] for rule in self.plan["firewall_outbound_nat"]],

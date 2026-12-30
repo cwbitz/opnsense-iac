@@ -113,8 +113,7 @@ change.
 | `lan_allow_dhcp` | `LAN-Allow-DHCP` | enabled |
 | `lan_allow_dns` | `LAN-Allow-DNS` | enabled (IPv4+IPv6) |
 | `lan_allow_ssh` | `LAN-Allow-SSH` | enabled |
-| `lan_allow_luci_http` | `LAN-Allow-LuCI-HTTP` | enabled |
-| `lan_allow_luci_https` | `LAN-Allow-LuCI-HTTPS` | enabled |
+| — | `LAN-Allow-OPNsense-HTTPS` | enabled (OPNsense WebGUI and REST API on TCP 443) |
 | `lan_allow_xproxy_ui` | `LAN-Allow-XProxy-DOONA-UI` | enabled (Doona UI at `XPROXY_HOST:9527`) |
 | `lan_allow_nodeexporter` | `LAN-Allow-NodeExporter` | enabled (lan scrape source) |
 | `lan_allow_ntopng` | `LAN-Allow-ntopng` | enabled (ntopng UI on 3000-3001) |
