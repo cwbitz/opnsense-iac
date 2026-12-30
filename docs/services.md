@@ -375,9 +375,9 @@ authenticator:
   and Disconnect, then navigates to the validated `redirurl`. When the portal
   is opened directly with no `redirurl` (iOS does this when the Dnsmasq DHCP option 114
   advertises the RFC 8908 Captive Portal API), the page falls back to a normal
-  platform landing page (`https://www.apple.com/` on Apple,
-  `https://www.google.com/` on Android, `https://www.microsoft.com/` on
-  Windows, `https://www.mozilla.org/` otherwise). It intentionally never
+  platform landing page (`https://www.apple.com/` on Apple devices including
+  macOS, `https://www.microsoft.com/` on Windows, and `https://cn.bing.com/`
+  otherwise). It intentionally never
   navigates to a captive-probe URL such as `captive.apple.com/hotspot-detect.html`:
   that address is itself the literal “Success” page, so redirecting to it makes
   the Success page pop up after login. The full navigation from Start browsing

@@ -1132,16 +1132,13 @@ a.btn {
 
   function defaultLandingUrl() {
     var ua = navigator.userAgent || "";
-    if (/iPhone|iPad|iPod/i.test(ua)) {
+    if (/iPhone|iPad|iPod|Macintosh|Mac OS X/i.test(ua)) {
       return "https://www.apple.com/";
-    }
-    if (/Android/i.test(ua)) {
-      return "https://www.google.com/";
     }
     if (/Windows/i.test(ua)) {
       return "https://www.microsoft.com/";
     }
-    return "https://www.mozilla.org/";
+    return "https://cn.bing.com/";
   }
 
   function resolveRedirectUrl() {

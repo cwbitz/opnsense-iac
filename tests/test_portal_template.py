@@ -16,10 +16,12 @@ class PortalTemplateTest(unittest.TestCase):
 
     def test_direct_portal_open_uses_normal_landing_fallback(self) -> None:
         self.assertIn("function defaultLandingUrl()", self.html)
+        self.assertIn("/iPhone|iPad|iPod|Macintosh|Mac OS X/i", self.html)
         self.assertIn("https://www.apple.com/", self.html)
-        self.assertIn("https://www.google.com/", self.html)
         self.assertIn("https://www.microsoft.com/", self.html)
-        self.assertIn("https://www.mozilla.org/", self.html)
+        self.assertIn("https://cn.bing.com/", self.html)
+        self.assertNotIn("https://www.google.com/", self.html)
+        self.assertNotIn("https://www.mozilla.org/", self.html)
         self.assertNotIn("captive.apple.com/hotspot-detect.html", self.html)
         self.assertNotIn("connectivitycheck.gstatic.com/generate_204", self.html)
         self.assertNotIn("msftconnecttest.com/connecttest.txt", self.html)
