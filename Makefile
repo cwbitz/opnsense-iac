@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-SUPPORTED_MAKE_VARS := ANSIBLE_VAULT_PASSWORD_FILE ANS_PLAY CURDIR DEPLOY_ARG DEPLOY_GROUP DEPLOY_HOSTS DEPLOY_LIST FORCE FORCE_PRUNE HELP_TARGETS HOME HOST HOST_RETURNED_VAULT_KEYS INV IP MAKE MAKECMDGOALS MAKEFILE_LIST ROTATE_POSITIONAL ROTATE_SECRETS SECRET SHELL TAGS TAGS_ARG VAULT_HOST VAULT_HOSTS comma key mktemp secret
+SUPPORTED_MAKE_VARS := ANSIBLE_PYTHON ANSIBLE_VAULT_PASSWORD_FILE ANS_PLAY CURDIR DEPLOY_ARG DEPLOY_GROUP DEPLOY_HOSTS DEPLOY_LIST FORCE FORCE_PRUNE HELP_TARGETS HOME HOST HOST_RETURNED_VAULT_KEYS INV IP MAKE MAKECMDGOALS MAKEFILE_LIST ROTATE_POSITIONAL ROTATE_SECRETS SECRET SHELL TAGS TAGS_ARG VAULT_HOST VAULT_HOSTS comma key mktemp secret
 UNKNOWN_MAKE_VARS := $(filter-out $(SUPPORTED_MAKE_VARS),$(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $(v))),$(v))))
 ifneq ($(UNKNOWN_MAKE_VARS),)
 $(error unsupported variable(s): $(UNKNOWN_MAKE_VARS))
@@ -11,6 +11,7 @@ endif
 TAGS ?=
 TAGS_ARG = $(if $(TAGS),--tags $(TAGS),)
 ANS_PLAY := ansible-playbook
+ANSIBLE_PYTHON = $(shell p=$$(command -v $(ANS_PLAY) 2>/dev/null); if command -v mise >/dev/null 2>&1; then m=$$(mise which $(ANS_PLAY) 2>/dev/null); [ -n "$$m" ] && p=$$m; fi; if [ -n "$$p" ]; then python3 -c 'import os,sys; f=os.path.realpath(sys.argv[1]); line=open(f,"rb").readline().decode("utf-8","ignore").strip(); print(line[2:].strip().split()[0] if line.startswith(chr(35)+"!") else "")' "$$p"; fi)
 INV      := inventory/hosts.yml
 HOST     ?=
 IP       ?=
@@ -40,7 +41,7 @@ HELP_TARGETS := install prep edit view rotate set interfaces deploy dry-run back
 
 .PHONY: help install vault-init prep edit view rotate interfaces lint test \
         validate-knobs deploy dry-run backup print \
-        ensure-collections rebuild-reset hostkeys
+        ensure-collections ensure-httpx rebuild-reset hostkeys
 
 help: ## Show this help
 	@printf '\nUsage: make <target> [VAR=value ...]\n\n'
@@ -59,11 +60,22 @@ install: ## Install the pinned toolchain and Ansible collections
 		echo "ERROR: neither mise nor asdf found on the control node."; exit 1; \
 	fi
 	@$(MAKE) --no-print-directory ensure-collections
+	@$(MAKE) --no-print-directory ensure-httpx
 	@command -v ansible-playbook >/dev/null || { echo "ERROR: ansible-playbook missing after install."; exit 1; }
 	@echo "install complete"
 
 ensure-collections:
 	@ansible-galaxy collection install -r requirements.yml -p ./collections
+
+ensure-httpx:
+	@set -e; \
+	py="$(ANSIBLE_PYTHON)"; \
+	test -n "$$py" || { echo "ERROR: could not resolve ansible-playbook Python interpreter." >&2; exit 1; }; \
+	if "$$py" -c 'import httpx' >/dev/null 2>&1; then \
+		exit 0; \
+	fi; \
+	echo "installing httpx[http2] into $$py (required by oxlorg.opnsense)..."; \
+	"$$py" -m pip install --quiet 'httpx[http2]'
 
 vault-init:
 	@mkdir -p $(dir $(ANSIBLE_VAULT_PASSWORD_FILE))
@@ -155,8 +167,8 @@ hostkeys: vault-init
 			echo "ERROR: ssh-keyscan returned no host key for $$host:$$port; entry left unchanged" >&2; failures=1; continue; \
 		fi; \
 		if [ "$$port" = "22" ]; then key="$$host"; else key="[$$host]:$$port"; fi; \
-		old=$$(ssh-keygen -F "$$key" -f "$$tmp" 2>/dev/null | awk '!/^#/ && NF {print $$2" "$$3}' | sort); \
-		new=$$(printf '%s\n' "$$keys" | awk '{print $$2" "$$3}' | sort); \
+		old=$$(ssh-keygen -F "$$key" -f "$$tmp" 2>/dev/null | tr -d '\r' | awk '!/^#/ && NF {print $$2" "$$3}' | sort -u); \
+		new=$$(printf '%s\n' "$$keys" | tr -d '\r' | awk '{print $$2" "$$3}' | sort -u); \
 		printf '%s\n' "$$keys" | awk '{print $$2" "$$3}' > "$$pub"; \
 		ssh-keygen -lf "$$pub" 2>/dev/null | sed 's/^/  fingerprint: /' >&2 || true; \
 		if [ -n "$$old" ] && [ -n "$$(comm -23 <(printf '%s\n' "$$old") <(printf '%s\n' "$$new"))" ]; then \
