@@ -416,7 +416,7 @@
          (captiveportal_zone_existing.interfaces | default('') | string) == (captiveportal_interface_id | string) and
          (captiveportal_zone_existing.idletimeout | default(0) | string) == (captiveportal_zone.idletimeout | string) and
          (captiveportal_zone_existing.hardtimeout | default(0) | string) == (captiveportal_zone.hardtimeout | string) and
-         (captiveportal_zone_existing.enable | default('1') | string) == '1' and
+         (captiveportal_zone_existing.enabled | default('1') | string) == '1' and
          ((captiveportal_zone_existing.authservers | default('') | string).split(',') | map('trim')
           | reject('equalto', '') | sort | join(',')) == captiveportal_authservers and
          (captiveportal_zone_existing.authEnforceGroup | default('') | string) == (captiveportal_local_auth_gid | default('') | string) and
